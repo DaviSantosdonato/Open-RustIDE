@@ -1,11 +1,13 @@
 //! Open RustIDE: an independent, native code editor written in Rust, part of the Open World family
 //! (see docs/DECISOES.md and docs/ROADMAP.md).
 //!
-//! Usage: `open-rustide [folder] [files...] [--screenshot out.png [--size WxH] [--scene name]] [--export-icon dir]`
+//! Usage: `open-rustide [folder] [files...] [--screenshot out.png [--size WxH] [--scene name]] [--export-icon dir]`,
+//! `open-rustide --install [--no-shortcuts] [--no-launch] [--quiet]`, `open-rustide --uninstall [--quiet]`.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod brand;
+mod install;
 mod workbench;
 
 use eframe::egui;
@@ -32,7 +34,16 @@ fn main() -> eframe::Result<()> {
     let mut scene = String::from("editor");
     let mut folder: Option<PathBuf> = None;
     let mut files: Vec<PathBuf> = Vec::new();
+    let (mut install, mut uninstall, mut quiet, mut shortcuts, mut launch) = (false, false, false, true, true);
     while let Some(a) = args.next() {
+        match a.as_str() {
+            "--install" => install = true,
+            "--uninstall" => uninstall = true,
+            "--quiet" => quiet = true,
+            "--no-shortcuts" => shortcuts = false,
+            "--no-launch" => launch = false,
+            _ => {}
+        }
         if a == "--export-icon" {
             let dir = PathBuf::from(args.next().unwrap_or_else(|| "assets".into()));
             if let Err(e) = brand::export(&dir) {
@@ -62,6 +73,9 @@ fn main() -> eframe::Result<()> {
             }
         }
     }
+    if install || uninstall {
+        std::process::exit(setup(install, quiet, install::Options { shortcuts, launch }));
+    }
     let shot = screenshot.is_some();
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Open RustIDE")
@@ -90,4 +104,42 @@ fn main() -> eframe::Result<()> {
         options,
         Box::new(move |cc| Ok(Box::new(workbench::Workbench::new(&cc.egui_ctx, folder, files, screenshot.map(|p| (p, scene)))))),
     )
+}
+
+/// `--install` / `--uninstall`: no window of the editor, just a message when something needs
+/// saying. Returns the exit code.
+fn setup(install: bool, quiet: bool, opts: install::Options) -> i32 {
+    let say = |level: rfd::MessageLevel, text: &str| {
+        if !quiet {
+            rfd::MessageDialog::new().set_title("Open RustIDE").set_description(text).set_level(level).show();
+        }
+        eprintln!("{text}");
+    };
+    if install {
+        return match install::install(opts) {
+            Ok(_) => 0,
+            Err(e) => {
+                say(rfd::MessageLevel::Error, &e);
+                1
+            }
+        };
+    }
+    let data = rustide_config::paths::user_data_dir();
+    if !quiet {
+        let ask = rfd::MessageDialog::new()
+            .set_title("Open RustIDE")
+            .set_description(format!("Remover o Open RustIDE deste computador?\n\nSuas configurações e extensões continuam em {}.", data.display()))
+            .set_buttons(rfd::MessageButtons::YesNo)
+            .show();
+        if ask != rfd::MessageDialogResult::Yes {
+            return 0;
+        }
+    }
+    match install::uninstall() {
+        Ok(()) => 0,
+        Err(e) => {
+            say(rfd::MessageLevel::Error, &e);
+            1
+        }
+    }
 }

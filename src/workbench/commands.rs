@@ -37,6 +37,9 @@ pub const SKIP_SHELL: &[&str] = &[
 pub const COMMANDS: &[(&str, &str)] = &[
     ("workbench.action.showCommands", "Mostrar todos os comandos"),
     ("workbench.action.openSnippets", "Preferências: configurar snippets do usuário"),
+    ("update.checkForUpdates", "Open RustIDE: procurar atualizações"),
+    ("update.installUpdate", "Open RustIDE: instalar atualização"),
+    ("workbench.action.installApp", "Open RustIDE: instalar neste computador"),
     ("workbench.extensions.action.installVSIX", "Extensões: Instalar de um arquivo .vsix..."),
     ("workbench.action.quickOpen", "Ir para o arquivo..."),
     ("workbench.action.gotoLine", "Ir para a linha..."),
@@ -202,6 +205,10 @@ impl Workbench {
 
     pub fn file_dialog_result(&mut self, action: &str, target: &Path, value: &str) {
         use rustide_files::ops::{apply, FileOp};
+        if action == "_update.install" {
+            self.install_update();
+            return;
+        }
         if let Some(id) = action.strip_prefix("extInput:") {
             if let (Some(h), Ok(id)) = (&self.ext_host, serde_json::from_str::<Value>(id)) {
                 h.reply(&id, Value::String(value.to_string()));
@@ -740,6 +747,9 @@ impl Workbench {
             }
             "workbench.extensions.action.installVSIX" => self.install_vsix_dialog(),
             "workbench.action.openSnippets" => self.open_user_snippets(),
+            "update.checkForUpdates" => self.check_updates(true),
+            "update.installUpdate" => self.install_update(),
+            "workbench.action.installApp" => self.install_here(),
             "_extensions.uninstall" => {
                 if let Some(id) = args.as_ref().and_then(|a| a.as_str()).map(String::from) {
                     self.uninstall_extension(&id);

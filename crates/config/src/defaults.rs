@@ -99,6 +99,7 @@ pub fn registry() -> Vec<SettingDef> {
             "cpp": ["clangd"],
             "json": ["vscode-json-language-server", "--stdio"]
         }, "Comando do servidor de cada linguagem."),
+        s!("update.check", true, "Uma vez por dia, procura uma versão nova do Open RustIDE no GitHub e oferece instalar."),
         s!("extensions.autoCheckUpdates", true, "Ao abrir Extensões, procura versões novas das extensões instaladas no registro."),
         s!("extensions.registry.url", "https://open-vsx.org", "Registro aberto onde a busca de extensões procura e de onde baixa os pacotes."),
         s!(

@@ -25,6 +25,7 @@ pub mod settings_view;
 pub mod sidebar;
 pub mod snippets;
 pub mod style;
+pub mod updates;
 
 use document::{detect_indentation, Document};
 use eframe::egui::{self, Color32, Context, Event, Key};
@@ -174,6 +175,7 @@ pub struct Workbench {
     pub ext_host_tried: bool,
     pub blame_rx: Option<std::sync::mpsc::Receiver<blame::BlameResult>>,
     pub market: marketplace::Market,
+    pub updater: updates::Updater,
     pub snippet_cache: std::collections::HashMap<String, Vec<rustide_lsp::CompletionItem>>,
     /// Diagnostics per file and source (a language server, an extension).
     pub diag_sources: std::collections::HashMap<PathBuf, std::collections::BTreeMap<String, Vec<rustide_lsp::Diagnostic>>>,
@@ -333,6 +335,7 @@ impl Workbench {
             ext_host_tried: false,
             blame_rx: None,
             market: Default::default(),
+            updater: Default::default(),
             lightbulb: None,
             bulb_asked: None,
             bulb_since: None,
@@ -1236,6 +1239,7 @@ impl Workbench {
         self.ext_host_tick();
         self.blame_tick();
         self.market_tick();
+        self.update_tick();
         self.lightbulb_tick();
         // Debugger.
         let dbg_events = self.debug.poll();

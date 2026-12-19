@@ -1,0 +1,11 @@
+[package]
+name = "rustide-update"
+description = "Finds a newer Open RustIDE on GitHub Releases, downloads it and checks its SHA-256."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+ureq = { version = "2", default-features = false, features = ["tls"] }
+sha2 = "0.10"

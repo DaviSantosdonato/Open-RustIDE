@@ -475,11 +475,16 @@ pub fn dialogs(wb: &mut Workbench, ctx: &egui::Context) {
                 ui.label(RichText::new(detail.as_str()).color(pal.desc));
                 ui.add_space(12.0);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let del = ui.add(egui::Button::new(RichText::new("Apagar").color(egui::Color32::WHITE)).fill(pal.error).min_size(vec2(84.0, 30.0)));
-                    if del.clicked() || enter {
+                    // Destructive confirmations are red; an update is the ordinary primary action.
+                    let yes = if action.starts_with("_update") {
+                        primary(ui, &pal, "Atualizar")
+                    } else {
+                        ui.add(egui::Button::new(RichText::new("Apagar").color(egui::Color32::WHITE)).fill(pal.error).min_size(vec2(84.0, 30.0))).clicked()
+                    };
+                    if yes || enter {
                         result = Some((action.clone(), target.clone(), String::new()));
                     }
-                    if ui.button("Cancelar").clicked() || esc {
+                    if ui.button(if action.starts_with("_update") { "Agora não" } else { "Cancelar" }).clicked() || esc {
                         keep = false;
                     }
                 });

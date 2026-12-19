@@ -15,8 +15,9 @@ O trabalho anda em ciclos curtos: inspecionar, entender, achar o problema, plane
 - Interface em português do Brasil (menus, comandos, mensagens, configurações).
 - Tela de licenças com o crédito de cada dependência.
 - `--self-test` (abre, carrega um projeto, fecha) e prints em 1360 px e 900 px.
-- Workflow de release com portão de qualidade, `build.json` com SHA-256 e instalador.
-- Atualização automática.
+- Workflow de release com portão de qualidade que publica `open-rustide-<versão>-windows-x64.exe` e `-linux-x64` (o atualizador procura esses nomes).
+- Assinar o executável, para o Windows não avisar de editor desconhecido.
+- Instalador e atualização: feitos (`--install`, `--uninstall`, aviso de versão nova com SHA-256). Falta testar o atalho e a entrada em Aplicativos instalados numa máquina limpa.
 - Ícone embutido no `.exe`.
 
 ## Ciclo 3 — Desempenho medido

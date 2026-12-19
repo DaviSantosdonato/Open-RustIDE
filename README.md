@@ -25,6 +25,9 @@
 - **Configuração em JSON** (`settings.json`, `keybindings.json`, `launch.json`, `tasks.json`) e temas de cor no formato TextMate.
 - Temas **Open World Escuro** e **Open World Claro**.
 
+## Instalar
+
+Baixe o executável na página de [Releases](https://github.com/OpenWorld-lab/Open-RustIDE/releases) e abra. Para deixá-lo no menu Iniciar, use **Open RustIDE: instalar neste computador** na paleta de comandos (Ctrl+Shift+P). A instalação é por usuário, não pede administrador, e o editor avisa quando sai uma versão nova.
 ## Compilar
 
 ```

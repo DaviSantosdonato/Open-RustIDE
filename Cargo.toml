@@ -22,6 +22,7 @@ rustide-git = { path = "crates/git" }
 rustide-terminal = { path = "crates/terminal" }
 rustide-extensions = { path = "crates/extensions" }
 rustide-syntax = { path = "crates/syntax" }
+rustide-update = { path = "crates/update" }
 
 # The workbench: the only crate that depends on the UI toolkit.
 [package]
@@ -38,6 +39,7 @@ path = "src/main.rs"
 [dependencies]
 eframe = { version = "0.31.1", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
 rfd = "0.15"
+rustide-update.workspace = true
 image = { version = "0.25", default-features = false, features = ["png", "ico"] }
 serde_json.workspace = true
 regex.workspace = true
