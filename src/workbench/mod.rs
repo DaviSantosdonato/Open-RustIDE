@@ -25,6 +25,7 @@ pub mod settings_view;
 pub mod sidebar;
 pub mod snippets;
 pub mod style;
+pub mod unicode_input;
 pub mod updates;
 
 use document::{detect_indentation, Document};

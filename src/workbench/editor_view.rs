@@ -1066,8 +1066,11 @@ fn editor_input(wb: &mut Workbench, ui: &mut egui::Ui, id: u64) {
                 if t.chars().all(|c| c.is_control()) {
                     continue;
                 }
-                doc.ed.type_text(&t);
                 let c = t.chars().last().unwrap_or(' ');
+                if t.chars().count() == 1 && !c.is_alphanumeric() && c != '\\' && super::unicode_input::applies(&doc.language) {
+                    super::unicode_input::apply(&mut doc.ed);
+                }
+                doc.ed.type_text(&t);
                 if c == '(' || c == ',' {
                     sig_trigger = true;
                 } else if c == ')' {
