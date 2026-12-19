@@ -1,0 +1,6 @@
+{- As definições que os contratos do contador usam. -}
+from Prim.Native.Nat use ℕ
+
+-- O maior valor que o contador alcança.
+abbrev pub teto : ℕ
+teto = 10

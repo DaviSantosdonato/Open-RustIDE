@@ -764,6 +764,7 @@ impl Workbench {
         let p = d.path.as_ref()?.to_string_lossy().into_owned();
         Some(match d.language.as_str() {
             "rust" => "cargo run".into(),
+            "rattle" | "antt" => super::rattle::command(Path::new(&p), cfg!(windows))?,
             "python" => format!("python \"{p}\""),
             "javascript" => format!("node \"{p}\""),
             "typescript" => format!("npx tsx \"{p}\""),

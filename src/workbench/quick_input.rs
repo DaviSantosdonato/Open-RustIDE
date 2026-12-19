@@ -241,13 +241,15 @@ pub fn show(wb: &mut Workbench, ctx: &egui::Context) {
                         }
                         let g = ui.fonts(|f| f.layout_job(job));
                         let gw = g.size().x;
-                        ui.painter().galley(pos2(r.min.x + 12.0, r.center().y - g.size().y / 2.0), g, pal.fg);
+                        // Long rows stay inside their own box.
+                        let painter = ui.painter().with_clip_rect(r.shrink2(vec2(4.0, 0.0)));
+                        painter.galley(pos2(r.min.x + 12.0, r.center().y - g.size().y / 2.0), g, pal.fg);
                         if !detail.is_empty() {
                             let right_aligned = !label.is_empty() && looks_like_shortcut(detail);
                             if right_aligned {
                                 super::style::kbd(ui.painter(), pos2(r.max.x - 10.0, r.center().y), detail, &pal);
                             } else {
-                                ui.painter().text(pos2(r.min.x + 22.0 + gw, r.center().y), Align2::LEFT_CENTER, detail, FontId::proportional(12.0), pal.desc);
+                                painter.text(pos2(r.min.x + 22.0 + gw, r.center().y), Align2::LEFT_CENTER, detail, FontId::proportional(12.0), pal.desc);
                             }
                         }
                         if resp.clicked() {

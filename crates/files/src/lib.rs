@@ -49,6 +49,8 @@ pub fn language_for(path: &std::path::Path) -> &'static str {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
     match ext.as_str() {
         "rs" => "rust",
+        "rt" => "rattle",
+        "antt" => "antt",
         "ts" | "mts" | "cts" => "typescript",
         "tsx" => "typescriptreact",
         "js" | "mjs" | "cjs" => "javascript",

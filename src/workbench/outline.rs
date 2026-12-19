@@ -81,7 +81,20 @@ fn strip_any<'a>(mut s: &'a str, words: &[&str]) -> &'a str {
 fn declaration(lang: &str, line: &str) -> Option<(String, Kind)> {
     let t = line.trim_start();
     match lang {
-        "rust" => {
+        "antt" => {
+            let t = strip_any(t, &["pub ", "instance ", "pattern ", "unfoldable "]);
+            for (kw, kind) in
+                [("abbrev ", Kind::Function), ("axiom ", Kind::Function), ("data ", Kind::Type), ("record ", Kind::Type), ("module ", Kind::Module)]
+            {
+                if let Some(r) = t.strip_prefix(kw) {
+                    let r = strip_any(r, &["pub ", "unfoldable "]);
+                    let n: String = r.split(|c: char| c.is_whitespace() || c == ':' || c == '{').next().unwrap_or("").trim_matches(['«', '»']).to_string();
+                    return (!n.is_empty()).then_some((n, kind));
+                }
+            }
+            None
+        }
+        "rust" | "rattle" => {
             let t = strip_any(t, &["pub ", "async ", "unsafe ", "extern \"C\" ", "default "]);
             for (kw, kind) in [
                 ("fn ", Kind::Function),
@@ -196,7 +209,7 @@ pub fn scan<'a>(lang: &str, lines: impl Iterator<Item = &'a str>, tab: usize) ->
             in_block_comment = true;
             continue;
         }
-        if t.starts_with("//") || (lang != "markdown" && t.starts_with('#') && lang != "python") {
+        if t.starts_with("//") || (lang == "antt" && t.starts_with("--")) || (lang != "markdown" && t.starts_with('#') && lang != "python") {
             continue;
         }
         if let Some((name, kind)) = declaration(lang, line) {
@@ -221,6 +234,14 @@ mod tests {
 
     fn names(lang: &str, src: &str) -> Vec<(String, Kind, usize)> {
         scan(lang, src.lines(), 4).into_iter().map(|i| (i.name, i.kind, i.depth)).collect()
+    }
+
+    #[test]
+    fn rattle_and_antt() {
+        assert_eq!(names("rattle", "#[total]\npub fn max(x: u8) -> u8\n    ensures { result ≡ x }\n{ x }\n"), vec![("max".into(), Kind::Function, 0)]);
+        let src = "from std.Bool use cond\n-- abbrev hidden : ℕ\nabbrev pub larger : ℕ → ℕ → ℕ\nlarger x y = cond (ltb x y) y x\ndata Tree : Type where\nabbrev pub «open» {𝓁} : open-given\n";
+        let got: Vec<(String, Kind)> = names("antt", src).into_iter().map(|(n, k, _)| (n, k)).collect();
+        assert_eq!(got, vec![("larger".into(), Kind::Function), ("Tree".into(), Kind::Type), ("open".into(), Kind::Function)]);
     }
 
     #[test]

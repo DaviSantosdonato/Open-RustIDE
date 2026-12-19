@@ -41,8 +41,118 @@ struct Lang {
 const C_LIKE_CONTROL: &[&str] =
     &["if", "else", "for", "while", "do", "switch", "case", "default", "break", "continue", "return", "goto", "try", "catch", "finally", "throw"];
 
+/// Rust's lexical rules (raw strings, lifetimes) also hold for Rattle, which is Rust with contracts.
+fn rust_like(language: &str) -> bool {
+    matches!(language, "rust" | "rattle")
+}
+
 fn lang(id: &str) -> Option<Lang> {
     Some(match id {
+        // Rattle (`.rt`): Rust plus contract clauses, whose braces hold AnTT.
+        "rattle" => Lang {
+            keywords: &[
+                "as",
+                "async",
+                "await",
+                "const",
+                "crate",
+                "dyn",
+                "enum",
+                "extern",
+                "fn",
+                "impl",
+                "in",
+                "let",
+                "mod",
+                "move",
+                "mut",
+                "pub",
+                "ref",
+                "self",
+                "static",
+                "struct",
+                "super",
+                "trait",
+                "type",
+                "unsafe",
+                "use",
+                "where",
+                "union",
+                "requires",
+                "ensures",
+                "ghost",
+                "spec",
+                "total_if",
+                "panics_only_if",
+                "canceled",
+                "always",
+                "asm",
+            ],
+            control: &["if", "else", "for", "while", "loop", "match", "break", "continue", "return", "yield"],
+            types: &[
+                "i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize", "f32", "f64", "bool", "char", "str", "Self", "String",
+                "Vec", "Option", "Result", "Box", "Slot", "Seen",
+            ],
+            constants: &["true", "false", "None", "Some", "Ok", "Err", "result"],
+            line_comment: &["//"],
+            block_comment: Some(("/*", "*/")),
+            quotes: "\"",
+            multiline_strings: true,
+            triple_quotes: false,
+            caps_are_types: true,
+            macro_bang: true,
+        },
+        // AnTT (`.antt`), the type theory that Rattle's specs and proofs are written in.
+        "antt" => Lang {
+            keywords: &[
+                "data",
+                "record",
+                "where",
+                "module",
+                "mutual",
+                "deriving",
+                "use",
+                "from",
+                "mod",
+                "pub",
+                "package",
+                "unfoldable",
+                "abbrev",
+                "axiom",
+                "unfold",
+                "open",
+                "unfolding",
+                "ruleset",
+                "let",
+                "in",
+                "do",
+                "elim",
+                "as",
+                "infix",
+                "infixl",
+                "infixr",
+                "Type",
+                "coe",
+                "fcoe",
+                "tcoe",
+                "hcom",
+                "com",
+                "λ",
+                "instance",
+                "instances",
+                "pattern",
+            ],
+            control: &[],
+            types: &[],
+            constants: &["𝕀", "𝔽"],
+            line_comment: &["--"],
+            block_comment: Some(("{-", "-}")),
+            quotes: "\"",
+            multiline_strings: false,
+            triple_quotes: false,
+            caps_are_types: true,
+            macro_bang: false,
+        },
         "rust" => Lang {
             keywords: &[
                 "as", "async", "await", "const", "crate", "dyn", "enum", "extern", "fn", "impl", "in", "let", "mod", "move", "mut", "pub", "ref", "self",
@@ -378,7 +488,7 @@ pub fn tokenize_line(language: &str, line: &str, state: State) -> (Vec<Token>, S
             }
         }
         // Rust raw strings r"..", r#".."#.
-        if language == "rust" && c == 'r' && (chars.get(i + 1) == Some(&'"') || chars.get(i + 1) == Some(&'#')) {
+        if rust_like(language) && c == 'r' && (chars.get(i + 1) == Some(&'"') || chars.get(i + 1) == Some(&'#')) {
             let mut j = i + 1;
             let mut h = 0u8;
             while chars.get(j) == Some(&'#') {
@@ -418,7 +528,7 @@ pub fn tokenize_line(language: &str, line: &str, state: State) -> (Vec<Token>, S
             i = j;
             continue;
         }
-        if l.quotes.contains(c) && !(language == "rust" && c == '\'') {
+        if l.quotes.contains(c) && !(rust_like(language) && c == '\'') {
             let (j, closed) = scan_string(&chars, i + 1, c);
             let scope = if json && next_non_ws(&chars, j) == Some(':') { "support.type.property-name.json" } else { "string.quoted" };
             push(&mut toks, i, j, scope);
@@ -429,7 +539,7 @@ pub fn tokenize_line(language: &str, line: &str, state: State) -> (Vec<Token>, S
             continue;
         }
         // Rust char literals and lifetimes.
-        if language == "rust" && c == '\'' {
+        if rust_like(language) && c == '\'' {
             if chars.get(i + 2) == Some(&'\'') || (chars.get(i + 1) == Some(&'\\') && chars[i + 2..].iter().position(|&x| x == '\'').is_some()) {
                 let end = i + 1 + chars[i + 1..].iter().position(|&x| x == '\'').unwrap_or(0) + 1;
                 push(&mut toks, i, end, "string.quoted.single");
@@ -458,7 +568,12 @@ pub fn tokenize_line(language: &str, line: &str, state: State) -> (Vec<Token>, S
         if c.is_alphabetic() || c == '_' || c == '$' || c == '@' || (c == '#' && language != "python") {
             let s = i;
             i += 1;
-            while i < n && (chars[i].is_alphanumeric() || chars[i] == '_' || chars[i] == '$' || chars[i] == '-' && language == "css") {
+            while i < n
+                && (chars[i].is_alphanumeric()
+                    || chars[i] == '_'
+                    || chars[i] == '$'
+                    || chars[i] == '-' && (language == "css" || language == "antt" && chars.get(i + 1).is_some_and(|c| c.is_alphanumeric())))
+            {
                 i += 1;
             }
             let w: String = chars[s..i].iter().collect();
@@ -641,6 +756,23 @@ impl TokenCache {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rattle_contracts_and_antt_proofs() {
+        let (t, _) = tokenize_line("rattle", "pub fn max(x: u8) -> u8 ensures { result ≡ x } { 'a: loop {} }", State::Normal);
+        let scope = |t: &[Token], s: usize| t.iter().find(|k| k.start == s).map(|k| k.scope);
+        assert_eq!(scope(&t, 24), Some("keyword"), "ensures");
+        assert_eq!(scope(&t, 34), Some("constant.language"), "result");
+        assert_eq!(scope(&t, 49), Some("storage.modifier.lifetime"));
+        let (t, st) = tokenize_line("antt", "abbrev pub returns-clause-sum : ℕ → ℕ -- note", State::Normal);
+        assert_eq!(scope(&t, 0), Some("keyword"));
+        assert_eq!(t.iter().find(|k| k.start == 11).map(|k| (k.end, k.scope)), Some((29, "variable")));
+        assert_eq!(scope(&t, 32), Some("entity.name.type"), "ℕ");
+        assert_eq!(scope(&t, 38), Some("comment.line"));
+        assert_eq!(st, State::Normal);
+        let (t, st) = tokenize_line("antt", "{- a proof", State::Normal);
+        assert_eq!((scope(&t, 0), st), (Some("comment.block"), State::BlockComment(1)));
+    }
+
     #[test]
     fn rust_line() {
         let (t, st) = tokenize_line("rust", "fn main() { let x = \"hi\"; /* c", State::Normal);

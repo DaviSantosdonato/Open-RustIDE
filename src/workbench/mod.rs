@@ -19,6 +19,7 @@ pub mod marketplace;
 pub mod outline;
 pub mod panel;
 pub mod quick_input;
+pub mod rattle;
 pub mod scm;
 pub mod settings_view;
 pub mod sidebar;
@@ -430,6 +431,17 @@ impl Workbench {
             }
             // Waits for the language server's inlay hints before the shot (up to 3 minutes).
             "lsp" => self.shot_wait_lsp = Some(Instant::now()),
+            "rattle" => {
+                let ex = here.join("docs").join("exemplos").join("rattle");
+                self.open_folder(ex.clone());
+                let main = ex.join("contador").join("src").join("main.rt");
+                if let Some(t) = self.tree.as_mut() {
+                    t.reveal(&main);
+                }
+                self.open_path(&ex.join("contador").join("specs").join("Lib.antt"), None, false);
+                self.open_path(&main, Some(Position::new(18, 4)), false);
+                self.panel_visible = false;
+            }
             "acoes" | "renomear" => {
                 // On the `n` of `let n: usize = line.chars()...` in detect_indentation.
                 if let Some(id) = self.active_doc_id() {

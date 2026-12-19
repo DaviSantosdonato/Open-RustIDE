@@ -1,0 +1,3 @@
+module(name = "exemplo_rattle")
+
+bazel_dep(name = "rattle")

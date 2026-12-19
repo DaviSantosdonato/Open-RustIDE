@@ -20,6 +20,7 @@
 - **Git:** ver mudanças, preparar, descartar, commit, branches, pull e push, e as linhas alteradas marcadas ao lado do código.
 - **Terminal integrado.**
 - **Linguagens:** cliente nativo do protocolo de linguagem (LSP), com erros e avisos, hover, completar, ir para a definição, referências, formatar, renomear e símbolos. Basta ter o servidor da linguagem instalado.
+- **Rattle:** suporte nativo à linguagem verificada Rattle (`.rt`) e às provas em AnTT (`.antt`): cores, ícones, estrutura do arquivo, snippets de contratos e compilação com Bazel. Veja `docs/exemplos/rattle`.
 - **Depuração:** cliente nativo do protocolo de depuração (DAP), com breakpoints, pilha de chamadas, variáveis e console.
 - **Configuração em JSON** (`settings.json`, `keybindings.json`, `launch.json`, `tasks.json`) e temas de cor no formato TextMate.
 - Temas **Open World Escuro** e **Open World Claro**.

@@ -218,6 +218,7 @@ pub fn comment_tokens(lang: &str) -> (Option<&'static str>, Option<(&'static str
         "css" => (None, Some(("/*", "*/"))),
         "bat" => (Some("REM"), None),
         "ini" => (Some(";"), None),
+        "antt" => (Some("--"), Some(("{-", "-}"))),
         "plaintext" | "json" => (None, None),
         _ => (Some("//"), Some(("/*", "*/"))),
     }
@@ -226,6 +227,8 @@ pub fn comment_tokens(lang: &str) -> (Option<&'static str>, Option<(&'static str
 pub fn language_name(id: &str) -> String {
     match id {
         "rust" => "Rust".into(),
+        "rattle" => "Rattle".into(),
+        "antt" => "AnTT".into(),
         "typescript" => "TypeScript".into(),
         "typescriptreact" => "TypeScript JSX".into(),
         "javascript" => "JavaScript".into(),
@@ -257,6 +260,8 @@ pub fn language_name(id: &str) -> String {
 pub const LANGUAGES: &[&str] = &[
     "plaintext",
     "rust",
+    "rattle",
+    "antt",
     "typescript",
     "typescriptreact",
     "javascript",

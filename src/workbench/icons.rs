@@ -387,6 +387,8 @@ pub fn file_color(name: &str) -> Color32 {
     let ext = name.rsplit('.').next().unwrap_or("").to_lowercase();
     match ext.as_str() {
         "rs" => Color32::from_rgb(0x8e, 0xa0, 0xa8),
+        "rt" => Color32::from_rgb(0xe8, 0xa3, 0x3d),
+        "antt" => Color32::from_rgb(0x95, 0x75, 0xcd),
         "ts" | "tsx" => Color32::from_rgb(0x51, 0x9a, 0xba),
         "js" | "jsx" | "mjs" => Color32::from_rgb(0xcb, 0xcb, 0x41),
         "py" => Color32::from_rgb(0x51, 0x9a, 0xba),
@@ -433,6 +435,11 @@ fn file_icon_map() -> &'static FileIconMap {
                 _ => None,
             };
         }
+        // Icons of our own for languages the theme doesn't know (assets/icons/own).
+        m.ext.insert("rt", "rattle");
+        m.ext.insert("antt", "antt");
+        m.bytes.insert("rattle", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/icons/own/rattle.svg")));
+        m.bytes.insert("antt", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/icons/own/antt.svg")));
         m
     })
 }

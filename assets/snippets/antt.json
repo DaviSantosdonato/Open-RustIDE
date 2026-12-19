@@ -1,0 +1,19 @@
+{
+  "abbrev": {
+    "prefix": "abbrev",
+    "body": ["abbrev pub ${1:nome} : ${2:ℕ → ℕ}", "$1 ${3:x} = $0"],
+    "description": "Definição que as provas conseguem calcular"
+  },
+  "Importar": { "prefix": ["from", "importar"], "body": "from ${1:std.Bool} use ${2:cond}$0", "description": "Traz nomes de um módulo" },
+  "data": {
+    "prefix": "data",
+    "body": ["data ${1:Nome} : Type where", "  ${2:vazio} : $1", "  $0"],
+    "description": "Tipo com construtores"
+  },
+  "record": {
+    "prefix": "record",
+    "body": ["record ${1:Nome} : Type where", "  ${2:campo} : ${3:ℕ}", "  $0"],
+    "description": "Registro com campos"
+  },
+  "Comentário de bloco": { "prefix": "comentario", "body": "{- $1 -}$0", "description": "Comentário de várias linhas" }
+}

@@ -1,0 +1,39 @@
+#![total]
+
+ghost { from Rattle.contador.specs use teto };
+
+/// Conta de 0 até o teto e nunca passa dele.
+#[derive(Drop)]
+pub struct Contador {
+    valor: u8,
+    ghost dentro: { valor ≤ teto },
+}
+
+impl Contador {
+    pub fn novo() -> Contador
+        ensures { result.valor ≡ 0 }
+    {
+        Contador { valor: 0 }
+    }
+
+    /// Soma um, a menos que já esteja no teto.
+    pub fn avancar(&mut self)
+        ensures { self.new.valor ≤ teto }
+    {
+        if self.valor < 10 {
+            self.valor += 1;
+        }
+    }
+
+    pub fn valor(&self) -> u8
+        ensures { result ≡ self.now.valor }
+    {
+        self.valor
+    }
+}
+
+fn main() -> u8 {
+    let mut c = Contador::novo();
+    c.avancar();
+    c.valor()
+}

@@ -1,0 +1,23 @@
+{
+  "Função com contrato": {
+    "prefix": ["fnc", "contrato"],
+    "body": ["#[total]", "pub fn ${1:nome}(${2:x: u8}) -> ${3:u8}", "    requires { ${4:⊤} }", "    ensures { ${5:result ≡ x} }", "{", "    $0", "}"],
+    "description": "Função que termina e não entra em pânico, com requires e ensures"
+  },
+  "requires": { "prefix": "requires", "body": "requires { $1 }$0", "description": "O que quem chama tem que provar" },
+  "ensures": { "prefix": "ensures", "body": "ensures { $1 }$0", "description": "O que vale quando a função retorna" },
+  "panics_only_if": { "prefix": "panics_only_if", "body": "panics_only_if { ${1:⊥} }$0", "description": "Só entra em pânico se isto valer" },
+  "Campo ghost": { "prefix": ["ghostf", "invariante"], "body": "ghost ${1:nome}: { $2 },$0", "description": "Invariante do tipo, provado por quem cria ou muda o valor" },
+  "Importar especificação": { "prefix": ["ghostuse", "importar"], "body": "ghost { from Rattle.${1:crate}.specs use ${2:nome} };$0", "description": "Traz um nome das specs para os contratos" },
+  "Modelo do tipo": {
+    "prefix": ["model", "modelo"],
+    "body": ["impl Model for ${1:Tipo} {", "    ghost Value = { ${2:ℕ} };", "    ghost $1 = { λ ${3:x}. $3 };", "}", "$0"],
+    "description": "O que os contratos enxergam deste tipo"
+  },
+  "Closure com contrato": {
+    "prefix": "closurec",
+    "body": ["let ${1:f} = |${2:n}: ${3:u8}| -> ${4:u8}", "    requires { $5 }", "    ensures { $6 }", "{ $0 };"],
+    "description": "Closure com requires e ensures"
+  },
+  "Dialeto Rust": { "prefix": "dialect", "body": "#![dialect(Rust)]", "description": "Módulo sem contratos: estouro e índice ruim viram pânico" }
+}

@@ -271,7 +271,12 @@ pub struct Snippet {
 /// keeps only entries whose `scope` (in `.code-snippets` files) includes it.
 pub fn read_snippets(path: &Path, language: Option<&str>) -> Vec<Snippet> {
     let Ok(t) = std::fs::read_to_string(path) else { return Vec::new() };
-    let Ok(Value::Object(m)) = jsonc::parse(&t) else { return Vec::new() };
+    parse_snippets(&t, language)
+}
+
+/// Snippets from the text of a snippet file.
+pub fn parse_snippets(t: &str, language: Option<&str>) -> Vec<Snippet> {
+    let Ok(Value::Object(m)) = jsonc::parse(t) else { return Vec::new() };
     let strs = |v: &Value| match v {
         Value::String(s) => vec![s.clone()],
         Value::Array(a) => a.iter().filter_map(|x| x.as_str().map(String::from)).collect(),

@@ -90,6 +90,7 @@ pub fn registry() -> Vec<SettingDef> {
         s!("lsp.enabled", true, "Iniciar servidores de linguagem."),
         s!("lsp.servers", {
             "rust": ["rust-analyzer"],
+            "antt": ["antt", "lsp"],
             "typescript": ["typescript-language-server", "--stdio"],
             "javascript": ["typescript-language-server", "--stdio"],
             "python": ["pyright-langserver", "--stdio"],

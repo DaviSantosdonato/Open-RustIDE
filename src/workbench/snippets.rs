@@ -8,6 +8,16 @@ pub fn user_dir() -> PathBuf {
     rustide_config::paths::user_data_dir().join("User").join("snippets")
 }
 
+/// Snippets that come with Open RustIDE, for languages with no extension to bring them.
+fn builtin(lang: &str) -> Vec<rustide_extensions::Snippet> {
+    let text = match lang {
+        "rattle" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/snippets/rattle.json")),
+        "antt" => include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/snippets/antt.json")),
+        _ => return Vec::new(),
+    };
+    rustide_extensions::parse_snippets(text, None)
+}
+
 impl Workbench {
     /// Completion items for the snippets of `lang`, read once and kept until extensions or
     /// snippet files change.
@@ -15,7 +25,7 @@ impl Workbench {
         if let Some(v) = self.snippet_cache.get(lang) {
             return v.clone();
         }
-        let mut snippets = Vec::new();
+        let mut snippets = builtin(lang);
         for e in &self.extensions {
             for (l, f) in &e.snippet_files {
                 if l == lang || l == "*" {
@@ -60,5 +70,20 @@ impl Workbench {
             let _ = std::fs::write(&file, example);
         }
         self.open_path(&file, None, false);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn builtin_snippets_parse_and_expand() {
+        for lang in ["rattle", "antt"] {
+            let s = super::builtin(lang);
+            assert!(s.len() >= 5, "{lang}: {}", s.len());
+            for x in s {
+                let (text, fields) = rustide_text::snippet::expand_fields(&x.body, &|_: &str| None);
+                assert!(!text.is_empty() && !fields.is_empty(), "{lang} {}", x.name);
+            }
+        }
     }
 }

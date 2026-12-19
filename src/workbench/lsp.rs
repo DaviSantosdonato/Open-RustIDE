@@ -482,8 +482,8 @@ impl Workbench {
             let rel = root.as_ref().and_then(|r| path.strip_prefix(r).ok()).unwrap_or(path).to_string_lossy().replace('\\', "/");
             for (line, before, after) in rename_preview_lines(&lines, edits) {
                 items.push(super::quick_input::PickItem {
-                    label: format!("{rel}:{}   {}", line + 1, after.trim()),
-                    detail: format!("antes: {}", before.trim()),
+                    label: format!("{rel}:{}   {}", line + 1, elide(after.trim(), 64)),
+                    detail: format!("antes: {}", elide(before.trim(), 48)),
                     action: Action::Run("_rename.apply".into(), None),
                 });
             }
@@ -770,6 +770,16 @@ pub fn rename_preview_lines(lines: &[String], edits: &[rustide_lsp::TextEdit]) -
         .collect()
 }
 
+/// Cuts `s` to at most `n` characters, ending with `…` when it was longer.
+fn elide(s: &str, n: usize) -> String {
+    if s.chars().count() <= n {
+        return s.to_string();
+    }
+    let mut out: String = s.chars().take(n.saturating_sub(1)).collect();
+    out.push('…');
+    out
+}
+
 fn char_byte(s: &str, c: usize) -> usize {
     s.char_indices().nth(c).map(|(i, _)| i).unwrap_or(s.len())
 }
@@ -806,6 +816,12 @@ pub fn symbol_kind(k: u64) -> &'static str {
 #[cfg(test)]
 mod rename_tests {
     use super::*;
+
+    #[test]
+    fn elide_keeps_short_text_and_cuts_long_text() {
+        assert_eq!(elide("abc", 3), "abc");
+        assert_eq!(elide("ação longa", 4), "açã…");
+    }
 
     #[test]
     fn preview_applies_every_edit_on_a_line() {
