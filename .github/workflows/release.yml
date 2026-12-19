@@ -27,7 +27,7 @@ jobs:
           - os: ubuntu-22.04
             arquivo: linux-x64
             binario: target/release/open-rustide
-          - os: macos-14
+          - os: macos-latest
             arquivo: macos-arm64
             binario: target/release/open-rustide
     runs-on: ${{ matrix.os }}
