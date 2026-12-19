@@ -22,17 +22,17 @@ pub fn settings_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect) {
     let mut change: Option<(String, Value)> = None;
     let mut open_json = false;
     page(ui, rect, pal.editor_bg, |ui| {
-        ui.label(RichText::new("Configurações").font(style::semibold(22.0)).color(pal.fg));
-        ui.label(RichText::new(format!("Salvas em {}", wb.settings.user_file.display())).size(11.5).color(pal.desc));
+        ui.label(RichText::new(crate::i18n::t("Configurações")).font(style::semibold(22.0)).color(pal.fg));
+        ui.label(RichText::new(crate::tf!("Salvas em {}", "Saved in {}", wb.settings.user_file.display())).size(11.5).color(pal.desc));
         ui.add_space(14.0);
         ui.horizontal(|ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut wb.settings_query)
-                    .hint_text(egui::RichText::new("Buscar configurações").color(pal.desc))
+                    .hint_text(egui::RichText::new(crate::i18n::t("Buscar configurações")).color(pal.desc))
                     .margin(vec2(10.0, 7.0))
                     .desired_width((ui.available_width() - 200.0).max(120.0)),
             );
-            if ui.button("Abrir como JSON").clicked() {
+            if ui.button(crate::i18n::t("Abrir como JSON")).clicked() {
                 open_json = true;
             }
         });
@@ -72,7 +72,7 @@ pub fn settings_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect) {
                                     );
                                 });
                                 ui.label(RichText::new(def.key).monospace().size(11.0).color(pal.desc));
-                                if modified && ui.link(RichText::new("Voltar ao padrão").size(11.5)).clicked() {
+                                if modified && ui.link(RichText::new(crate::i18n::t("Voltar ao padrão")).size(11.5)).clicked() {
                                     change = Some((def.key.into(), Value::Null));
                                 }
                             });
@@ -81,7 +81,7 @@ pub fn settings_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect) {
                         ui.allocate_ui_with_layout(vec2(ui.available_width(), h), egui::Layout::right_to_left(egui::Align::Center), |ui| match &cur {
                             Value::Bool(b) => {
                                 let mut v = *b;
-                                let label = if v { "Ligado" } else { "Desligado" };
+                                let label = if v { crate::i18n::t("Ligado") } else { crate::i18n::t("Desligado") };
                                 if ui.checkbox(&mut v, label).changed() {
                                     change = Some((def.key.into(), Value::Bool(v)));
                                 }
@@ -114,7 +114,7 @@ pub fn settings_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect) {
                                 }
                             }
                             _ => {
-                                if ui.link("Editar no settings.json").clicked() {
+                                if ui.link(crate::i18n::t("Editar no settings.json")).clicked() {
                                     open_json = true;
                                 }
                             }
@@ -130,7 +130,7 @@ pub fn settings_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect) {
     }
     if let Some((k, v)) = change {
         if let Err(e) = wb.settings.set_user(&k, v) {
-            wb.notify(super::Severity::Error, &format!("Não deu para salvar as configurações: {e}"));
+            wb.notify(super::Severity::Error, &crate::tf!("Não deu para salvar as configurações: {e}", "Couldn't save settings: {e}"));
         }
         wb.pending_settings_apply = true;
     }
@@ -151,22 +151,22 @@ pub fn keybindings_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect) {
         ui.horizontal(|ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut wb.keybindings_query)
-                    .hint_text(egui::RichText::new("Digite para buscar nos atalhos").color(pal.desc))
+                    .hint_text(egui::RichText::new(crate::i18n::t("Digite para buscar nos atalhos")).color(pal.desc))
                     .desired_width(ui.available_width() - 220.0),
             );
-            if ui.button("Abrir atalhos (JSON)").clicked() {
+            if ui.button(crate::i18n::t("Abrir atalhos (JSON)")).clicked() {
                 open_json = true;
             }
         });
         ui.add_space(8.0);
         let q = wb.keybindings_query.to_lowercase();
         egui::Grid::new("kb-grid").striped(true).num_columns(4).spacing(vec2(24.0, 6.0)).show(ui, |ui| {
-            for h in ["Comando", "Atalho", "Quando", "Código"] {
+            for h in [crate::i18n::t("Comando"), crate::i18n::t("Atalho"), crate::i18n::t("Quando"), crate::i18n::t("Código")] {
                 ui.label(RichText::new(h).strong());
             }
             ui.end_row();
             for b in wb.keybindings.bindings.iter().rev() {
-                let title = super::commands::COMMANDS.iter().find(|c| c.0 == b.command).map(|c| c.1).unwrap_or(&b.command);
+                let title = super::commands::COMMANDS.iter().find(|c| c.0 == b.command).map(|c| crate::i18n::t(c.1)).unwrap_or(&b.command);
                 let keys = b.keys.iter().map(|k| k.label()).collect::<Vec<_>>().join(" ");
                 if !q.is_empty() && !title.to_lowercase().contains(&q) && !b.command.contains(&q) && !keys.to_lowercase().contains(&q) {
                     continue;
@@ -201,7 +201,7 @@ pub fn welcome(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect) {
             ui.vertical(|ui| {
                 ui.add_space(2.0);
                 ui.label(RichText::new("Open RustIDE").font(style::semibold(30.0)).color(pal.fg));
-                ui.label(RichText::new("Editor de código nativo, feito em Rust.").size(15.0).color(pal.desc));
+                ui.label(RichText::new(crate::i18n::t("Editor de código nativo, feito em Rust.")).size(15.0).color(pal.desc));
             });
         });
         ui.add_space(32.0);
@@ -210,12 +210,12 @@ pub fn welcome(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect) {
         let kb = &wb.keybindings;
         let mut acts: Vec<Action> = Vec::new();
         let start = |ui: &mut egui::Ui, acts: &mut Vec<Action>| {
-            section_title(ui, &pal, "Começar");
+            section_title(ui, &pal, crate::i18n::t("Começar"));
             for (icon, label, cmd) in [
-                (Icon::NewFile, "Novo arquivo", "workbench.action.files.newUntitledFile"),
-                (Icon::Files, "Abrir arquivo", "workbench.action.files.openFile"),
-                (Icon::NewFolder, "Abrir pasta", "workbench.action.files.openFolder"),
-                (Icon::Search, "Mostrar todos os comandos", "workbench.action.showCommands"),
+                (Icon::NewFile, crate::i18n::t("Novo arquivo"), "workbench.action.files.newUntitledFile"),
+                (Icon::Files, crate::i18n::t("Abrir arquivo"), "workbench.action.files.openFile"),
+                (Icon::NewFolder, crate::i18n::t("Abrir pasta"), "workbench.action.files.openFolder"),
+                (Icon::Search, crate::i18n::t("Mostrar todos os comandos"), "workbench.action.showCommands"),
             ] {
                 let key = kb.label_for(cmd).unwrap_or_default();
                 if action_row(ui, &pal, icon, label, &key) {
@@ -223,11 +223,11 @@ pub fn welcome(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect) {
                 }
             }
             ui.add_space(20.0);
-            section_title(ui, &pal, "Personalizar");
+            section_title(ui, &pal, crate::i18n::t("Personalizar"));
             for (icon, label, cmd) in [
-                (Icon::Split, "Tema de cor", "workbench.action.selectTheme"),
-                (Icon::Gear, "Configurações", "workbench.action.openSettings"),
-                (Icon::Remote, "Atalhos de teclado", "workbench.action.openGlobalKeybindings"),
+                (Icon::Split, crate::i18n::t("Tema de cor"), "workbench.action.selectTheme"),
+                (Icon::Gear, crate::i18n::t("Configurações"), "workbench.action.openSettings"),
+                (Icon::Remote, crate::i18n::t("Atalhos de teclado"), "workbench.action.openGlobalKeybindings"),
             ] {
                 let key = kb.label_for(cmd).unwrap_or_default();
                 if action_row(ui, &pal, icon, label, &key) {
@@ -237,9 +237,9 @@ pub fn welcome(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect) {
         };
         let recent = recent_folders();
         let recents = |ui: &mut egui::Ui, acts: &mut Vec<Action>| {
-            section_title(ui, &pal, "Recentes");
+            section_title(ui, &pal, crate::i18n::t("Recentes"));
             if recent.is_empty() {
-                ui.label(RichText::new("Nenhuma pasta recente. As pastas que você abrir aparecem aqui.").color(pal.desc));
+                ui.label(RichText::new(crate::i18n::t("Nenhuma pasta recente. As pastas que você abrir aparecem aqui.")).color(pal.desc));
             }
             for f in &recent {
                 let name = f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| f.to_string_lossy().into_owned());
@@ -272,6 +272,7 @@ fn section_title(ui: &mut egui::Ui, pal: &style::Palette, text: &str) {
 /// A full-width row with an icon, a label and a dimmed hint on the right (shortcut or path).
 fn action_row(ui: &mut egui::Ui, pal: &style::Palette, icon: Icon, label: &str, hint: &str) -> bool {
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
+    super::a11y::name(&resp, egui::WidgetType::Button, label);
     let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     if resp.hovered() {
         ui.painter().rect_filled(r, style::RADIUS_BUTTON as f32, pal.list_hover);
@@ -317,10 +318,10 @@ pub fn extension_details(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: 
         ui.add_space(8.0);
         let runs = super::ext_host::runnable(wb).iter().any(|x| x.id == e.id);
         let state = match (&e.main, runs, wb.ext_host.as_ref().is_some_and(|h| h.alive)) {
-            (None, _, _) => "Só contribuições declarativas (temas, linguagens, configurações).",
-            (Some(_), true, true) => "Código rodando no processo das extensões.",
-            (Some(_), true, false) => "Tem código; ele roda quando o Node.js estiver disponível.",
-            (Some(_), false, _) => "Tem código, mas não roda: só as extensões instaladas no Open RustIDE rodam (extensions.runCode).",
+            (None, _, _) => crate::i18n::t("Só contribuições declarativas (temas, linguagens, configurações)."),
+            (Some(_), true, true) => crate::i18n::t("Código rodando no processo das extensões."),
+            (Some(_), true, false) => crate::i18n::t("Tem código; ele roda quando o Node.js estiver disponível."),
+            (Some(_), false, _) => crate::i18n::t("Tem código, mas não roda: só as extensões instaladas no Open RustIDE rodam (extensions.runCode)."),
         };
         ui.label(RichText::new(state).color(pal.desc));
         if e.path.starts_with(rustide_config::paths::extensions_dir()) {
@@ -329,23 +330,23 @@ pub fn extension_details(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: 
             ui.horizontal(|ui| {
                 if let Some(l) = update {
                     let busy = wb.market.installing.is_some();
-                    let label = if busy { "Baixando...".to_string() } else { format!("Atualizar para v{}", l.version) };
+                    let label = if busy { crate::i18n::t("Baixando...").to_string() } else { crate::tf!("Atualizar para v{}", "Update to v{}", l.version) };
                     if ui.add_enabled(!busy, egui::Button::new(label)).clicked() {
                         wb.market_install(l);
                     }
                 }
-                if ui.button("Desinstalar").clicked() {
+                if ui.button(crate::i18n::t("Desinstalar")).clicked() {
                     wb.actions.push(super::Action::Run("_extensions.uninstall".into(), Some(Value::String(e.id.clone()))));
                 }
             });
         }
         ui.add_space(12.0);
         if !e.themes.is_empty() {
-            ui.label(RichText::new("Temas de cor").size(16.0).color(pal.fg));
+            ui.label(RichText::new(crate::i18n::t("Temas de cor")).size(16.0).color(pal.fg));
             for t in &e.themes {
                 ui.horizontal(|ui| {
                     ui.label(&t.label);
-                    if ui.button("Definir tema de cor").clicked() {
+                    if ui.button(crate::i18n::t("Definir tema de cor")).clicked() {
                         let _ = wb.settings.set_user("workbench.colorTheme", Value::String(t.label.clone()));
                         wb.pending_settings_apply = true;
                     }
@@ -354,20 +355,29 @@ pub fn extension_details(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: 
         }
         if !e.languages.is_empty() {
             ui.add_space(8.0);
-            ui.label(RichText::new("Linguagens").size(16.0).color(pal.fg));
+            ui.label(RichText::new(crate::i18n::t("Linguagens")).size(16.0).color(pal.fg));
             for l in &e.languages {
                 ui.label(format!("{}  {}  {}", l.id, l.extensions.join(" "), l.line_comment.clone().map(|c| format!("(comment {c})")).unwrap_or_default()));
             }
         }
         if !e.commands.is_empty() {
             ui.add_space(8.0);
-            ui.label(RichText::new("Comandos").size(16.0).color(pal.fg));
+            ui.label(RichText::new(crate::i18n::t("Comandos")).size(16.0).color(pal.fg));
             for (c, t) in e.commands.iter().take(50) {
                 ui.label(RichText::new(format!("{t}  ({c})")).color(pal.desc));
             }
         }
         ui.add_space(8.0);
-        ui.label(RichText::new(format!("{} gramáticas · {} arquivos de snippets · {} configurações", e.grammars, e.snippets, e.settings)).color(pal.desc));
+        ui.label(
+            RichText::new(crate::tf!(
+                "{} gramáticas · {} arquivos de snippets · {} configurações",
+                "{} grammars · {} snippet files · {} settings",
+                e.grammars,
+                e.snippets,
+                e.settings
+            ))
+            .color(pal.desc),
+        );
     });
 }
 
@@ -377,15 +387,15 @@ pub fn empty_group(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect) {
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_center_size(rect.center(), vec2(300.0, 160.0))));
     child.vertical_centered(|ui| {
         for (l, cmd) in [
-            ("Mostrar todos os comandos", "workbench.action.showCommands"),
-            ("Ir para o arquivo", "workbench.action.quickOpen"),
-            ("Localizar nos arquivos", "workbench.view.search"),
-            ("Mostrar ou esconder terminal", "workbench.action.terminal.toggleTerminal"),
+            (crate::i18n::t("Mostrar todos os comandos"), "workbench.action.showCommands"),
+            (crate::i18n::t("Ir para o arquivo"), "workbench.action.quickOpen"),
+            (crate::i18n::t("Localizar nos arquivos"), "workbench.view.search"),
+            (crate::i18n::t("Mostrar ou esconder terminal"), "workbench.action.terminal.toggleTerminal"),
         ] {
             let k = wb.keybindings.label_for(cmd).unwrap_or_default();
             ui.label(RichText::new(format!("{l}    {k}")).color(pal.desc));
         }
-        if wb.folder.is_none() && primary_button(ui, &pal, "Abrir pasta") {
+        if wb.folder.is_none() && primary_button(ui, &pal, crate::i18n::t("Abrir pasta")) {
             wb.actions.push(Action::Run("workbench.action.files.openFolder".into(), None));
         }
     });
@@ -395,15 +405,15 @@ pub fn empty_group(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect) {
 fn group_title(g: &str) -> String {
     match g {
         "editor" => "Editor".into(),
-        "files" => "Arquivos".into(),
-        "search" => "Busca".into(),
+        "files" => crate::i18n::t("Arquivos").into(),
+        "search" => crate::i18n::t("Busca").into(),
         "terminal" => "Terminal".into(),
-        "workbench" => "Aparência".into(),
-        "window" => "Janela".into(),
+        "workbench" => crate::i18n::t("Aparência").into(),
+        "window" => crate::i18n::t("Janela").into(),
         "git" => "Git".into(),
-        "scm" => "Controle de versão".into(),
-        "lsp" => "Servidores de linguagem".into(),
-        "debug" => "Depuração".into(),
+        "scm" => crate::i18n::t("Controle de versão").into(),
+        "lsp" => crate::i18n::t("Servidores de linguagem").into(),
+        "debug" => crate::i18n::t("Depuração").into(),
         other => capitalize(other),
     }
 }

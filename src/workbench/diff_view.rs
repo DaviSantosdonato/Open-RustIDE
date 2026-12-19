@@ -1,6 +1,7 @@
 //! Side-by-side diff of a file: the committed (or staged) version on the left, the current
 //! one on the right, aligned row by row with removed and added lines tinted.
 
+use super::a11y::Named;
 use super::style;
 use super::Workbench;
 use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Rect, Sense, Stroke};
@@ -82,7 +83,7 @@ impl DiffTab {
             rows.iter().enumerate().filter(|(i, r)| r.kind != RowKind::Same && (*i == 0 || rows[i - 1].kind == RowKind::Same)).map(|(i, _)| i).collect();
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         DiffTab {
-            title: format!("{name} (alterações)"),
+            title: crate::tf!("{name} (alterações)", "{name} (changes)"),
             path,
             left_label: left_label.into(),
             right_label: right_label.into(),
@@ -127,7 +128,7 @@ pub fn diff_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64) {
     let first_visible = (dt.scroll / lh).floor() as usize;
     let mut jump: Option<usize> = None;
     let btn = |ui: &mut egui::Ui, r: Rect, label: &str, tip: &str| -> bool {
-        let resp = ui.interact(r, egui::Id::new(("diff-btn", label)), Sense::click()).on_hover_text(tip);
+        let resp = ui.interact(r, egui::Id::new(("diff-btn", label)), Sense::click()).on_hover_text(tip).named(tip);
         if resp.hovered() {
             ui.painter().rect_filled(r, 6.0, pal.list_hover);
         }
@@ -135,13 +136,18 @@ pub fn diff_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64) {
         resp.clicked()
     };
     let y = head.center().y;
-    if btn(ui, Rect::from_center_size(pos2(head.max.x - 196.0, y), vec2(26.0, 24.0)), "↑", "Alteração anterior") {
+    if btn(ui, Rect::from_center_size(pos2(head.max.x - 196.0, y), vec2(26.0, 24.0)), "↑", crate::i18n::t("Alteração anterior")) {
         jump = dt.changes.iter().rev().find(|&&c| c < first_visible).copied().or(dt.changes.last().copied());
     }
-    if btn(ui, Rect::from_center_size(pos2(head.max.x - 166.0, y), vec2(26.0, 24.0)), "↓", "Próxima alteração") {
+    if btn(ui, Rect::from_center_size(pos2(head.max.x - 166.0, y), vec2(26.0, 24.0)), "↓", crate::i18n::t("Próxima alteração")) {
         jump = dt.changes.iter().find(|&&c| c > first_visible + 2).copied().or(dt.changes.first().copied());
     }
-    if btn(ui, Rect::from_center_size(pos2(head.max.x - 80.0, y), vec2(130.0, 24.0)), "Abrir arquivo", "Abrir o arquivo no editor") {
+    if btn(
+        ui,
+        Rect::from_center_size(pos2(head.max.x - 80.0, y), vec2(130.0, 24.0)),
+        crate::i18n::t("Abrir arquivo"),
+        crate::i18n::t("Abrir o arquivo no editor"),
+    ) {
         let row = dt.rows.get(first_visible.min(dt.rows.len().saturating_sub(1))).copied();
         open_at = Some(row.and_then(|r| r.new).unwrap_or(0));
     }
@@ -228,7 +234,7 @@ pub fn diff_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64) {
     }
     painter.vline(body.min.x + half, body.y_range(), Stroke::new(1.0_f32, pal.card_border));
     if dt.rows.is_empty() {
-        painter.text(body.center(), Align2::CENTER_CENTER, "Sem diferenças.", FontId::proportional(14.0), pal.desc);
+        painter.text(body.center(), Align2::CENTER_CENTER, crate::i18n::t("Sem diferenças."), FontId::proportional(14.0), pal.desc);
     }
     if let Some(line) = open_at {
         let path = dt.path.clone();

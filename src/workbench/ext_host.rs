@@ -156,9 +156,9 @@ impl Workbench {
                         h.alive = false;
                         h.status_items.clear();
                     }
-                    self.log("Extensões", "O processo das extensões terminou.");
+                    self.log(crate::i18n::t("Extensões"), crate::i18n::t("O processo das extensões terminou."));
                 }
-                Incoming::Stderr(s) => self.log("Extensões", &s),
+                Incoming::Stderr(s) => self.log(crate::i18n::t("Extensões"), &s),
                 Incoming::Message(v) => self.on_ext_message(v),
             }
         }
@@ -170,20 +170,23 @@ impl Workbench {
             return;
         }
         let Some(node) = rustide_rpc::which("node") else {
-            self.log("Extensões", "Node.js não encontrado: as extensões com código não vão rodar. Instale o Node.js para usá-las.");
+            self.log(
+                crate::i18n::t("Extensões"),
+                crate::i18n::t("Node.js não encontrado: as extensões com código não vão rodar. Instale o Node.js para usá-las."),
+            );
             return;
         };
         let dir = rustide_config::paths::user_data_dir().join("extension-host");
         let script = dir.join("host.js");
         if std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&script, HOST_JS)).is_err() {
-            self.log("Extensões", "Não deu para preparar o processo das extensões.");
+            self.log(crate::i18n::t("Extensões"), crate::i18n::t("Não deu para preparar o processo das extensões."));
             return;
         }
         let cmd = vec![node.to_string_lossy().into_owned(), script.to_string_lossy().into_owned()];
         let proc = match Process::spawn(&cmd, self.folder.as_deref()) {
             Ok(p) => p,
             Err(e) => {
-                self.notify(Severity::Warning, &format!("Não deu para iniciar as extensões: {e}"));
+                self.notify(Severity::Warning, &crate::tf!("Não deu para iniciar as extensões: {e}", "Couldn't start extensions: {e}"));
                 return;
             }
         };
@@ -208,7 +211,7 @@ impl Workbench {
             "init",
         );
         let names: Vec<String> = exts.iter().map(|e| e.display_name.clone()).collect();
-        self.log("Extensões", &format!("Rodando {} extensão(ões) com código: {}", names.len(), names.join(", ")));
+        self.log(crate::i18n::t("Extensões"), &format!("Rodando {} extensão(ões) com código: {}", names.len(), names.join(", ")));
         self.ext_host = Some(h);
     }
 
@@ -303,7 +306,7 @@ impl Workbench {
     pub fn ext_rename(&mut self, id: u64, lang: &str, new_name: &str) {
         let Some((_, at)) = self.rename_at.take() else { return };
         if !self.ext_host.as_ref().is_some_and(|h| h.alive) {
-            self.status(&format!("Nenhum servidor de linguagem rodando para {lang}"));
+            self.status(&crate::tf!("Nenhum servidor de linguagem rodando para {lang}", "No language server running for {lang}"));
             return;
         }
         self.ext_sync_docs(true);
@@ -413,7 +416,11 @@ impl Workbench {
 
     /// Asks for a `.vsix` file and installs it (Extensions › Install from VSIX...).
     pub fn install_vsix_dialog(&mut self) {
-        let Some(file) = rfd::FileDialog::new().set_title("Instalar extensão").add_filter("Pacote de extensão", &["vsix"]).pick_file() else { return };
+        let Some(file) =
+            rfd::FileDialog::new().set_title(crate::i18n::t("Instalar extensão")).add_filter(crate::i18n::t("Pacote de extensão"), &["vsix"]).pick_file()
+        else {
+            return;
+        };
         self.install_vsix(&file);
     }
 
@@ -426,15 +433,20 @@ impl Workbench {
                 self.selected_extension = Some(e.id.clone());
                 self.notify(Severity::Info, &format!("{} {} instalada.", e.display_name, e.version));
             }
-            Err(err) => self.notify(Severity::Error, &format!("Não deu para instalar a extensão: {err}")),
+            Err(err) => self.notify(Severity::Error, &crate::tf!("Não deu para instalar a extensão: {err}", "Couldn't install the extension: {err}")),
         }
     }
 
     pub fn uninstall_extension(&mut self, id: &str) {
         let Some(e) = self.extensions.iter().find(|x| x.id == id).cloned() else { return };
         let ok = rfd::MessageDialog::new()
-            .set_title("Desinstalar extensão")
-            .set_description(format!("Desinstalar {}? A pasta {} será apagada.", e.display_name, e.path.display()))
+            .set_title(crate::i18n::t("Desinstalar extensão"))
+            .set_description(crate::tf!(
+                "Desinstalar {}? A pasta {} será apagada.",
+                "Uninstall {}? The folder {} will be deleted.",
+                e.display_name,
+                e.path.display()
+            ))
             .set_buttons(rfd::MessageButtons::YesNo)
             .show();
         if ok != rfd::MessageDialogResult::Yes {
@@ -445,7 +457,7 @@ impl Workbench {
                 self.restart_ext_host();
                 self.notify(Severity::Info, &format!("{} desinstalada.", e.display_name));
             }
-            Err(err) => self.notify(Severity::Error, &format!("Não deu para desinstalar: {err}")),
+            Err(err) => self.notify(Severity::Error, &crate::tf!("Não deu para desinstalar: {err}", "Couldn't uninstall: {err}")),
         }
     }
 
@@ -483,7 +495,7 @@ impl Workbench {
                 let what = id.as_i64().and_then(|i| self.ext_host.as_mut().and_then(|h| h.pending.remove(&i))).unwrap_or_default();
                 if let Some(err) = v.get("error") {
                     let msg = err["message"].as_str().unwrap_or("erro").to_string();
-                    self.log("Extensões", &format!("{what}: {msg}"));
+                    self.log(crate::i18n::t("Extensões"), &format!("{what}: {msg}"));
                     if what != "init" {
                         self.notify(Severity::Error, &format!("O comando '{what}' falhou: {msg}"));
                     }
@@ -575,7 +587,7 @@ impl Workbench {
                         .filter_map(|l| Some(rustide_lsp::Location { path: PathBuf::from(l["path"].as_str()?), range: Self::ext_range(&l["range"]) }))
                         .collect();
                     if locs.is_empty() {
-                        self.status("Nenhuma definição encontrada");
+                        self.status(crate::i18n::t("Nenhuma definição encontrada"));
                     } else {
                         self.on_lsp_event(lang, rustide_lsp::LspEvent::Definition(locs));
                     }
@@ -587,7 +599,7 @@ impl Workbench {
                         .map(|e| rustide_lsp::TextEdit { range: Self::ext_range(&e["range"]), new_text: e["newText"].as_str().unwrap_or("").to_string() })
                         .collect();
                     if edits.is_empty() {
-                        self.status("Nada a formatar");
+                        self.status(crate::i18n::t("Nada a formatar"));
                     } else {
                         self.apply_lsp_edits(doc, &edits);
                     }
@@ -598,7 +610,10 @@ impl Workbench {
                     }
                 } else if what == "init" {
                     let node = self.ext_host.as_ref().map(|h| h.node.clone()).unwrap_or_default();
-                    self.log("Extensões", &format!("Processo das extensões pronto (Node {} em {node}).", v["result"]["node"].as_str().unwrap_or("?")));
+                    self.log(
+                        crate::i18n::t("Extensões"),
+                        &format!("Processo das extensões pronto (Node {} em {node}).", v["result"]["node"].as_str().unwrap_or("?")),
+                    );
                 }
             }
             // Requests from extensions.
@@ -612,7 +627,7 @@ impl Workbench {
             }
             ("showMessage" | "quickPick", Some(id)) => {
                 let items: Vec<String> = p["items"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
-                let title = p["text"].as_str().unwrap_or("Escolha uma opção").to_string();
+                let title = p["text"].as_str().unwrap_or(crate::i18n::t("Escolha uma opção")).to_string();
                 let picks = items
                     .into_iter()
                     .map(|i| super::quick_input::PickItem {
@@ -625,7 +640,7 @@ impl Workbench {
             }
             ("inputBox", Some(id)) => {
                 self.dialog = Some(super::Dialog::Input {
-                    title: p["prompt"].as_str().filter(|s| !s.is_empty()).unwrap_or("Digite um valor").to_string(),
+                    title: p["prompt"].as_str().filter(|s| !s.is_empty()).unwrap_or(crate::i18n::t("Digite um valor")).to_string(),
                     value: p["value"].as_str().unwrap_or("").to_string(),
                     action: format!("extInput:{id}"),
                     target: PathBuf::new(),
@@ -692,7 +707,7 @@ impl Workbench {
                 }
             }
             ("output", None) => {
-                let ch = p["channel"].as_str().unwrap_or("Extensões").to_string();
+                let ch = p["channel"].as_str().unwrap_or(crate::i18n::t("Extensões")).to_string();
                 let text = p["text"].as_str().unwrap_or("");
                 if !text.is_empty() {
                     self.log(&ch, text.trim_end());
@@ -747,14 +762,20 @@ impl Workbench {
                 let ext = p["id"].as_str().unwrap_or("?");
                 match p["error"].as_str() {
                     Some(err) => {
-                        self.log("Extensões", &format!("{ext} falhou ao ativar:\n{err}"));
-                        self.notify(Severity::Error, &format!("A extensão {ext} falhou ao ativar. Detalhes em Saída › Extensões."));
+                        self.log(crate::i18n::t("Extensões"), &format!("{ext} falhou ao ativar:\n{err}"));
+                        self.notify(
+                            Severity::Error,
+                            &crate::tf!(
+                                "A extensão {ext} falhou ao ativar. Detalhes em Saída › Extensões.",
+                                "Extension {ext} failed to activate. See Output › Extensions."
+                            ),
+                        );
                     }
-                    None => self.log("Extensões", &format!("{ext} ativada")),
+                    None => self.log(crate::i18n::t("Extensões"), &format!("{ext} ativada")),
                 }
             }
-            ("log", None) => self.log("Extensões", p["text"].as_str().unwrap_or("")),
-            (m, None) => self.log("Extensões", &format!("Mensagem não suportada do processo das extensões: {m}")),
+            ("log", None) => self.log(crate::i18n::t("Extensões"), p["text"].as_str().unwrap_or("")),
+            (m, None) => self.log(crate::i18n::t("Extensões"), &format!("Mensagem não suportada do processo das extensões: {m}")),
         }
     }
 }
@@ -985,7 +1006,7 @@ exports.activate = () => {
         let Some((p, dir)) = start("webview", code) else { return };
         let created = wait(&p, |m| m["method"] == "webviewCreate").expect("panel");
         let id = created["params"]["id"].clone();
-        assert_eq!(created["params"]["title"], "Painel");
+        assert_eq!(created["params"]["title"], crate::i18n::t("Painel"));
         assert_eq!(created["params"]["roots"].as_array().map(|a| a.len()), Some(1));
         let html = wait(&p, |m| m["method"] == "webviewHtml").expect("html");
         assert!(

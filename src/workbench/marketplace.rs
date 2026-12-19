@@ -116,7 +116,7 @@ impl Workbench {
                             self.selected_extension = Some(e.id.clone());
                             self.notify(Severity::Info, &format!("{} {} instalada.", e.display_name, e.version));
                         }
-                        Err(err) => self.notify(Severity::Error, &format!("Não deu para instalar {id}: {err}")),
+                        Err(err) => self.notify(Severity::Error, &crate::tf!("Não deu para instalar {id}: {err}", "Couldn't install {id}: {err}")),
                     }
                 }
             }

@@ -74,7 +74,7 @@ pub fn default_config(lang: &str, file: &Path, folder: &Path) -> Option<Value> {
         "rust" | "c" | "cpp" => {
             let name = folder.file_name()?.to_string_lossy().into_owned();
             let exe = folder.join("target").join("debug").join(if cfg!(windows) { format!("{name}.exe") } else { name });
-            json!({"type": "lldb", "request": "launch", "name": "Depurar executável", "program": exe, "cwd": folder, "stopOnEntry": false})
+            json!({"type": "lldb", "request": "launch", "name": crate::i18n::t("Depurar executável"), "program": exe, "cwd": folder, "stopOnEntry": false})
         }
         _ => return None,
     })
@@ -88,7 +88,7 @@ pub const LAUNCH_TEMPLATE: &str = r#"{
         {
             "type": "lldb",
             "request": "launch",
-            "name": "Depurar executável",
+            "name": crate::i18n::t("Depurar executável"),
             "program": "${workspaceFolder}/target/debug/${workspaceFolderBasename}",
             "args": [],
             "cwd": "${workspaceFolder}"
@@ -129,7 +129,7 @@ impl Workbench {
             return;
         }
         let Some(folder) = self.folder.clone() else {
-            self.notify(Severity::Info, "Abra uma pasta para depurar.");
+            self.notify(Severity::Info, crate::i18n::t("Abra uma pasta para depurar."));
             return;
         };
         let file = self.active_doc_id().and_then(|id| self.docs.get(&id)).and_then(|d| d.path.clone());
@@ -137,7 +137,7 @@ impl Workbench {
         let cfg =
             config.or_else(|| self.debug.configs.get(self.debug.selected).cloned()).or_else(|| file.as_ref().and_then(|f| default_config(&lang, f, &folder)));
         let Some(cfg) = cfg else {
-            self.notify(Severity::Info, "Nenhuma configuração de depuração. Use 'criar um launch.json' em Rodar e depurar.");
+            self.notify(Severity::Info, crate::i18n::t("Nenhuma configuração de depuração. Use 'criar um launch.json' em Rodar e depurar."));
             return;
         };
         let cfg = rustide_dap::substitute(&cfg, &folder, file.as_deref());
@@ -173,7 +173,10 @@ impl Workbench {
                 self.panel_visible = true;
                 self.panel_view = PanelView::DebugConsole;
             }
-            Err(e) => self.notify(Severity::Error, &format!("Não deu para iniciar o adaptador de depuração '{}': {e}", cmd.join(" "))),
+            Err(e) => self.notify(
+                Severity::Error,
+                &crate::tf!("Não deu para iniciar o adaptador de depuração '{}': {e}", "Couldn't start the debug adapter '{}': {e}", cmd.join(" ")),
+            ),
         }
     }
 
@@ -210,7 +213,9 @@ impl Workbench {
             }
             DapEvent::Terminated | DapEvent::Exited(_) => {
                 if let DapEvent::Exited(code) = e {
-                    self.debug.console.push(("console".into(), format!("O processo terminou com o código {code}\n")));
+                    self.debug
+                        .console
+                        .push(("console".into(), crate::tf!("O processo terminou com o código {code}\n", "The process exited with code {code}\n")));
                 }
                 if let Some(c) = self.debug.client.as_mut() {
                     c.state = State::Ended;
@@ -219,7 +224,7 @@ impl Workbench {
             }
             DapEvent::Error(m) => {
                 self.debug.console.push(("stderr".into(), m.clone() + "\n"));
-                self.log("Depurar", &m);
+                self.log(crate::i18n::t("Depurar"), &m);
             }
         }
     }

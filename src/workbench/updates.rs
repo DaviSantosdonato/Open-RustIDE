@@ -54,7 +54,7 @@ impl Workbench {
             return;
         }
         if manual {
-            self.status("Procurando atualizações…");
+            self.status(crate::i18n::t("Procurando atualizações…"));
         }
         let (tx, rx) = channel();
         self.updater.rx = Some(rx);
@@ -75,22 +75,28 @@ impl Workbench {
         match m {
             Msg::Checked { result: Ok(Some(r)), .. } => {
                 self.log("Open RustIDE", &format!("Versão nova: {} ({})", r.version, r.page));
-                let title = format!("Open RustIDE {} disponível", r.version);
+                let title = crate::tf!("Open RustIDE {} disponível", "Open RustIDE {} is available", r.version);
                 self.updater.available = Some(r);
                 if self.dialog.is_none() {
                     self.dialog = Some(Dialog::Confirm {
                         title,
-                        detail: format!("Você usa a {CURRENT}. Baixar e instalar agora? O editor fecha, atualiza e abre de novo."),
+                        detail: crate::tf!(
+                            "Você usa a {CURRENT}. Baixar e instalar agora? O editor fecha, atualiza e abre de novo.",
+                            "You're on {CURRENT}. Download and install now? The editor closes, updates and opens again."
+                        ),
                         action: "_update.install".into(),
                         target: PathBuf::new(),
                     });
                 } else {
-                    self.notify(Severity::Info, &format!("{title}. Use \"Open RustIDE: instalar atualização\"."));
+                    self.notify(
+                        Severity::Info,
+                        &crate::tf!("{title}. Use \"Open RustIDE: instalar atualização\".", "{title}. Use \"Open RustIDE: Install Update\"."),
+                    );
                 }
             }
             Msg::Checked { result: Ok(None), manual } => {
                 if manual {
-                    self.notify(Severity::Info, &format!("Você já está na versão mais recente ({CURRENT})."));
+                    self.notify(Severity::Info, &crate::tf!("Você já está na versão mais recente ({CURRENT}).", "You're on the latest version ({CURRENT})."));
                 }
             }
             Msg::Checked { result: Err(e), manual } => {
@@ -104,7 +110,7 @@ impl Workbench {
                     self.save_session();
                     self.actions.push(Action::Run("workbench.action.quit".into(), None));
                 }
-                Err(e) => self.notify(Severity::Error, &format!("Não deu para abrir o instalador: {e}")),
+                Err(e) => self.notify(Severity::Error, &crate::tf!("Não deu para abrir o instalador: {e}", "Couldn't open the installer: {e}")),
             },
             Msg::Downloaded(Err(e)) => self.notify(Severity::Error, &e),
         }
@@ -117,13 +123,13 @@ impl Workbench {
             return;
         };
         if self.docs.values().any(|d| d.is_dirty()) {
-            self.notify(Severity::Warning, "Salve os arquivos alterados antes de atualizar.");
+            self.notify(Severity::Warning, crate::i18n::t("Salve os arquivos alterados antes de atualizar."));
             return;
         }
         if self.updater.busy {
             return;
         }
-        self.status(&format!("Baixando o Open RustIDE {}…", r.version));
+        self.status(&crate::tf!("Baixando o Open RustIDE {}…", "Downloading Open RustIDE {}…", r.version));
         let name = format!("open-rustide-{}{}", r.version, if cfg!(windows) { ".exe" } else { "" });
         let dest = rustide_config::paths::user_data_dir().join("updates").join(name);
         let (tx, rx) = channel();
@@ -138,11 +144,14 @@ impl Workbench {
     /// copy and closes this one.
     pub fn install_here(&mut self) {
         if crate::install::is_installed() {
-            self.notify(Severity::Info, &format!("O Open RustIDE já está instalado em {}.", crate::install::install_dir().display()));
+            self.notify(
+                Severity::Info,
+                &crate::tf!("O Open RustIDE já está instalado em {}.", "Open RustIDE is already installed in {}.", crate::install::install_dir().display()),
+            );
             return;
         }
         if self.docs.values().any(|d| d.is_dirty()) {
-            self.notify(Severity::Warning, "Salve os arquivos alterados antes de instalar.");
+            self.notify(Severity::Warning, crate::i18n::t("Salve os arquivos alterados antes de instalar."));
             return;
         }
         match crate::install::install(crate::install::Options { shortcuts: true, launch: true }) {

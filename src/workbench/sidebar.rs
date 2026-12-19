@@ -1,6 +1,7 @@
 //! Side bar views: Explorer, Search, Source Control, Run and Debug, Extensions
 //! (VS Code `workbench/contrib/files`, `search`, `scm`, `debug`, `extensions`).
 
+use super::a11y::Named;
 use super::icons::{self, Icon};
 use super::style::{self, Palette};
 use super::{Action, Dialog, Focus, Severity, View, Workbench};
@@ -71,7 +72,7 @@ impl SearchState {
                 SearchMsg::Done(files, n, hit) => {
                     self.running = false;
                     self.summary = if n == 0 {
-                        "Nada encontrado. Confira as exclusões nas configurações e o .gitignore.".into()
+                        crate::i18n::t("Nada encontrado. Confira as exclusões nas configurações e o .gitignore.").into()
                     } else {
                         format!(
                             "{n} resultado{} em {files} arquivo{}{}",
@@ -109,7 +110,7 @@ fn header_button(ui: &mut egui::Ui, pal: &Palette, r: Rect, slot: usize, icon: I
         return false;
     }
     let b = Rect::from_center_size(pos2(r.max.x - 20.0 - slot as f32 * 26.0, r.center().y), vec2(24.0, 24.0));
-    let resp = ui.interact(b, ui.id().with((tip, slot)), Sense::click()).on_hover_text(tip);
+    let resp = ui.interact(b, ui.id().with((tip, slot)), Sense::click()).on_hover_text(tip).named(tip);
     if resp.hovered() {
         ui.painter().rect_filled(b, style::RADIUS_ROW, pal.surface);
     }
@@ -119,6 +120,7 @@ fn header_button(ui: &mut egui::Ui, pal: &Palette, r: Rect, slot: usize, icon: I
 
 fn section(ui: &mut egui::Ui, pal: &Palette, title: &str, open: &mut bool) -> Rect {
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), style::PANE_HEADER_HEIGHT), Sense::click());
+    super::a11y::name(&resp, egui::WidgetType::CollapsingHeader, title);
     if resp.hovered() {
         style::row_fill(ui.painter(), r, pal.list_hover);
     }
@@ -176,19 +178,19 @@ pub fn show(wb: &mut Workbench, ctx: &egui::Context) {
 
 fn explorer(wb: &mut Workbench, ui: &mut egui::Ui) {
     let pal = wb.pal.clone();
-    let h = header(ui, &pal, "EXPLORADOR");
+    let h = header(ui, &pal, crate::i18n::t("EXPLORADOR"));
     let _ = h;
     if wb.tree.is_none() {
         let mut open = true;
-        section(ui, &pal, "NENHUMA PASTA ABERTA", &mut open);
+        section(ui, &pal, crate::i18n::t("NENHUMA PASTA ABERTA"), &mut open);
         ui.add_space(10.0);
         egui::Frame::NONE.inner_margin(egui::Margin::symmetric(20, 4)).show(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(0.0, 10.0);
-            ui.label(RichText::new("Você ainda não abriu uma pasta.").color(pal.sidebar_fg));
-            if primary_button(ui, &pal, "Abrir pasta") {
+            ui.label(RichText::new(crate::i18n::t("Você ainda não abriu uma pasta.")).color(pal.sidebar_fg));
+            if primary_button(ui, &pal, crate::i18n::t("Abrir pasta")) {
                 wb.actions.push(Action::Run("workbench.action.files.openFolder".into(), None));
             }
-            ui.label(RichText::new("Abrir uma pasta fecha os editores abertos.").color(pal.desc).size(12.0));
+            ui.label(RichText::new(crate::i18n::t("Abrir uma pasta fecha os editores abertos.")).color(pal.desc).size(12.0));
         });
         return;
     }
@@ -224,7 +226,7 @@ fn explorer(wb: &mut Workbench, ui: &mut egui::Ui) {
     let reserve = 2.0 * style::PANE_HEADER_HEIGHT + outline_h + timeline_h + ext_h + 4.0;
     // Open editors.
     let mut open_editors = wb.explorer_open_editors;
-    section(ui, &pal, "EDITORES ABERTOS", &mut open_editors);
+    section(ui, &pal, crate::i18n::t("EDITORES ABERTOS"), &mut open_editors);
     wb.explorer_open_editors = open_editors;
     if open_editors {
         let tabs: Vec<(usize, usize, super::Tab)> =
@@ -236,6 +238,7 @@ fn explorer(wb: &mut Workbench, ui: &mut egui::Ui) {
                 let dirty = d.is_dirty();
                 let active = wb.active_group == gi && wb.groups[gi].active == ti;
                 let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), style::LIST_ROW_HEIGHT), Sense::click());
+                super::a11y::name(&resp, egui::WidgetType::Button, title.clone());
                 if active {
                     style::row_fill(ui.painter(), r, pal.list_active);
                 } else if resp.hovered() {
@@ -261,7 +264,7 @@ fn explorer(wb: &mut Workbench, ui: &mut egui::Ui) {
     let folder_name = wb.folder.as_ref().and_then(|f| f.file_name()).map(|n| n.to_string_lossy().to_uppercase()).unwrap_or_default();
     let mut open = true;
     let r = section(ui, &pal, &folder_name, &mut open);
-    if header_button(ui, &pal, r, 0, Icon::Collapse, "Recolher pastas") {
+    if header_button(ui, &pal, r, 0, Icon::Collapse, crate::i18n::t("Recolher pastas")) {
         if let Some(t) = &mut wb.tree {
             fn collapse(n: &mut rustide_files::tree::Node) {
                 n.expanded = false;
@@ -274,15 +277,15 @@ fn explorer(wb: &mut Workbench, ui: &mut egui::Ui) {
             }
         }
     }
-    if header_button(ui, &pal, r, 1, Icon::Refresh, "Atualizar explorador") {
+    if header_button(ui, &pal, r, 1, Icon::Refresh, crate::i18n::t("Atualizar explorador")) {
         if let Some(t) = &mut wb.tree {
             t.refresh();
         }
     }
-    if header_button(ui, &pal, r, 2, Icon::NewFolder, "Nova pasta...") {
+    if header_button(ui, &pal, r, 2, Icon::NewFolder, crate::i18n::t("Nova pasta...")) {
         wb.actions.push(Action::Run("explorer.newFolder".into(), None));
     }
-    if header_button(ui, &pal, r, 3, Icon::NewFile, "Novo arquivo...") {
+    if header_button(ui, &pal, r, 3, Icon::NewFile, crate::i18n::t("Novo arquivo...")) {
         wb.actions.push(Action::Run("explorer.newFile".into(), None));
     }
     let rows: Vec<(usize, PathBuf, String, bool, bool)> =
@@ -296,6 +299,7 @@ fn explorer(wb: &mut Workbench, ui: &mut egui::Ui) {
         |ui, range| {
             for (depth, path, name, is_dir, expanded) in rows[range].iter().cloned() {
                 let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), style::LIST_ROW_HEIGHT), Sense::click());
+                super::a11y::name(&resp, egui::WidgetType::Button, name.clone());
                 let selected = wb.explorer_selected.as_deref() == Some(path.as_path());
                 let active_file = wb.active_doc_id().and_then(|id| wb.docs.get(&id)).and_then(|d| d.path.as_deref()) == Some(path.as_path());
                 if selected || active_file {
@@ -356,26 +360,34 @@ fn explorer(wb: &mut Workbench, ui: &mut egui::Ui) {
                 }
                 resp.context_menu(|ui| {
                     let target = if is_dir { path.clone() } else { path.parent().map(|p| p.to_path_buf()).unwrap_or_default() };
-                    if ui.button("Novo arquivo...").clicked() {
-                        wb.dialog =
-                            Some(Dialog::Input { title: "Novo arquivo".into(), value: String::new(), action: "newFile".into(), target: target.clone() });
+                    if ui.button(crate::i18n::t("Novo arquivo...")).clicked() {
+                        wb.dialog = Some(Dialog::Input {
+                            title: crate::i18n::t("Novo arquivo").into(),
+                            value: String::new(),
+                            action: "newFile".into(),
+                            target: target.clone(),
+                        });
                         ui.close_menu();
                     }
-                    if ui.button("Nova pasta...").clicked() {
-                        wb.dialog =
-                            Some(Dialog::Input { title: "Nova pasta".into(), value: String::new(), action: "newFolder".into(), target: target.clone() });
+                    if ui.button(crate::i18n::t("Nova pasta...")).clicked() {
+                        wb.dialog = Some(Dialog::Input {
+                            title: crate::i18n::t("Nova pasta").into(),
+                            value: String::new(),
+                            action: "newFolder".into(),
+                            target: target.clone(),
+                        });
                         ui.close_menu();
                     }
-                    if ui.button("Mostrar na pasta do sistema").clicked() {
+                    if ui.button(crate::i18n::t("Mostrar na pasta do sistema")).clicked() {
                         super::commands::reveal_in_os(&path);
                         ui.close_menu();
                     }
-                    if ui.button("Abrir no terminal").clicked() {
+                    if ui.button(crate::i18n::t("Abrir no terminal")).clicked() {
                         wb.actions.push(Action::Run("workbench.action.terminal.new".into(), Some(serde_json::json!({"cwd": target}))));
                         ui.close_menu();
                     }
                     ui.separator();
-                    if ui.button("Localizar na pasta...").clicked() {
+                    if ui.button(crate::i18n::t("Localizar na pasta...")).clicked() {
                         let rel =
                             wb.folder.as_ref().and_then(|f| target.strip_prefix(f).ok()).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();
                         wb.search.query.include = if rel.is_empty() { String::new() } else { format!("{rel}/**") };
@@ -385,27 +397,32 @@ fn explorer(wb: &mut Workbench, ui: &mut egui::Ui) {
                         ui.close_menu();
                     }
                     ui.separator();
-                    if ui.button("Copiar caminho").clicked() {
+                    if ui.button(crate::i18n::t("Copiar caminho")).clicked() {
                         ui.ctx().copy_text(path.to_string_lossy().into_owned());
                         ui.close_menu();
                     }
-                    if ui.button("Copiar caminho relativo").clicked() {
+                    if ui.button(crate::i18n::t("Copiar caminho relativo")).clicked() {
                         let rel = wb.folder.as_ref().and_then(|f| path.strip_prefix(f).ok()).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
                         ui.ctx().copy_text(rel);
                         ui.close_menu();
                     }
                     ui.separator();
-                    if ui.button("Renomear...").clicked() {
-                        wb.dialog = Some(Dialog::Input { title: "Renomear".into(), value: name.clone(), action: "rename".into(), target: path.clone() });
+                    if ui.button(crate::i18n::t("Renomear...")).clicked() {
+                        wb.dialog = Some(Dialog::Input {
+                            title: crate::i18n::t("Renomear").into(),
+                            value: name.clone(),
+                            action: "rename".into(),
+                            target: path.clone(),
+                        });
                         ui.close_menu();
                     }
-                    if ui.button("Apagar").clicked() {
+                    if ui.button(crate::i18n::t("Apagar")).clicked() {
                         wb.dialog = Some(Dialog::Confirm {
                             title: format!("Apagar '{name}'?"),
                             detail: if is_dir {
-                                "A pasta e tudo o que tem dentro serão apagados.".into()
+                                crate::i18n::t("A pasta e tudo o que tem dentro serão apagados.").into()
                             } else {
-                                "Dá para desfazer com Ctrl+Z no explorador.".into()
+                                crate::i18n::t("Dá para desfazer com Ctrl+Z no explorador.").into()
                             },
                             action: "delete".into(),
                             target: path.clone(),
@@ -469,13 +486,14 @@ fn ext_tree_section(wb: &mut Workbench, ui: &mut egui::Ui, v: &ExtViewRows, h: f
         return;
     }
     if v.rows.is_empty() {
-        empty_note(ui, &pal, if v.loaded { "Nada para mostrar aqui." } else { "Carregando…" });
+        empty_note(ui, &pal, if v.loaded { crate::i18n::t("Nada para mostrar aqui.") } else { crate::i18n::t("Carregando…") });
         return;
     }
     let (mut toggle, mut click) = (None, None);
     egui::ScrollArea::vertical().id_salt(("ext-tree", &v.id)).max_height(h).auto_shrink([false, false]).show(ui, |ui| {
         for (depth, n) in &v.rows {
             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), style::LIST_ROW_HEIGHT), Sense::click());
+            super::a11y::name(&resp, egui::WidgetType::Button, n.label.clone());
             if resp.hovered() {
                 style::row_fill(ui.painter(), r, pal.list_hover);
             }
@@ -532,17 +550,17 @@ fn tree_expanded(wb: &Workbench, view: &str, handle: &str) -> bool {
 fn outline_section(wb: &mut Workbench, ui: &mut egui::Ui, items: &[super::outline::Item], h: f32) {
     let pal = wb.pal.clone();
     let mut open = wb.explorer_outline;
-    section(ui, &pal, "ESTRUTURA", &mut open);
+    section(ui, &pal, crate::i18n::t("ESTRUTURA"), &mut open);
     wb.explorer_outline = open;
     if !open {
         return;
     }
     let Some(id) = wb.active_doc_id() else {
-        empty_note(ui, &pal, "Abra um arquivo para ver a estrutura.");
+        empty_note(ui, &pal, crate::i18n::t("Abra um arquivo para ver a estrutura."));
         return;
     };
     if items.is_empty() {
-        empty_note(ui, &pal, "Nenhuma função ou tipo encontrado neste arquivo.");
+        empty_note(ui, &pal, crate::i18n::t("Nenhuma função ou tipo encontrado neste arquivo."));
         return;
     }
     let cur = wb.docs.get(&id).map(|d| d.ed.primary().head.line).unwrap_or(0);
@@ -551,6 +569,7 @@ fn outline_section(wb: &mut Workbench, ui: &mut egui::Ui, items: &[super::outlin
     egui::ScrollArea::vertical().id_salt("outline").max_height(h).auto_shrink([false, false]).show(ui, |ui| {
         for (k, it) in items.iter().enumerate() {
             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), style::LIST_ROW_HEIGHT), Sense::click());
+            super::a11y::name(&resp, egui::WidgetType::Button, it.name.clone());
             if current == Some(k) {
                 style::row_fill(ui.painter(), r, pal.list_active);
             } else if resp.hovered() {
@@ -578,31 +597,35 @@ fn outline_section(wb: &mut Workbench, ui: &mut egui::Ui, items: &[super::outlin
 pub fn relative_time(unix: i64) -> String {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(unix);
     let s = (now - unix).max(0);
-    let plural = |n: i64, one: &str, many: &str| format!("há {n} {}", if n == 1 { one } else { many });
+    let en = crate::i18n::is_english();
+    let plural = |n: i64, one: (&str, &str), many: (&str, &str)| {
+        let w = if n == 1 { one } else { many };
+        crate::tf!("há {n} {}", "{n} {} ago", if en { w.1 } else { w.0 })
+    };
     match s {
-        0..=59 => "agora".into(),
-        60..=3599 => plural(s / 60, "minuto", "minutos"),
-        3600..=86_399 => plural(s / 3600, "hora", "horas"),
-        86_400..=2_591_999 => plural(s / 86_400, "dia", "dias"),
-        2_592_000..=31_535_999 => plural(s / 2_592_000, "mês", "meses"),
-        _ => plural(s / 31_536_000, "ano", "anos"),
+        0..=59 => crate::i18n::t("agora").into(),
+        60..=3599 => plural(s / 60, ("minuto", "minute"), ("minutos", "minutes")),
+        3600..=86_399 => plural(s / 3600, ("hora", "hour"), ("horas", "hours")),
+        86_400..=2_591_999 => plural(s / 86_400, ("dia", "day"), ("dias", "days")),
+        2_592_000..=31_535_999 => plural(s / 2_592_000, ("mês", "month"), ("meses", "months")),
+        _ => plural(s / 31_536_000, ("ano", "year"), ("anos", "years")),
     }
 }
 
 fn timeline_section(wb: &mut Workbench, ui: &mut egui::Ui, commits: &[rustide_git::Commit], h: f32) {
     let pal = wb.pal.clone();
     let mut open = wb.explorer_timeline;
-    section(ui, &pal, "LINHA DO TEMPO", &mut open);
+    section(ui, &pal, crate::i18n::t("LINHA DO TEMPO"), &mut open);
     wb.explorer_timeline = open;
     if !open {
         return;
     }
     if wb.current_location().is_none() {
-        empty_note(ui, &pal, "Abra um arquivo para ver os commits dele.");
+        empty_note(ui, &pal, crate::i18n::t("Abra um arquivo para ver os commits dele."));
         return;
     }
     if commits.is_empty() {
-        empty_note(ui, &pal, "Este arquivo ainda não tem commits no Git.");
+        empty_note(ui, &pal, crate::i18n::t("Este arquivo ainda não tem commits no Git."));
         return;
     }
     egui::ScrollArea::vertical().id_salt("timeline").max_height(h).auto_shrink([false, false]).show(ui, |ui| {
@@ -645,13 +668,13 @@ pub fn primary_button(ui: &mut egui::Ui, pal: &Palette, text: &str) -> bool {
 
 fn search(wb: &mut Workbench, ui: &mut egui::Ui) {
     let pal = wb.pal.clone();
-    let h = header(ui, &pal, "BUSCAR");
-    if header_button(ui, &pal, h, 0, Icon::Collapse, "Limpar resultados") {
+    let h = header(ui, &pal, crate::i18n::t("BUSCAR"));
+    if header_button(ui, &pal, h, 0, Icon::Collapse, crate::i18n::t("Limpar resultados")) {
         wb.search.results.clear();
         wb.search.query.pattern.clear();
         wb.search.summary.clear();
     }
-    if header_button(ui, &pal, h, 1, Icon::Refresh, "Atualizar") {
+    if header_button(ui, &pal, h, 1, Icon::Refresh, crate::i18n::t("Atualizar")) {
         wb.search.last_key.clear();
     }
     egui::Frame::NONE.inner_margin(egui::Margin { left: 8, right: 12, top: 0, bottom: 6 }).show(ui, |ui| {
@@ -659,14 +682,14 @@ fn search(wb: &mut Workbench, ui: &mut egui::Ui) {
         ui.spacing_mut().button_padding = vec2(4.0, 2.0);
         ui.horizontal(|ui| {
             let arrow = if wb.search.show_replace { "⌄" } else { "›" };
-            if ui.add(egui::Button::new(arrow).frame(false)).on_hover_text("Mostrar substituir").clicked() {
+            if ui.add(egui::Button::new(arrow).frame(false)).on_hover_text(crate::i18n::t("Mostrar substituir")).clicked() {
                 wb.search.show_replace = !wb.search.show_replace;
             }
             ui.vertical(|ui| {
                 ui.horizontal(|ui| {
                     let te = ui.add(
                         egui::TextEdit::singleline(&mut wb.search.query.pattern)
-                            .hint_text(egui::RichText::new("Buscar").color(pal.desc))
+                            .hint_text(egui::RichText::new(crate::i18n::t("Buscar")).color(pal.desc))
                             .desired_width((ui.available_width() - 3.0 * 30.0).max(60.0))
                             .id(egui::Id::new("search-input")),
                     );
@@ -674,7 +697,11 @@ fn search(wb: &mut Workbench, ui: &mut egui::Ui) {
                         te.request_focus();
                         wb.search.focus_request = false;
                     }
-                    for (label, k, tip) in [("Aa", 0, "Diferenciar maiúsculas"), ("ab", 1, "Palavra inteira"), (".*", 2, "Expressão regular")] {
+                    for (label, k, tip) in [
+                        ("Aa", 0, crate::i18n::t("Diferenciar maiúsculas")),
+                        ("ab", 1, crate::i18n::t("Palavra inteira")),
+                        (".*", 2, crate::i18n::t("Expressão regular")),
+                    ] {
                         let on = match k {
                             0 => &mut wb.search.query.match_case,
                             1 => &mut wb.search.query.whole_word,
@@ -697,17 +724,17 @@ fn search(wb: &mut Workbench, ui: &mut egui::Ui) {
                     ui.horizontal(|ui| {
                         ui.add(
                             egui::TextEdit::singleline(&mut wb.search.replace)
-                                .hint_text(egui::RichText::new("Substituir").color(pal.desc))
+                                .hint_text(egui::RichText::new(crate::i18n::t("Substituir")).color(pal.desc))
                                 .desired_width(ui.available_width() - 30.0),
                         );
-                        if ui.add(egui::Button::new("⇄").min_size(vec2(24.0, 20.0))).on_hover_text("Substituir tudo").clicked() {
+                        if ui.add(egui::Button::new("⇄").min_size(vec2(24.0, 20.0))).on_hover_text(crate::i18n::t("Substituir tudo")).clicked() {
                             wb.actions.push(Action::Run("search.action.replaceAll".into(), None));
                         }
                     });
                 }
             });
         });
-        if ui.add(egui::Button::new(RichText::new("⋯").color(pal.desc)).frame(false)).on_hover_text("Mostrar filtros").clicked() {
+        if ui.add(egui::Button::new(RichText::new("⋯").color(pal.desc)).frame(false)).on_hover_text(crate::i18n::t("Mostrar filtros")).clicked() {
             wb.search.show_details = !wb.search.show_details;
         }
         if wb.search.show_details {
@@ -743,14 +770,14 @@ fn search(wb: &mut Workbench, ui: &mut egui::Ui) {
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             ui.add_space(20.0);
-            ui.label(RichText::new("Nenhuma pasta aberta.").color(pal.desc));
+            ui.label(RichText::new(crate::i18n::t("Nenhuma pasta aberta.")).color(pal.desc));
         });
         return;
     }
     if !wb.search.summary.is_empty() || wb.search.running {
         ui.horizontal(|ui| {
             ui.add_space(20.0);
-            let t = if wb.search.running { "Buscando...".to_string() } else { wb.search.summary.clone() };
+            let t = if wb.search.running { crate::i18n::t("Buscando...").to_string() } else { wb.search.summary.clone() };
             ui.add(egui::Label::new(RichText::new(t).size(12.0).color(pal.desc)).wrap());
         });
         ui.add_space(4.0);
@@ -763,6 +790,7 @@ fn search(wb: &mut Workbench, ui: &mut egui::Ui) {
         for f in &wb.search.results {
             let collapsed = wb.search.collapsed.contains(&f.path);
             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), style::LIST_ROW_HEIGHT), Sense::click());
+            super::a11y::name(&resp, egui::WidgetType::Button, f.path.display().to_string());
             if resp.hovered() {
                 style::row_fill(ui.painter(), r, pal.list_hover);
             }
@@ -782,7 +810,12 @@ fn search(wb: &mut Workbench, ui: &mut egui::Ui) {
             ui.painter().text(badge.center(), Align2::CENTER_CENTER, f.matches.len().to_string(), style::semibold(10.5), pal.fg);
             if wb.search.show_replace && resp.hovered() {
                 let b = Rect::from_center_size(pos2(r.max.x - 44.0, r.center().y), vec2(20.0, 20.0));
-                if ui.interact(b, egui::Id::new(("replace-file", &f.path)), Sense::click()).on_hover_text("Substituir tudo no arquivo").clicked() {
+                if ui
+                    .interact(b, egui::Id::new(("replace-file", &f.path)), Sense::click())
+                    .on_hover_text(crate::i18n::t("Substituir tudo no arquivo"))
+                    .named(crate::i18n::t("Substituir tudo no arquivo"))
+                    .clicked()
+                {
                     replace_file = Some(f.path.clone());
                 }
                 ui.painter().text(b.center(), Align2::CENTER_CENTER, "⇄", FontId::proportional(12.0), pal.fg);
@@ -795,6 +828,7 @@ fn search(wb: &mut Workbench, ui: &mut egui::Ui) {
             }
             for m in &f.matches {
                 let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), style::LIST_ROW_HEIGHT), Sense::click());
+                super::a11y::name(&resp, egui::WidgetType::Button, m.text.trim().to_string());
                 if resp.hovered() {
                     style::row_fill(ui.painter(), r, pal.list_hover);
                 }
@@ -853,7 +887,7 @@ fn search(wb: &mut Workbench, ui: &mut egui::Ui) {
     }
     if let Some(p) = replace_file {
         match rustide_files::search::replace_in_file(&p, &wb.search.query, &wb.search.replace) {
-            Ok(n) => wb.status(&format!("{n} ocorrências substituídas em {}", p.display())),
+            Ok(n) => wb.status(&crate::tf!("{n} ocorrências substituídas em {}", "{n} occurrences replaced in {}", p.display())),
             Err(e) => wb.notify(Severity::Error, &e.to_string()),
         }
         wb.search.last_key.clear();
@@ -865,30 +899,30 @@ fn search(wb: &mut Workbench, ui: &mut egui::Ui) {
 
 fn scm(wb: &mut Workbench, ui: &mut egui::Ui) {
     let pal = wb.pal.clone();
-    let h = header(ui, &pal, "CONTROLE DE VERSÃO");
+    let h = header(ui, &pal, crate::i18n::t("CONTROLE DE VERSÃO"));
     if wb.scm.root.is_none() {
         egui::Frame::NONE.inner_margin(egui::Margin::symmetric(20, 8)).show(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(0.0, 10.0);
             if wb.folder.is_none() {
-                ui.label(RichText::new("Para usar o Git, abra uma pasta que tenha um repositório Git.").color(pal.sidebar_fg));
-                if primary_button(ui, &pal, "Abrir pasta") {
+                ui.label(RichText::new(crate::i18n::t("Para usar o Git, abra uma pasta que tenha um repositório Git.")).color(pal.sidebar_fg));
+                if primary_button(ui, &pal, crate::i18n::t("Abrir pasta")) {
                     wb.actions.push(Action::Run("workbench.action.files.openFolder".into(), None));
                 }
             } else if rustide_rpc::which("git").is_none() {
-                ui.label(RichText::new("O Git não foi encontrado. Instale o Git ou indique o caminho em \"git.path\".").color(pal.sidebar_fg));
+                ui.label(RichText::new(crate::i18n::t("O Git não foi encontrado. Instale o Git ou indique o caminho em \"git.path\".")).color(pal.sidebar_fg));
             } else {
-                ui.label(RichText::new("A pasta aberta não tem repositório Git.").color(pal.sidebar_fg));
-                if primary_button(ui, &pal, "Criar repositório") {
+                ui.label(RichText::new(crate::i18n::t("A pasta aberta não tem repositório Git.")).color(pal.sidebar_fg));
+                if primary_button(ui, &pal, crate::i18n::t("Criar repositório")) {
                     wb.actions.push(Action::Run("git.init".into(), None));
                 }
             }
         });
         return;
     }
-    if header_button(ui, &pal, h, 0, Icon::Refresh, "Atualizar") {
+    if header_button(ui, &pal, h, 0, Icon::Refresh, crate::i18n::t("Atualizar")) {
         wb.scm.request_refresh();
     }
-    if header_button(ui, &pal, h, 1, Icon::Sync, "Pull e push") {
+    if header_button(ui, &pal, h, 1, Icon::Sync, crate::i18n::t("Pull e push")) {
         wb.actions.push(Action::Run("git.sync".into(), None));
     }
     if header_button(ui, &pal, h, 2, Icon::Check, "Commit (Ctrl+Enter)") {
@@ -896,7 +930,7 @@ fn scm(wb: &mut Workbench, ui: &mut egui::Ui) {
     }
     egui::Frame::NONE.inner_margin(egui::Margin { left: 14, right: 14, top: 2, bottom: 10 }).show(ui, |ui| {
         ui.spacing_mut().item_spacing = vec2(0.0, 8.0);
-        let hint = format!("Mensagem do commit em {}", wb.scm.status.branch);
+        let hint = crate::tf!("Mensagem do commit em {}", "Commit message on {}", wb.scm.status.branch);
         let te = ui.add(
             egui::TextEdit::multiline(&mut wb.scm.message)
                 .hint_text(RichText::new(hint).color(pal.desc))
@@ -906,7 +940,7 @@ fn scm(wb: &mut Workbench, ui: &mut egui::Ui) {
         );
         wb.scm.input_focused = te.has_focus();
         let n = wb.scm.status.staged.len();
-        let label = if n > 0 { format!("Fazer commit de {n}") } else { "Fazer commit de tudo".to_string() };
+        let label = if n > 0 { crate::tf!("Fazer commit de {n}", "Commit {n}") } else { crate::i18n::t("Fazer commit de tudo").to_string() };
         if primary_button(ui, &pal, &label) {
             wb.actions.push(Action::Run("git.commit".into(), None));
         }
@@ -924,7 +958,11 @@ fn scm(wb: &mut Workbench, ui: &mut egui::Ui) {
     let changes = wb.scm.status.changes.clone();
     let merge = wb.scm.status.merge.clone();
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-        for (title, list, kind) in [("Alterações em conflito", merge, 2), ("Alterações preparadas", staged, 1), ("Alterações", changes, 0)] {
+        for (title, list, kind) in [
+            (crate::i18n::t("Alterações em conflito"), merge, 2),
+            (crate::i18n::t("Alterações preparadas"), staged, 1),
+            (crate::i18n::t("Alterações"), changes, 0),
+        ] {
             if list.is_empty() && kind != 0 {
                 continue;
             }
@@ -936,14 +974,15 @@ fn scm(wb: &mut Workbench, ui: &mut egui::Ui) {
             ui.painter().text(badge.center(), Align2::CENTER_CENTER, list.len().to_string(), FontId::proportional(11.0), pal.badge_fg);
             if ui.rect_contains_pointer(r) {
                 let b = Rect::from_center_size(pos2(r.max.x - 44.0, r.center().y), vec2(20.0, 20.0));
-                let tip = if kind == 1 { "Tirar todas da preparação" } else { "Preparar todas" };
-                if ui.interact(b, egui::Id::new(("stage-all", kind)), Sense::click()).on_hover_text(tip).clicked() {
+                let tip = if kind == 1 { crate::i18n::t("Tirar todas da preparação") } else { crate::i18n::t("Preparar todas") };
+                if ui.interact(b, egui::Id::new(("stage-all", kind)), Sense::click()).on_hover_text(tip).named(tip).clicked() {
                     wb.actions.push(Action::Run(if kind == 1 { "git.unstageAll" } else { "git.stageAll" }.into(), None));
                 }
                 icons::paint(ui.painter(), b.shrink(4.0), if kind == 1 { Icon::Minus } else { Icon::Plus }, pal.sidebar_fg);
             }
             for c in &list {
                 let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), style::LIST_ROW_HEIGHT), Sense::click());
+                super::a11y::name(&resp, egui::WidgetType::Button, c.path.display().to_string());
                 if resp.hovered() {
                     style::row_fill(ui.painter(), r, pal.list_hover);
                 }
@@ -971,15 +1010,15 @@ fn scm(wb: &mut Workbench, ui: &mut egui::Ui) {
                         slot += 1;
                         ui.painter().rect_filled(b, 3.0, pal.sidebar_bg);
                         icons::paint(ui.painter(), b.shrink(4.0), icon, pal.sidebar_fg);
-                        if ui.interact(b, egui::Id::new((cmd, &c.path)), Sense::click()).on_hover_text(tip).clicked() {
+                        if ui.interact(b, egui::Id::new((cmd, &c.path)), Sense::click()).on_hover_text(tip).named(tip).clicked() {
                             wb.actions.push(Action::Run(cmd.into(), Some(serde_json::json!({"path": c.path}))));
                         }
                     };
                     if kind == 1 {
-                        btn(ui, Icon::Minus, "Tirar da preparação", "git.unstage");
+                        btn(ui, Icon::Minus, crate::i18n::t("Tirar da preparação"), "git.unstage");
                     } else {
-                        btn(ui, Icon::Plus, "Preparar", "git.stage");
-                        btn(ui, Icon::Discard, "Descartar alterações", "git.clean");
+                        btn(ui, Icon::Plus, crate::i18n::t("Preparar"), "git.stage");
+                        btn(ui, Icon::Discard, crate::i18n::t("Descartar alterações"), "git.clean");
                     }
                 }
                 // Changed files open as a diff; new and deleted ones have only one side.
@@ -992,11 +1031,11 @@ fn scm(wb: &mut Workbench, ui: &mut egui::Ui) {
                     }
                 }
                 resp.context_menu(|ui| {
-                    if ui.button("Ver alterações (diff)").clicked() {
+                    if ui.button(crate::i18n::t("Ver alterações (diff)")).clicked() {
                         wb.actions.push(Action::Run("git.openChange".into(), Some(serde_json::json!({"path": c.path, "staged": kind == 1}))));
                         ui.close_menu();
                     }
-                    if ui.button("Abrir arquivo").clicked() {
+                    if ui.button(crate::i18n::t("Abrir arquivo")).clicked() {
                         wb.actions.push(Action::Open { path: c.path.clone(), pos: None, preview: false });
                         ui.close_menu();
                     }
@@ -1007,7 +1046,7 @@ fn scm(wb: &mut Workbench, ui: &mut egui::Ui) {
         if !wb.scm.log.is_empty() {
             ui.add_space(6.0);
             let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), style::LIST_ROW_HEIGHT), Sense::hover());
-            ui.painter().text(pos2(r.min.x + 12.0, r.center().y), Align2::LEFT_CENTER, "HISTÓRICO", FontId::proportional(11.0), pal.sidebar_fg);
+            ui.painter().text(pos2(r.min.x + 12.0, r.center().y), Align2::LEFT_CENTER, crate::i18n::t("HISTÓRICO"), FontId::proportional(11.0), pal.sidebar_fg);
             for (i, c) in wb.scm.log.clone().iter().enumerate() {
                 let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), style::LIST_ROW_HEIGHT), Sense::hover());
                 if resp.hovered() {
@@ -1038,7 +1077,7 @@ fn scm(wb: &mut Workbench, ui: &mut egui::Ui) {
 
 fn debug(wb: &mut Workbench, ui: &mut egui::Ui) {
     let pal = wb.pal.clone();
-    header(ui, &pal, "RODAR E DEPURAR");
+    header(ui, &pal, crate::i18n::t("RODAR E DEPURAR"));
     egui::Frame::NONE.inner_margin(egui::Margin::symmetric(12, 4)).show(ui, |ui| {
         ui.spacing_mut().item_spacing = vec2(4.0, 8.0);
         if wb.debug.active() {
@@ -1046,6 +1085,7 @@ fn debug(wb: &mut Workbench, ui: &mut egui::Ui) {
                 let stopped = wb.debug.stopped();
                 let mut b = |ui: &mut egui::Ui, icon: Icon, tip: &str, cmd: &str, enabled: bool| {
                     let (r, resp) = ui.allocate_exact_size(vec2(26.0, 24.0), Sense::click());
+                    super::a11y::name(&resp, egui::WidgetType::Button, tip);
                     if resp.hovered() {
                         ui.painter().rect_filled(r, 4.0, pal.list_hover);
                     }
@@ -1057,17 +1097,17 @@ fn debug(wb: &mut Workbench, ui: &mut egui::Ui) {
                 b(
                     ui,
                     if stopped { Icon::Play } else { Icon::Pause },
-                    if stopped { "Continuar (F5)" } else { "Pausar (F6)" },
+                    if stopped { crate::i18n::t("Continuar (F5)") } else { crate::i18n::t("Pausar (F6)") },
                     if stopped { "workbench.action.debug.continue" } else { "workbench.action.debug.pause" },
                     true,
                 );
-                b(ui, Icon::StepOver, "Pular (F10)", "workbench.action.debug.stepOver", stopped);
-                b(ui, Icon::StepInto, "Entrar (F11)", "workbench.action.debug.stepInto", stopped);
-                b(ui, Icon::StepOut, "Sair (Shift+F11)", "workbench.action.debug.stepOut", stopped);
-                b(ui, Icon::Stop, "Parar (Shift+F5)", "workbench.action.debug.stop", true);
+                b(ui, Icon::StepOver, crate::i18n::t("Pular (F10)"), "workbench.action.debug.stepOver", stopped);
+                b(ui, Icon::StepInto, crate::i18n::t("Entrar (F11)"), "workbench.action.debug.stepInto", stopped);
+                b(ui, Icon::StepOut, crate::i18n::t("Sair (Shift+F11)"), "workbench.action.debug.stepOut", stopped);
+                b(ui, Icon::Stop, crate::i18n::t("Parar (Shift+F5)"), "workbench.action.debug.stop", true);
             });
             if wb.debug.stopped() {
-                ui.label(RichText::new(format!("Pausado em {}", wb.debug.stop_reason)).size(12.0).color(pal.desc));
+                ui.label(RichText::new(crate::tf!("Pausado em {}", "Paused on {}", wb.debug.stop_reason)).size(12.0).color(pal.desc));
             }
         } else {
             if !wb.debug.configs.is_empty() {
@@ -1076,7 +1116,7 @@ fn debug(wb: &mut Workbench, ui: &mut egui::Ui) {
                 ui.horizontal(|ui| {
                     if ui
                         .add(egui::Button::new(RichText::new("▶").color(pal.gutter_added)).min_size(vec2(26.0, 22.0)))
-                        .on_hover_text("Iniciar depuração (F5)")
+                        .on_hover_text(crate::i18n::t("Iniciar depuração (F5)"))
                         .clicked()
                     {
                         wb.actions.push(Action::Run("workbench.action.debug.start".into(), None));
@@ -1088,14 +1128,14 @@ fn debug(wb: &mut Workbench, ui: &mut egui::Ui) {
                     });
                 });
             } else {
-                if primary_button(ui, &pal, "Rodar e depurar") {
+                if primary_button(ui, &pal, crate::i18n::t("Rodar e depurar")) {
                     wb.actions.push(Action::Run("workbench.action.debug.start".into(), None));
                 }
-                ui.add(egui::Label::new(RichText::new("Para configurar a depuração, crie um launch.json.").color(pal.sidebar_fg)).wrap());
+                ui.add(egui::Label::new(RichText::new(crate::i18n::t("Para configurar a depuração, crie um launch.json.")).color(pal.sidebar_fg)).wrap());
                 if ui.link("criar um launch.json").clicked() {
                     wb.actions.push(Action::Run("debug.addConfiguration".into(), None));
                 }
-                if primary_button(ui, &pal, "Rodar sem depurar (Ctrl+F5)") {
+                if primary_button(ui, &pal, crate::i18n::t("Rodar sem depurar (Ctrl+F5)")) {
                     wb.actions.push(Action::Run("workbench.action.debug.run".into(), None));
                 }
             }
@@ -1107,17 +1147,18 @@ fn debug(wb: &mut Workbench, ui: &mut egui::Ui) {
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         // Variables.
         let mut open = true;
-        section(ui, &pal, "VARIÁVEIS", &mut open);
+        section(ui, &pal, crate::i18n::t("VARIÁVEIS"), &mut open);
         let scopes = wb.debug.scopes.clone();
         for s in scopes {
             var_tree(wb, ui, &pal, &s.name, None, s.reference, 0);
         }
         // Call stack.
-        section(ui, &pal, "PILHA DE CHAMADAS", &mut open);
+        section(ui, &pal, crate::i18n::t("PILHA DE CHAMADAS"), &mut open);
         let frames = wb.debug.frames.clone();
         let mut select = None;
         for (i, f) in frames.iter().enumerate() {
             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), style::LIST_ROW_HEIGHT), Sense::click());
+            super::a11y::name(&resp, egui::WidgetType::Button, f.name.clone());
             if i == wb.debug.current_frame {
                 style::row_fill(ui.painter(), r, pal.list_active);
             } else if resp.hovered() {
@@ -1134,10 +1175,11 @@ fn debug(wb: &mut Workbench, ui: &mut egui::Ui) {
             wb.select_frame(i);
         }
         // Breakpoints.
-        section(ui, &pal, "BREAKPOINTS", &mut open);
+        section(ui, &pal, crate::i18n::t("BREAKPOINTS"), &mut open);
         let bps: Vec<(PathBuf, usize)> = wb.debug.breakpoints.iter().flat_map(|(p, s)| s.iter().map(move |l| (p.clone(), *l))).collect();
         for (p, l) in bps {
             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), style::LIST_ROW_HEIGHT), Sense::click());
+            super::a11y::name(&resp, egui::WidgetType::Button, format!("{}:{}", p.display(), l + 1));
             if resp.hovered() {
                 style::row_fill(ui.painter(), r, pal.list_hover);
             }
@@ -1166,6 +1208,7 @@ fn var_label(ui: &egui::Ui, r: Rect, x: f32, name: &str, value: &str, pal: &Pale
 fn var_tree(wb: &mut Workbench, ui: &mut egui::Ui, pal: &Palette, name: &str, value: Option<&str>, reference: i64, depth: usize) {
     let expanded = wb.debug.expanded.contains(&reference) || depth == 0;
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), style::LIST_ROW_HEIGHT), Sense::click());
+    super::a11y::name(&resp, egui::WidgetType::Button, name);
     if resp.hovered() {
         style::row_fill(ui.painter(), r, pal.list_hover);
     }
@@ -1213,15 +1256,19 @@ fn var_tree(wb: &mut Workbench, ui: &mut egui::Ui, pal: &Palette, name: &str, va
 
 fn extensions(wb: &mut Workbench, ui: &mut egui::Ui) {
     let pal = wb.pal.clone();
-    let h = header(ui, &pal, "EXTENSÕES");
-    if header_button(ui, &pal, h, 0, Icon::Refresh, "Atualizar") {
+    let h = header(ui, &pal, crate::i18n::t("EXTENSÕES"));
+    if header_button(ui, &pal, h, 0, Icon::Refresh, crate::i18n::t("Atualizar")) {
         wb.restart_ext_host();
     }
-    if header_button(ui, &pal, h, 1, Icon::Plus, "Instalar de um arquivo .vsix...") {
+    if header_button(ui, &pal, h, 1, Icon::Plus, crate::i18n::t("Instalar de um arquivo .vsix...")) {
         wb.actions.push(Action::Run("workbench.extensions.action.installVSIX".into(), None));
     }
     egui::Frame::NONE.inner_margin(egui::Margin { left: 12, right: 12, top: 0, bottom: 6 }).show(ui, |ui| {
-        ui.add(egui::TextEdit::singleline(&mut wb.ext_query).hint_text(egui::RichText::new("Buscar extensões").color(pal.desc)).desired_width(f32::INFINITY));
+        ui.add(
+            egui::TextEdit::singleline(&mut wb.ext_query)
+                .hint_text(egui::RichText::new(crate::i18n::t("Buscar extensões")).color(pal.desc))
+                .desired_width(f32::INFINITY),
+        );
     });
     let q = wb.ext_query.to_lowercase();
     let list: Vec<rustide_extensions::Extension> = wb
@@ -1236,7 +1283,7 @@ fn extensions(wb: &mut Workbench, ui: &mut egui::Ui) {
     section(ui, &pal, &format!("INSTALADAS  ({})", list.len()), &mut open);
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         if list.is_empty() && !q.is_empty() {
-            empty_note(ui, &pal, "Nenhuma extensão instalada com esse nome.");
+            empty_note(ui, &pal, crate::i18n::t("Nenhuma extensão instalada com esse nome."));
         } else if list.is_empty() {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
@@ -1256,6 +1303,7 @@ fn extensions(wb: &mut Workbench, ui: &mut egui::Ui) {
         }
         for e in list {
             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 62.0), Sense::click());
+            super::a11y::name(&resp, egui::WidgetType::Button, e.display_name.clone());
             let selected = wb.selected_extension.as_deref() == Some(e.id.as_str());
             if selected {
                 style::row_fill(ui.painter(), r, pal.list_active);
@@ -1290,7 +1338,7 @@ fn extensions(wb: &mut Workbench, ui: &mut egui::Ui) {
                 chips.push("código não roda".into());
             }
             if let Some(l) = wb.market.updates.get(&e.id.to_lowercase()) {
-                chips.push(format!("atualização: v{}", l.version));
+                chips.push(crate::tf!("atualização: v{}", "update: v{}", l.version));
             }
             ui.painter().text(
                 pos2(x, r.min.y + 48.0),
@@ -1316,13 +1364,13 @@ fn registry_results(wb: &mut Workbench, ui: &mut egui::Ui, pal: &Palette) {
     let n = wb.market.results.len();
     section(ui, pal, &format!("OPEN VSX  ({n})"), &mut open);
     let note = if wb.market.searching {
-        Some("Buscando...".to_string())
+        Some(crate::i18n::t("Buscando...").to_string())
     } else if let Some(e) = &wb.market.error {
         Some(e.clone())
     } else if wb.ext_query.trim().chars().count() < 2 {
-        Some("Digite ao menos 2 letras para buscar no registro.".into())
+        Some(crate::i18n::t("Digite ao menos 2 letras para buscar no registro.").into())
     } else if n == 0 && !wb.market.searched.is_empty() {
-        Some("Nada encontrado no registro.".into())
+        Some(crate::i18n::t("Nada encontrado no registro.").into())
     } else {
         None
     };
@@ -1351,13 +1399,13 @@ fn registry_results(wb: &mut Workbench, ui: &mut egui::Ui, pal: &Palette) {
         let busy = wb.market.installing.as_deref() == Some(l.id.as_str());
         let has_update = wb.market.updates.contains_key(&l.id.to_lowercase());
         let (label, enabled) = if busy {
-            ("Baixando...", false)
+            (crate::i18n::t("Baixando..."), false)
         } else if has_update {
-            ("Atualizar", wb.market.installing.is_none())
+            (crate::i18n::t("Atualizar"), wb.market.installing.is_none())
         } else if installed.contains(&l.id.to_lowercase()) {
-            ("Instalada", false)
+            (crate::i18n::t("Instalada"), false)
         } else {
-            ("Instalar", wb.market.installing.is_none())
+            (crate::i18n::t("Instalar"), wb.market.installing.is_none())
         };
         // Painted by hand: `ui.put` would move the layout cursor up to the button.
         let resp = ui.interact(btn, egui::Id::new(("registry-install", &l.id)), if enabled { Sense::click() } else { Sense::hover() });

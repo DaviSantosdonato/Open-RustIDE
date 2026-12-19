@@ -48,7 +48,7 @@ impl Workbench {
 /// The text shown after the cursor line, or None when there is nothing to say.
 pub fn label(b: &rustide_git::BlameLine) -> Option<String> {
     if b.uncommitted {
-        return Some("Você, agora • ainda sem commit".into());
+        return Some(crate::i18n::t("Você, agora • ainda sem commit").into());
     }
     if b.author.is_empty() {
         return None;

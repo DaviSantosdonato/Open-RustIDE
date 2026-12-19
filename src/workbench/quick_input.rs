@@ -50,7 +50,7 @@ impl Workbench {
         if let Some(cmd) = text.strip_prefix('>') {
             let mut items: Vec<_> = super::commands::COMMANDS
                 .iter()
-                .map(|(id, title)| (title.to_string(), self.keybindings.label_for(id).unwrap_or_default(), Action::Run(id.to_string(), None)))
+                .map(|(id, title)| (crate::i18n::t(title).to_string(), self.keybindings.label_for(id).unwrap_or_default(), Action::Run(id.to_string(), None)))
                 .collect();
             // Commands of extensions that run code.
             if self.ext_host.as_ref().is_some_and(|h| h.alive) {
@@ -69,13 +69,16 @@ impl Workbench {
             let n = self.active_doc().map(|d| d.ed.model.line_count()).unwrap_or(0);
             return match (line, self.active_doc().and_then(|d| d.path.clone())) {
                 (Some(l), Some(p)) => vec![(
-                    format!("Ir para a linha {l}, coluna {col}"),
+                    crate::tf!("Ir para a linha {l}, coluna {col}", "Go to line {l}, column {col}"),
                     String::new(),
                     vec![],
                     Action::Open { path: p, pos: Some(Position::new(l.saturating_sub(1), col.saturating_sub(1))), preview: false },
                 )],
                 _ => vec![(
-                    format!("O arquivo tem {n} linhas. Digite um número de 1 a {n} para ir até ela."),
+                    crate::tf!(
+                        "O arquivo tem {n} linhas. Digite um número de 1 a {n} para ir até ela.",
+                        "The file has {n} lines. Type a number from 1 to {n} to go to it."
+                    ),
                     String::new(),
                     vec![],
                     Action::Run("noop".into(), None),
@@ -83,7 +86,12 @@ impl Workbench {
             };
         }
         if text.starts_with('@') {
-            return vec![("Ir para o símbolo".into(), "language server".into(), vec![], Action::Run("workbench.action.gotoSymbol".into(), None))];
+            return vec![(
+                crate::i18n::t("Ir para o símbolo").into(),
+                "language server".into(),
+                vec![],
+                Action::Run("workbench.action.gotoSymbol".into(), None),
+            )];
         }
         // Files.
         if self.quick.as_ref().unwrap().files.is_none() {
@@ -200,9 +208,9 @@ pub fn show(wb: &mut Workbench, ctx: &egui::Context) {
                         .desired_width(f32::INFINITY)
                         .hint_text(
                             egui::RichText::new(if q.items.is_some() {
-                                "Digite para filtrar a lista"
+                                crate::i18n::t("Digite para filtrar a lista")
                             } else {
-                                "Buscar arquivo pelo nome  ·  > comandos  ·  : linha  ·  @ símbolo"
+                                crate::i18n::t("Buscar arquivo pelo nome  ·  > comandos  ·  : linha  ·  @ símbolo")
                             })
                             .color(pal.desc),
                         )
@@ -225,6 +233,7 @@ pub fn show(wb: &mut Workbench, ctx: &egui::Context) {
                     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
                     for (i, (label, detail, hl, action)) in entries.iter().enumerate().take(300) {
                         let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::click());
+                        super::a11y::name(&resp, egui::WidgetType::Button, label.clone());
                         if i == sel {
                             ui.painter().rect_filled(r, super::style::RADIUS_BUTTON, pal.list_active);
                             if down || up {
@@ -260,7 +269,7 @@ pub fn show(wb: &mut Workbench, ctx: &egui::Context) {
                         ui.add_space(8.0);
                         ui.horizontal(|ui| {
                             ui.add_space(12.0);
-                            ui.label(egui::RichText::new("Nada encontrado").color(pal.desc));
+                            ui.label(egui::RichText::new(crate::i18n::t("Nada encontrado")).color(pal.desc));
                         });
                         ui.add_space(8.0);
                     }

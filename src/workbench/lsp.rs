@@ -93,7 +93,7 @@ impl Workbench {
         if cmd.is_empty() || rustide_rpc::which(&cmd[0]).is_none() && !Path::new(&cmd[0]).exists() {
             self.lsp.failed.insert(key.clone());
             self.log(
-                "Servidores de linguagem",
+                crate::i18n::t("Servidores de linguagem"),
                 &format!(
                     "Sem servidor de linguagem para '{key}': '{}' não está no PATH (indique em \"lsp.servers\").",
                     cmd.first().cloned().unwrap_or_default()
@@ -103,13 +103,16 @@ impl Workbench {
         }
         match LspClient::start(&key, &cmd, &root) {
             Ok(c) => {
-                self.log("Servidores de linguagem", &format!("Iniciando {} para {key}", cmd.join(" ")));
+                self.log(crate::i18n::t("Servidores de linguagem"), &format!("Iniciando {} para {key}", cmd.join(" ")));
                 self.lsp.clients.insert(key, c);
                 true
             }
             Err(e) => {
                 self.lsp.failed.insert(key.clone());
-                self.notify(Severity::Warning, &format!("Não deu para iniciar o servidor de linguagem de {key}: {e}"));
+                self.notify(
+                    Severity::Warning,
+                    &crate::tf!("Não deu para iniciar o servidor de linguagem de {key}: {e}", "Couldn't start the {key} language server: {e}"),
+                );
                 false
             }
         }
@@ -189,7 +192,7 @@ impl Workbench {
         match e {
             LspEvent::Ready { server } => {
                 self.lsp.ready.insert(lang.to_string());
-                self.log("Servidores de linguagem", &format!("{server} is ready ({lang})"));
+                self.log(crate::i18n::t("Servidores de linguagem"), &format!("{server} is ready ({lang})"));
             }
             LspEvent::Diagnostics { path, diagnostics } => self.set_diagnostics(&path, &format!("lsp:{lang}"), diagnostics),
             LspEvent::Hover { text, .. } => {
@@ -228,7 +231,7 @@ impl Workbench {
                     let pos = self.lsp_to_pos(&l.path, l.range.start);
                     self.actions.push(Action::Open { path: l.path.clone(), pos: Some(pos), preview: false });
                 } else if locs.is_empty() {
-                    self.status("Nada encontrado");
+                    self.status(crate::i18n::t("Nada encontrado"));
                 } else {
                     let items = locs
                         .iter()
@@ -256,7 +259,7 @@ impl Workbench {
             }
             LspEvent::WorkspaceEdit(files, renames) => {
                 let n = self.apply_edit_with_renames(files, renames);
-                self.status(&format!("{n} alterações aplicadas"));
+                self.status(&crate::tf!("{n} alterações aplicadas", "{n} changes applied"));
             }
             LspEvent::CodeActions { actions, silent: true, .. } => {
                 // Only for the line the cursor is still on; source actions don't light the bulb.
@@ -319,10 +322,10 @@ impl Workbench {
                             action: Action::Open { path: path.clone(), pos: Some(Position::new(s.range.start.0, s.range.start.1)), preview: false },
                         })
                         .collect();
-                    self.open_picker("Ir para o símbolo", items);
+                    self.open_picker(crate::i18n::t("Ir para o símbolo"), items);
                 }
             }
-            LspEvent::Log(l) => self.log("Servidores de linguagem", &l),
+            LspEvent::Log(l) => self.log(crate::i18n::t("Servidores de linguagem"), &l),
             LspEvent::Progress(p) => {
                 // Servers answer hints with nothing while indexing: ask again when work ends.
                 if p.is_empty() {
@@ -334,11 +337,17 @@ impl Workbench {
                 self.lsp.progress = p;
             }
             LspEvent::Exited(name) => {
-                self.log("Servidores de linguagem", &format!("{name} parou"));
+                self.log(crate::i18n::t("Servidores de linguagem"), &format!("{name} parou"));
                 let was_ready = self.lsp.ready.remove(lang);
                 let hint =
                     if name.contains("rust-analyzer") && !was_ready { " Se ele não estiver instalado, rode: rustup component add rust-analyzer" } else { "" };
-                self.notify(Severity::Warning, &format!("O servidor de linguagem {name} parou. Detalhes em Saída › Servidores de linguagem.{hint}"));
+                self.notify(
+                    Severity::Warning,
+                    &crate::tf!(
+                        "O servidor de linguagem {name} parou. Detalhes em Saída › Servidores de linguagem.{hint}",
+                        "The {name} language server stopped. See Output › Language servers.{hint}"
+                    ),
+                );
             }
         }
     }
@@ -408,7 +417,7 @@ impl Workbench {
             Some(cl) if cl.supports("renameProvider") => self.ask_new_name(None),
             _ => {
                 if !self.ext_provide("prepareRename", id, &lang, 0, false) {
-                    self.status(&format!("Nenhum servidor de linguagem rodando para {lang}"));
+                    self.status(&crate::tf!("Nenhum servidor de linguagem rodando para {lang}", "No language server running for {lang}"));
                 }
             }
         }
@@ -416,7 +425,7 @@ impl Workbench {
 
     pub fn on_prepare_rename(&mut self, _path: &Path, result: Option<(rustide_lsp::Range, Option<String>)>) {
         let Some((range, placeholder)) = result else {
-            self.status("Isto não pode ser renomeado");
+            self.status(crate::i18n::t("Isto não pode ser renomeado"));
             self.rename_at = None;
             return;
         };
@@ -437,7 +446,7 @@ impl Workbench {
     fn ask_new_name(&mut self, suggested: Option<String>) {
         let word = self.active_doc().and_then(|d| d.ed.word_at_cursor()).map(|w| w.2);
         let Some(name) = suggested.filter(|s| !s.is_empty()).or(word) else {
-            self.status("Coloque o cursor sobre um nome para renomear");
+            self.status(crate::i18n::t("Coloque o cursor sobre um nome para renomear"));
             return;
         };
         self.dialog = Some(super::Dialog::Input { title: format!("Renomear '{name}' para"), value: name, action: "lspRename".into(), target: PathBuf::new() });
@@ -470,14 +479,17 @@ impl Workbench {
         let mut n = 0;
         for (a, b) in renames {
             if b.exists() {
-                self.notify(super::Severity::Error, &format!("Não renomeei {}: {} já existe", a.display(), b.display()));
+                self.notify(
+                    super::Severity::Error,
+                    &crate::tf!("Não renomeei {}: {} já existe", "Didn't rename {}: {} already exists", a.display(), b.display()),
+                );
                 continue;
             }
             if let Some(dir) = b.parent() {
                 let _ = std::fs::create_dir_all(dir);
             }
             if let Err(e) = std::fs::rename(a, b) {
-                self.notify(super::Severity::Error, &format!("Não renomeei {}: {e}", a.display()));
+                self.notify(super::Severity::Error, &crate::tf!("Não renomeei {}: {e}", "Didn't rename {}: {e}", a.display()));
                 continue;
             }
             n += 1;
@@ -503,12 +515,12 @@ impl Workbench {
         let files: Vec<_> = files.into_iter().filter(|(_, e)| !e.is_empty()).collect();
         let total: usize = files.iter().map(|(_, e)| e.len()).sum::<usize>() + renames.len();
         if total == 0 {
-            self.status("O renomear não mudou nada");
+            self.status(crate::i18n::t("O renomear não mudou nada"));
             return;
         }
         if !self.settings.bool("editor.rename.preview", true) {
             let n = self.apply_edit_with_renames(files, renames);
-            self.status(&format!("{n} alterações aplicadas"));
+            self.status(&crate::tf!("{n} alterações aplicadas", "{n} changes applied"));
             return;
         }
         self.pending_rename = files;
@@ -524,8 +536,8 @@ impl Workbench {
         let (files, renames) = picked_rename(&self.pending_rename, &self.pending_file_renames, &self.rename_skip);
         let chosen: usize = files.iter().map(|(_, e)| e.len()).sum::<usize>() + renames.len();
         let mut items = vec![super::quick_input::PickItem {
-            label: format!("Aplicar {chosen} alterações"),
-            detail: "Enter aplica · clique numa linha para marcar ou desmarcar · Esc cancela".into(),
+            label: crate::tf!("Aplicar {chosen} alterações", "Apply {chosen} changes"),
+            detail: crate::i18n::t("Enter aplica · clique numa linha para marcar ou desmarcar · Esc cancela").into(),
             action: Action::Run("_rename.apply".into(), None),
         }];
         for (fi, (path, edits)) in self.pending_rename.iter().enumerate() {
@@ -549,7 +561,7 @@ impl Workbench {
                 action: Action::Run("_rename.toggle".into(), Some(json!([-1, i, idx]))),
             });
         }
-        self.open_picker("Prévia do renomear", items);
+        self.open_picker(crate::i18n::t("Prévia do renomear"), items);
         if let Some(q) = &mut self.quick {
             q.selected = selected;
         }
@@ -568,7 +580,7 @@ impl Workbench {
     /// Lists actions in the picker, preferred first.
     pub fn show_code_actions(&mut self, mut actions: Vec<rustide_lsp::CodeAction>) {
         if actions.is_empty() {
-            self.status("Nenhuma ação de código aqui");
+            self.status(crate::i18n::t("Nenhuma ação de código aqui"));
             return;
         }
         actions.sort_by_key(|a| !a.preferred);
@@ -582,7 +594,7 @@ impl Workbench {
             })
             .collect();
         self.code_actions = actions;
-        self.open_picker("Ações de código", items);
+        self.open_picker(crate::i18n::t("Ações de código"), items);
     }
 
     /// Asks the server, in the background, whether there are actions on the cursor line once the
@@ -643,7 +655,7 @@ impl Workbench {
         if let Some(c) = self.lsp.client(&lang) {
             c.code_actions(&p, start, end, Value::Array(diags), silent);
         } else if !self.ext_code_actions(id, start, end, silent) && !silent {
-            self.status(&format!("Nenhum servidor de linguagem rodando para {lang}"));
+            self.status(&crate::tf!("Nenhum servidor de linguagem rodando para {lang}", "No language server running for {lang}"));
         }
     }
 
@@ -795,7 +807,7 @@ impl Workbench {
             if matches!(what, "definition" | "format") && self.ext_provide(what, id, &lang, tab, spaces) {
                 return;
             }
-            self.status(&format!("Nenhum servidor de linguagem rodando para {lang}"));
+            self.status(&crate::tf!("Nenhum servidor de linguagem rodando para {lang}", "No language server running for {lang}"));
             return;
         };
         match what {
@@ -848,11 +860,11 @@ fn char_byte(s: &str, c: usize) -> usize {
 
 fn action_kind_label(kind: &str) -> &'static str {
     if kind.starts_with("quickfix") {
-        "Correção rápida"
+        crate::i18n::t("Correção rápida")
     } else if kind.starts_with("refactor") {
-        "Refatorar"
+        crate::i18n::t("Refatorar")
     } else if kind.starts_with("source") {
-        "Código-fonte"
+        crate::i18n::t("Código-fonte")
     } else {
         ""
     }

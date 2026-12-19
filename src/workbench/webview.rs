@@ -242,7 +242,7 @@ impl Workbench {
                             w.view = Some(v);
                         }
                         Err(e) => {
-                            errors.push(format!("Não deu para abrir o painel web: {e}"));
+                            errors.push(crate::tf!("Não deu para abrir o painel web: {e}", "Couldn't open the web panel: {e}"));
                             continue;
                         }
                     }

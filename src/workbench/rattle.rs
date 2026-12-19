@@ -132,7 +132,7 @@ impl super::Workbench {
     pub fn rattle_check(&mut self) {
         let Some(file) = self.active_doc().and_then(|d| d.path.clone()) else { return };
         let Some((root, pkg, name, _)) = crate_of(&file) else {
-            self.status("Este arquivo não está num crate Rattle (falta BUILD.bazel com rattle_binary ou rattle_library)");
+            self.status(crate::i18n::t("Este arquivo não está num crate Rattle (falta BUILD.bazel com rattle_binary ou rattle_library)"));
             return;
         };
         if self.rattle.rx.is_some() {
@@ -203,11 +203,11 @@ impl super::Workbench {
             self.rattle.marked.push(p);
         }
         if findings.is_empty() && output.contains("ERROR") {
-            self.notify(super::Severity::Warning, "O Bazel falhou sem erros do Rattle. Veja a saída em Saída › Rattle.");
+            self.notify(super::Severity::Warning, crate::i18n::t("O Bazel falhou sem erros do Rattle. Veja a saída em Saída › Rattle."));
         } else if errors == 0 {
-            self.status("Rattle: crate verificado, nenhum erro");
+            self.status(crate::i18n::t("Rattle: crate verificado, nenhum erro"));
         } else {
-            self.status(&format!("Rattle: {errors} erro(s), veja em Problemas"));
+            self.status(&crate::tf!("Rattle: {errors} erro(s), veja em Problemas", "Rattle: {errors} error(s), see Problems"));
         }
     }
 }

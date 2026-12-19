@@ -1,6 +1,7 @@
 //! Title bar with menus and command center, activity bar, status bar, dialogs and
 //! notification toasts (VS Code `parts/titlebar`, `activitybar`, `statusbar`, `notifications`).
 
+use super::a11y::Named;
 use super::icons::{self, Icon};
 use super::style;
 use super::{Action, Dialog, Severity, View, Workbench};
@@ -38,109 +39,109 @@ pub fn title_bar(wb: &mut Workbench, ctx: &egui::Context) {
                     s.spacing.button_padding = vec2(9.0, 5.0);
                     s.spacing.item_spacing = vec2(2.0, 0.0);
                 }
-                ui.menu_button("Arquivo", |ui| {
-                    run(wb, ui, "Novo arquivo de texto", "workbench.action.files.newUntitledFile");
+                ui.menu_button(crate::i18n::t("Arquivo"), |ui| {
+                    run(wb, ui, crate::i18n::t("Novo arquivo de texto"), "workbench.action.files.newUntitledFile");
                     ui.separator();
-                    run(wb, ui, "Abrir arquivo...", "workbench.action.files.openFile");
-                    run(wb, ui, "Abrir pasta...", "workbench.action.files.openFolder");
-                    run(wb, ui, "Fechar pasta", "workbench.action.closeFolder");
+                    run(wb, ui, crate::i18n::t("Abrir arquivo..."), "workbench.action.files.openFile");
+                    run(wb, ui, crate::i18n::t("Abrir pasta..."), "workbench.action.files.openFolder");
+                    run(wb, ui, crate::i18n::t("Fechar pasta"), "workbench.action.closeFolder");
                     ui.separator();
-                    run(wb, ui, "Salvar", "workbench.action.files.save");
-                    run(wb, ui, "Salvar como...", "workbench.action.files.saveAs");
-                    run(wb, ui, "Salvar todos", "workbench.action.files.saveAll");
+                    run(wb, ui, crate::i18n::t("Salvar"), "workbench.action.files.save");
+                    run(wb, ui, crate::i18n::t("Salvar como..."), "workbench.action.files.saveAs");
+                    run(wb, ui, crate::i18n::t("Salvar todos"), "workbench.action.files.saveAll");
                     ui.separator();
-                    run(wb, ui, "Configurações", "workbench.action.openSettings");
-                    run(wb, ui, "Atalhos de teclado", "workbench.action.openGlobalKeybindings");
-                    run(wb, ui, "Tema de cor", "workbench.action.selectTheme");
+                    run(wb, ui, crate::i18n::t("Configurações"), "workbench.action.openSettings");
+                    run(wb, ui, crate::i18n::t("Atalhos de teclado"), "workbench.action.openGlobalKeybindings");
+                    run(wb, ui, crate::i18n::t("Tema de cor"), "workbench.action.selectTheme");
                     ui.separator();
-                    run(wb, ui, "Voltar à versão salva", "workbench.action.files.revert");
-                    run(wb, ui, "Fechar editor", "workbench.action.closeActiveEditor");
+                    run(wb, ui, crate::i18n::t("Voltar à versão salva"), "workbench.action.files.revert");
+                    run(wb, ui, crate::i18n::t("Fechar editor"), "workbench.action.closeActiveEditor");
                     ui.separator();
-                    run(wb, ui, "Sair", "workbench.action.quit");
+                    run(wb, ui, crate::i18n::t("Sair"), "workbench.action.quit");
                 });
-                ui.menu_button("Editar", |ui| {
-                    run(wb, ui, "Desfazer", "undo");
-                    run(wb, ui, "Refazer", "redo");
+                ui.menu_button(crate::i18n::t("Editar"), |ui| {
+                    run(wb, ui, crate::i18n::t("Desfazer"), "undo");
+                    run(wb, ui, crate::i18n::t("Refazer"), "redo");
                     ui.separator();
-                    run(wb, ui, "Localizar", "actions.find");
-                    run(wb, ui, "Substituir", "editor.action.startFindReplaceAction");
-                    run(wb, ui, "Localizar nos arquivos", "workbench.view.search");
+                    run(wb, ui, crate::i18n::t("Localizar"), "actions.find");
+                    run(wb, ui, crate::i18n::t("Substituir"), "editor.action.startFindReplaceAction");
+                    run(wb, ui, crate::i18n::t("Localizar nos arquivos"), "workbench.view.search");
                     ui.separator();
-                    run(wb, ui, "Comentar linha", "editor.action.commentLine");
+                    run(wb, ui, crate::i18n::t("Comentar linha"), "editor.action.commentLine");
                 });
-                ui.menu_button("Seleção", |ui| {
-                    run(wb, ui, "Selecionar tudo", "editor.action.selectAll");
-                    run(wb, ui, "Expandir seleção da linha", "expandLineSelection");
+                ui.menu_button(crate::i18n::t("Seleção"), |ui| {
+                    run(wb, ui, crate::i18n::t("Selecionar tudo"), "editor.action.selectAll");
+                    run(wb, ui, crate::i18n::t("Expandir seleção da linha"), "expandLineSelection");
                     ui.separator();
-                    run(wb, ui, "Copiar linha para cima", "editor.action.copyLinesUpAction");
-                    run(wb, ui, "Copiar linha para baixo", "editor.action.copyLinesDownAction");
-                    run(wb, ui, "Mover linha para cima", "editor.action.moveLinesUpAction");
-                    run(wb, ui, "Mover linha para baixo", "editor.action.moveLinesDownAction");
+                    run(wb, ui, crate::i18n::t("Copiar linha para cima"), "editor.action.copyLinesUpAction");
+                    run(wb, ui, crate::i18n::t("Copiar linha para baixo"), "editor.action.copyLinesDownAction");
+                    run(wb, ui, crate::i18n::t("Mover linha para cima"), "editor.action.moveLinesUpAction");
+                    run(wb, ui, crate::i18n::t("Mover linha para baixo"), "editor.action.moveLinesDownAction");
                     ui.separator();
-                    run(wb, ui, "Adicionar cursor acima", "editor.action.insertCursorAbove");
-                    run(wb, ui, "Adicionar cursor abaixo", "editor.action.insertCursorBelow");
-                    run(wb, ui, "Adicionar próxima ocorrência", "editor.action.addSelectionToNextFindMatch");
+                    run(wb, ui, crate::i18n::t("Adicionar cursor acima"), "editor.action.insertCursorAbove");
+                    run(wb, ui, crate::i18n::t("Adicionar cursor abaixo"), "editor.action.insertCursorBelow");
+                    run(wb, ui, crate::i18n::t("Adicionar próxima ocorrência"), "editor.action.addSelectionToNextFindMatch");
                 });
-                ui.menu_button("Exibir", |ui| {
-                    run(wb, ui, "Paleta de comandos...", "workbench.action.showCommands");
+                ui.menu_button(crate::i18n::t("Exibir"), |ui| {
+                    run(wb, ui, crate::i18n::t("Paleta de comandos..."), "workbench.action.showCommands");
                     ui.separator();
-                    run(wb, ui, "Explorador", "workbench.view.explorer");
-                    run(wb, ui, "Buscar", "workbench.view.search");
-                    run(wb, ui, "Controle de versão", "workbench.view.scm");
-                    run(wb, ui, "Rodar", "workbench.view.debug");
-                    run(wb, ui, "Extensões", "workbench.view.extensions");
+                    run(wb, ui, crate::i18n::t("Explorador"), "workbench.view.explorer");
+                    run(wb, ui, crate::i18n::t("Buscar"), "workbench.view.search");
+                    run(wb, ui, crate::i18n::t("Controle de versão"), "workbench.view.scm");
+                    run(wb, ui, crate::i18n::t("Rodar"), "workbench.view.debug");
+                    run(wb, ui, crate::i18n::t("Extensões"), "workbench.view.extensions");
                     ui.separator();
-                    run(wb, ui, "Problemas", "workbench.actions.view.problems");
-                    run(wb, ui, "Saída", "workbench.action.output.toggleOutput");
+                    run(wb, ui, crate::i18n::t("Problemas"), "workbench.actions.view.problems");
+                    run(wb, ui, crate::i18n::t("Saída"), "workbench.action.output.toggleOutput");
                     run(wb, ui, "Terminal", "workbench.action.terminal.toggleTerminal");
                     ui.separator();
-                    run(wb, ui, "Mostrar ou esconder barra lateral", "workbench.action.toggleSidebarVisibility");
-                    run(wb, ui, "Mostrar ou esconder painel", "workbench.action.togglePanel");
-                    run(wb, ui, "Dividir editor", "workbench.action.splitEditor");
-                    run(wb, ui, "Quebra de linha", "editor.action.toggleWordWrap");
-                    run(wb, ui, "Mostrar ou esconder minimapa", "editor.action.toggleMinimap");
+                    run(wb, ui, crate::i18n::t("Mostrar ou esconder barra lateral"), "workbench.action.toggleSidebarVisibility");
+                    run(wb, ui, crate::i18n::t("Mostrar ou esconder painel"), "workbench.action.togglePanel");
+                    run(wb, ui, crate::i18n::t("Dividir editor"), "workbench.action.splitEditor");
+                    run(wb, ui, crate::i18n::t("Quebra de linha"), "editor.action.toggleWordWrap");
+                    run(wb, ui, crate::i18n::t("Mostrar ou esconder minimapa"), "editor.action.toggleMinimap");
                     ui.separator();
-                    run(wb, ui, "Aumentar zoom", "workbench.action.zoomIn");
-                    run(wb, ui, "Diminuir zoom", "workbench.action.zoomOut");
-                    run(wb, ui, "Zoom normal", "workbench.action.zoomReset");
+                    run(wb, ui, crate::i18n::t("Aumentar zoom"), "workbench.action.zoomIn");
+                    run(wb, ui, crate::i18n::t("Diminuir zoom"), "workbench.action.zoomOut");
+                    run(wb, ui, crate::i18n::t("Zoom normal"), "workbench.action.zoomReset");
                 });
-                ui.menu_button("Ir", |ui| {
-                    run(wb, ui, "Voltar", "workbench.action.navigateBack");
-                    run(wb, ui, "Avançar", "workbench.action.navigateForward");
+                ui.menu_button(crate::i18n::t("Ir"), |ui| {
+                    run(wb, ui, crate::i18n::t("Voltar"), "workbench.action.navigateBack");
+                    run(wb, ui, crate::i18n::t("Avançar"), "workbench.action.navigateForward");
                     ui.separator();
-                    run(wb, ui, "Ir para o arquivo...", "workbench.action.quickOpen");
-                    run(wb, ui, "Ir para o símbolo...", "workbench.action.gotoSymbol");
-                    run(wb, ui, "Ir para a definição", "editor.action.revealDefinition");
-                    run(wb, ui, "Ir para as referências", "editor.action.goToReferences");
-                    run(wb, ui, "Ir para a linha...", "workbench.action.gotoLine");
+                    run(wb, ui, crate::i18n::t("Ir para o arquivo..."), "workbench.action.quickOpen");
+                    run(wb, ui, crate::i18n::t("Ir para o símbolo..."), "workbench.action.gotoSymbol");
+                    run(wb, ui, crate::i18n::t("Ir para a definição"), "editor.action.revealDefinition");
+                    run(wb, ui, crate::i18n::t("Ir para as referências"), "editor.action.goToReferences");
+                    run(wb, ui, crate::i18n::t("Ir para a linha..."), "workbench.action.gotoLine");
                     ui.separator();
-                    run(wb, ui, "Próximo problema", "editor.action.marker.next");
-                    run(wb, ui, "Problema anterior", "editor.action.marker.prev");
+                    run(wb, ui, crate::i18n::t("Próximo problema"), "editor.action.marker.next");
+                    run(wb, ui, crate::i18n::t("Problema anterior"), "editor.action.marker.prev");
                 });
-                ui.menu_button("Rodar", |ui| {
-                    run(wb, ui, "Iniciar depuração", "workbench.action.debug.start");
-                    run(wb, ui, "Rodar sem depurar", "workbench.action.debug.run");
-                    run(wb, ui, "Parar depuração", "workbench.action.debug.stop");
+                ui.menu_button(crate::i18n::t("Rodar"), |ui| {
+                    run(wb, ui, crate::i18n::t("Iniciar depuração"), "workbench.action.debug.start");
+                    run(wb, ui, crate::i18n::t("Rodar sem depurar"), "workbench.action.debug.run");
+                    run(wb, ui, crate::i18n::t("Parar depuração"), "workbench.action.debug.stop");
                     ui.separator();
-                    run(wb, ui, "Pular", "workbench.action.debug.stepOver");
-                    run(wb, ui, "Entrar", "workbench.action.debug.stepInto");
-                    run(wb, ui, "Sair", "workbench.action.debug.stepOut");
-                    run(wb, ui, "Continuar", "workbench.action.debug.continue");
+                    run(wb, ui, crate::i18n::t("Pular"), "workbench.action.debug.stepOver");
+                    run(wb, ui, crate::i18n::t("Entrar"), "workbench.action.debug.stepInto");
+                    run(wb, ui, crate::i18n::t("Sair"), "workbench.action.debug.stepOut");
+                    run(wb, ui, crate::i18n::t("Continuar"), "workbench.action.debug.continue");
                     ui.separator();
-                    run(wb, ui, "Ligar ou desligar breakpoint", "editor.debug.action.toggleBreakpoint");
-                    run(wb, ui, "Adicionar configuração...", "debug.addConfiguration");
+                    run(wb, ui, crate::i18n::t("Ligar ou desligar breakpoint"), "editor.debug.action.toggleBreakpoint");
+                    run(wb, ui, crate::i18n::t("Adicionar configuração..."), "debug.addConfiguration");
                 });
                 ui.menu_button("Terminal", |ui| {
-                    run(wb, ui, "Novo terminal", "workbench.action.terminal.new");
-                    run(wb, ui, "Rodar tarefa...", "workbench.action.tasks.runTask");
-                    run(wb, ui, "Rodar tarefa de build...", "workbench.action.tasks.build");
-                    run(wb, ui, "Fechar terminal", "workbench.action.terminal.kill");
+                    run(wb, ui, crate::i18n::t("Novo terminal"), "workbench.action.terminal.new");
+                    run(wb, ui, crate::i18n::t("Rodar tarefa..."), "workbench.action.tasks.runTask");
+                    run(wb, ui, crate::i18n::t("Rodar tarefa de build..."), "workbench.action.tasks.build");
+                    run(wb, ui, crate::i18n::t("Fechar terminal"), "workbench.action.terminal.kill");
                 });
-                ui.menu_button("Ajuda", |ui| {
-                    run(wb, ui, "Boas-vindas", "workbench.action.openWelcome");
-                    run(wb, ui, "Mostrar todos os comandos", "workbench.action.showCommands");
-                    run(wb, ui, "Lista de atalhos", "workbench.action.openGlobalKeybindings");
-                    run(wb, ui, "Mostrar saída do app", "workbench.action.output.toggleOutput");
+                ui.menu_button(crate::i18n::t("Ajuda"), |ui| {
+                    run(wb, ui, crate::i18n::t("Boas-vindas"), "workbench.action.openWelcome");
+                    run(wb, ui, crate::i18n::t("Mostrar todos os comandos"), "workbench.action.showCommands");
+                    run(wb, ui, crate::i18n::t("Lista de atalhos"), "workbench.action.openGlobalKeybindings");
+                    run(wb, ui, crate::i18n::t("Mostrar saída do app"), "workbench.action.output.toggleOutput");
                 });
                 menus_end = ui.min_rect().max.x;
             });
@@ -156,14 +157,14 @@ pub fn title_bar(wb: &mut Workbench, ctx: &egui::Context) {
             if cw >= 180.0 {
                 let cc = Rect::from_min_size(pos2(cx, r.center().y - 15.0), vec2(cw, 30.0));
                 for (k, (icon, cmd, tip, can)) in [
-                    (Icon::ArrowLeft, "workbench.action.navigateBack", "Voltar (Alt+←)", !wb.nav_back.is_empty()),
-                    (Icon::ArrowRight, "workbench.action.navigateForward", "Avançar (Alt+→)", !wb.nav_fwd.is_empty()),
+                    (Icon::ArrowLeft, "workbench.action.navigateBack", crate::i18n::t("Voltar (Alt+←)"), !wb.nav_back.is_empty()),
+                    (Icon::ArrowRight, "workbench.action.navigateForward", crate::i18n::t("Avançar (Alt+→)"), !wb.nav_fwd.is_empty()),
                 ]
                 .into_iter()
                 .enumerate()
                 {
                     let b = Rect::from_center_size(pos2(cc.min.x - 58.0 + k as f32 * 30.0, cc.center().y), vec2(28.0, 28.0));
-                    let resp = ui.interact(b, egui::Id::new(("nav", k)), if can { Sense::click() } else { Sense::hover() }).on_hover_text(tip);
+                    let resp = ui.interact(b, egui::Id::new(("nav", k)), if can { Sense::click() } else { Sense::hover() }).on_hover_text(tip).named(tip);
                     if can && resp.hovered() {
                         ui.painter().rect_filled(b, style::RADIUS_BUTTON, pal.surface);
                     }
@@ -172,7 +173,10 @@ pub fn title_bar(wb: &mut Workbench, ctx: &egui::Context) {
                         wb.actions.push(Action::Run(cmd.into(), None));
                     }
                 }
-                let resp = ui.interact(cc, egui::Id::new("command-center"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+                let resp = ui
+                    .interact(cc, egui::Id::new("command-center"), Sense::click())
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .named(crate::i18n::t("Buscar arquivos e comandos"));
                 ui.painter().rect(
                     cc,
                     style::RADIUS_BUTTON,
@@ -188,7 +192,7 @@ pub fn title_bar(wb: &mut Workbench, ctx: &egui::Context) {
                     job.append(&name.to_string_lossy(), 0.0, egui::TextFormat::simple(style::semibold(12.5), pal.fg));
                     job.append("  ·  ", 0.0, egui::TextFormat::simple(FontId::proportional(12.5), pal.desc));
                 }
-                job.append("Buscar arquivos e comandos", 0.0, egui::TextFormat::simple(FontId::proportional(12.5), pal.desc));
+                job.append(crate::i18n::t("Buscar arquivos e comandos"), 0.0, egui::TextFormat::simple(FontId::proportional(12.5), pal.desc));
                 job.wrap = egui::text::TextWrapping::truncate_at_width(cw - 50.0 - kw);
                 let g = ui.painter().layout_job(job);
                 ui.painter().galley(pos2(cc.min.x + 34.0, cc.center().y - g.size().y / 2.0), g, pal.desc);
@@ -198,14 +202,14 @@ pub fn title_bar(wb: &mut Workbench, ctx: &egui::Context) {
             }
             // Layout toggles at the right.
             for (i, (icon, cmd, tip, on)) in [
-                (Icon::PanelBottom, "workbench.action.togglePanel", "Mostrar ou esconder painel (Ctrl+J)", wb.panel_visible),
-                (Icon::PanelLeft, "workbench.action.toggleSidebarVisibility", "Mostrar ou esconder barra lateral (Ctrl+B)", wb.sidebar_visible),
+                (Icon::PanelBottom, "workbench.action.togglePanel", crate::i18n::t("Mostrar ou esconder painel (Ctrl+J)"), wb.panel_visible),
+                (Icon::PanelLeft, "workbench.action.toggleSidebarVisibility", crate::i18n::t("Mostrar ou esconder barra lateral (Ctrl+B)"), wb.sidebar_visible),
             ]
             .into_iter()
             .enumerate()
             {
                 let b = Rect::from_center_size(pos2(r.max.x - 24.0 - i as f32 * 32.0, r.center().y), vec2(28.0, 28.0));
-                let resp = ui.interact(b, egui::Id::new(("layout", i)), Sense::click()).on_hover_text(tip);
+                let resp = ui.interact(b, egui::Id::new(("layout", i)), Sense::click()).on_hover_text(tip).named(tip);
                 if resp.hovered() {
                     ui.painter().rect_filled(b, style::RADIUS_BUTTON, pal.surface);
                 }
@@ -234,16 +238,16 @@ pub fn activity_bar(wb: &mut Workbench, ctx: &egui::Context) {
                 Rect::from_min_size(pos2(r.min.x, y), vec2(style::ACTIVITYBAR_WIDTH, style::ACTIVITY_ACTION_HEIGHT))
             };
             let items = [
-                (View::Explorer, Icon::Files, "Explorador (Ctrl+Shift+E)"),
-                (View::Search, Icon::Search, "Buscar (Ctrl+Shift+F)"),
-                (View::Scm, Icon::Scm, "Controle de versão (Ctrl+Shift+G)"),
-                (View::Debug, Icon::Debug, "Rodar e depurar (Ctrl+Shift+D)"),
-                (View::Extensions, Icon::Extensions, "Extensões (Ctrl+Shift+X)"),
+                (View::Explorer, Icon::Files, crate::i18n::t("Explorador (Ctrl+Shift+E)")),
+                (View::Search, Icon::Search, crate::i18n::t("Buscar (Ctrl+Shift+F)")),
+                (View::Scm, Icon::Scm, crate::i18n::t("Controle de versão (Ctrl+Shift+G)")),
+                (View::Debug, Icon::Debug, crate::i18n::t("Rodar e depurar (Ctrl+Shift+D)")),
+                (View::Extensions, Icon::Extensions, crate::i18n::t("Extensões (Ctrl+Shift+X)")),
             ];
             for (i, (view, icon, tip)) in items.into_iter().enumerate() {
                 let a = slot(i as f32, false);
                 let pill = Rect::from_center_size(a.center(), vec2(38.0, 38.0));
-                let resp = ui.interact(pill, egui::Id::new(("activity", i)), Sense::click()).on_hover_text(tip);
+                let resp = ui.interact(pill, egui::Id::new(("activity", i)), Sense::click()).on_hover_text(tip).named(tip);
                 let active = wb.sidebar_visible && wb.view == view;
                 if active {
                     ui.painter().rect_filled(pill, style::RADIUS_CONTROL, pal.accent_subtle);
@@ -278,10 +282,10 @@ pub fn activity_bar(wb: &mut Workbench, ctx: &egui::Context) {
                     }
                 }
             }
-            for (i, (icon, tip)) in [(Icon::Gear, "Gerenciar"), (Icon::Account, "Contas")].into_iter().enumerate() {
+            for (i, (icon, tip)) in [(Icon::Gear, crate::i18n::t("Gerenciar")), (Icon::Account, crate::i18n::t("Contas"))].into_iter().enumerate() {
                 let a = slot(i as f32, true);
                 let pill = Rect::from_center_size(a.center(), vec2(38.0, 38.0));
-                let resp = ui.interact(pill, egui::Id::new(("activity-bottom", i)), Sense::click()).on_hover_text(tip);
+                let resp = ui.interact(pill, egui::Id::new(("activity-bottom", i)), Sense::click()).on_hover_text(tip).named(tip);
                 if resp.hovered() {
                     ui.painter().rect_filled(pill, style::RADIUS_CONTROL, pal.surface);
                 }
@@ -293,10 +297,10 @@ pub fn activity_bar(wb: &mut Workbench, ctx: &egui::Context) {
                 );
                 if i == 0 {
                     resp.context_menu(|ui| {
-                        run(wb, ui, "Paleta de comandos...", "workbench.action.showCommands");
-                        run(wb, ui, "Configurações", "workbench.action.openSettings");
-                        run(wb, ui, "Atalhos de teclado", "workbench.action.openGlobalKeybindings");
-                        run(wb, ui, "Temas", "workbench.action.selectTheme");
+                        run(wb, ui, crate::i18n::t("Paleta de comandos..."), "workbench.action.showCommands");
+                        run(wb, ui, crate::i18n::t("Configurações"), "workbench.action.openSettings");
+                        run(wb, ui, crate::i18n::t("Atalhos de teclado"), "workbench.action.openGlobalKeybindings");
+                        run(wb, ui, crate::i18n::t("Temas"), "workbench.action.selectTheme");
                     });
                     if resp.clicked() {
                         wb.actions.push(Action::Run("workbench.action.openSettings".into(), None));
@@ -327,6 +331,7 @@ pub fn status_bar(wb: &mut Workbench, ctx: &egui::Context) {
                     Rect::from_min_size(pos2(*x, r.min.y), vec2(w, r.height()))
                 };
                 let resp = ui.interact(rr, egui::Id::new(("status", text.clone(), right)), Sense::click());
+                super::a11y::name(&resp, egui::WidgetType::Button, text.clone());
                 if resp.hovered() && cmd.is_some() {
                     ui.painter().rect_filled(rr.shrink2(vec2(1.0, 4.0)), style::RADIUS_ROW, pal.surface);
                 }
@@ -350,14 +355,14 @@ pub fn status_bar(wb: &mut Workbench, ctx: &egui::Context) {
             if wb.scm.root.is_some() {
                 let st = &wb.scm.status;
                 let sync = if st.ahead + st.behind > 0 { format!("  ↓{} ↑{}", st.behind, st.ahead) } else { String::new() };
-                item(ui, &mut x, false, format!("⎇ {}{}", st.branch, sync), "Trocar de branch ou tag...", Some("git.checkout"));
+                item(ui, &mut x, false, format!("⎇ {}{}", st.branch, sync), crate::i18n::t("Trocar de branch ou tag..."), Some("git.checkout"));
             }
             let (e, w) = wb.problems.values().flatten().fold((0, 0), |(e, w), d| match d.severity {
                 rustide_lsp::Severity::Error => (e + 1, w),
                 rustide_lsp::Severity::Warning => (e, w + 1),
                 _ => (e, w),
             });
-            item(ui, &mut x, false, format!("⊗ {e}  ⚠ {w}"), "Nenhum problema", Some("workbench.actions.view.problems"));
+            item(ui, &mut x, false, format!("⊗ {e}  ⚠ {w}"), crate::i18n::t("Nenhum problema"), Some("workbench.actions.view.problems"));
             if wb.debug.active() {
                 item(ui, &mut x, false, "▶ Depurando".into(), "", Some("workbench.view.debug"));
             }
@@ -377,7 +382,7 @@ pub fn status_bar(wb: &mut Workbench, ctx: &egui::Context) {
                 item(ui, &mut x, false, format!("⟳ {p}"), "", None);
             }
             let mut rx = r.max.x - 10.0;
-            item(ui, &mut rx, true, "🔔".into(), "Notificações", Some("notifications.toggleList"));
+            item(ui, &mut rx, true, "🔔".into(), crate::i18n::t("Notificações"), Some("notifications.toggleList"));
             if let Some(id) = wb.active_doc_id() {
                 let (pos, sels, tab, spaces, enc, eol, lang, selected) = {
                     let d = &wb.docs[&id];
@@ -398,27 +403,34 @@ pub fn status_bar(wb: &mut Workbench, ctx: &egui::Context) {
                     item(ui, &mut rx, true, s.text.clone(), &s.tooltip, s.command.as_deref());
                 }
                 if let Some(s) = wb.lsp.status_for(&lang) {
-                    item(ui, &mut rx, true, format!("{{}} {s}"), "Servidor de linguagem", Some("workbench.action.output.toggleOutput"));
+                    item(ui, &mut rx, true, format!("{{}} {s}"), crate::i18n::t("Servidor de linguagem"), Some("workbench.action.output.toggleOutput"));
                 }
-                item(ui, &mut rx, true, super::document::language_name(&lang), "Escolha a linguagem", Some("workbench.action.editor.changeLanguageMode"));
-                item(ui, &mut rx, true, eol.into(), "Escolha o fim de linha", Some("workbench.action.editor.changeEOL"));
-                item(ui, &mut rx, true, enc.into(), "Escolha a codificação", None);
                 item(
                     ui,
                     &mut rx,
                     true,
-                    if spaces { format!("Espaços: {tab}") } else { format!("Tabulação: {tab}") },
-                    "Escolha a indentação",
+                    super::document::language_name(&lang),
+                    crate::i18n::t("Escolha a linguagem"),
+                    Some("workbench.action.editor.changeLanguageMode"),
+                );
+                item(ui, &mut rx, true, eol.into(), crate::i18n::t("Escolha o fim de linha"), Some("workbench.action.editor.changeEOL"));
+                item(ui, &mut rx, true, enc.into(), crate::i18n::t("Escolha a codificação"), None);
+                item(
+                    ui,
+                    &mut rx,
+                    true,
+                    if spaces { crate::tf!("Espaços: {tab}", "Spaces: {tab}") } else { crate::tf!("Tabulação: {tab}", "Tab Size: {tab}") },
+                    crate::i18n::t("Escolha a indentação"),
                     Some("editor.action.indentationToggle"),
                 );
                 let text = if sels > 1 {
-                    format!("{sels} seleções ({selected} caracteres)")
+                    crate::tf!("{sels} seleções ({selected} caracteres)", "{sels} selections ({selected} characters)")
                 } else if selected > 0 {
                     format!("Ln {}, Col {} ({selected} selecionados)", pos.line + 1, pos.col + 1)
                 } else {
                     format!("Ln {}, Col {}", pos.line + 1, pos.col + 1)
                 };
-                item(ui, &mut rx, true, text, "Ir para a linha", Some("workbench.action.gotoLine"));
+                item(ui, &mut rx, true, text, crate::i18n::t("Ir para a linha"), Some("workbench.action.gotoLine"));
             }
             let _ = item;
             wb.actions.extend(pending.into_inner());
@@ -464,7 +476,7 @@ pub fn dialogs(wb: &mut Workbench, ctx: &egui::Context) {
                     if primary(ui, &pal, "OK") || enter {
                         result = Some((action.clone(), target.clone(), value.clone()));
                     }
-                    if ui.button("Cancelar").clicked() || esc {
+                    if ui.button(crate::i18n::t("Cancelar")).clicked() || esc {
                         keep = false;
                     }
                 });
@@ -477,14 +489,17 @@ pub fn dialogs(wb: &mut Workbench, ctx: &egui::Context) {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     // Destructive confirmations are red; an update is the ordinary primary action.
                     let yes = if action.starts_with("_update") {
-                        primary(ui, &pal, "Atualizar")
+                        primary(ui, &pal, crate::i18n::t("Atualizar"))
                     } else {
-                        ui.add(egui::Button::new(RichText::new("Apagar").color(egui::Color32::WHITE)).fill(pal.error).min_size(vec2(84.0, 30.0))).clicked()
+                        ui.add(
+                            egui::Button::new(RichText::new(crate::i18n::t("Apagar")).color(egui::Color32::WHITE)).fill(pal.error).min_size(vec2(84.0, 30.0)),
+                        )
+                        .clicked()
                     };
                     if yes || enter {
                         result = Some((action.clone(), target.clone(), String::new()));
                     }
-                    if ui.button(if action.starts_with("_update") { "Agora não" } else { "Cancelar" }).clicked() || esc {
+                    if ui.button(if action.starts_with("_update") { crate::i18n::t("Agora não") } else { crate::i18n::t("Cancelar") }).clicked() || esc {
                         keep = false;
                     }
                 });
@@ -496,18 +511,22 @@ pub fn dialogs(wb: &mut Workbench, ctx: &egui::Context) {
                     .and_then(|g| g.tabs.get(*tab_index))
                     .and_then(|t| if let super::Tab::Doc(id) = t { wb.docs.get(id).map(|d| d.title()) } else { None })
                     .unwrap_or_default();
-                ui.label(RichText::new(format!("Salvar as alterações em {name}?")).font(style::semibold(15.0)).color(pal.fg));
+                ui.label(
+                    RichText::new(crate::tf!("Salvar as alterações em {name}?", "Do you want to save the changes to {name}?"))
+                        .font(style::semibold(15.0))
+                        .color(pal.fg),
+                );
                 ui.add_space(4.0);
-                ui.label(RichText::new("Se não salvar, as alterações se perdem.").color(pal.desc));
+                ui.label(RichText::new(crate::i18n::t("Se não salvar, as alterações se perdem.")).color(pal.desc));
                 ui.add_space(12.0);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if primary(ui, &pal, "Salvar") || enter {
+                    if primary(ui, &pal, crate::i18n::t("Salvar")) || enter {
                         save_choice = Some(0);
                     }
-                    if ui.button("Cancelar").clicked() || esc {
+                    if ui.button(crate::i18n::t("Cancelar")).clicked() || esc {
                         save_choice = Some(2);
                     }
-                    if ui.button("Não salvar").clicked() {
+                    if ui.button(crate::i18n::t("Não salvar")).clicked() {
                         save_choice = Some(1);
                     }
                 });

@@ -1,0 +1,404 @@
+A pasta aberta não tem repositório Git.	The open folder has no Git repository.
+A pasta e tudo o que tem dentro serão apagados.	The folder and everything in it will be deleted.
+A quebra de linha ainda não está disponível	Word wrap is not available yet
+Abra um arquivo para ver a estrutura.	Open a file to see its outline.
+Abra um arquivo para ver os commits dele.	Open a file to see its commits.
+Abra uma pasta para depurar.	Open a folder to debug.
+Abrir arquivo	Open file
+Abrir arquivo...	Open File...
+Abrir atalhos (JSON)	Open Keyboard Shortcuts (JSON)
+Abrir como JSON	Open as JSON
+Abrir no terminal	Open in Terminal
+Abrir o arquivo no editor	Open the file in the editor
+Abrir pasta	Open folder
+Abrir pasta...	Open Folder...
+Abrir uma pasta fecha os editores abertos.	Opening a folder closes the open editors.
+Ações de código	Code actions
+Ações de código e correções rápidas	Code actions and quick fixes
+Adicionar configuração...	Add Configuration...
+Adicionar cursor abaixo	Add Cursor Below
+Adicionar cursor acima	Add Cursor Above
+Adicionar próxima ocorrência	Add Next Occurrence
+Adicionar seleção à próxima ocorrência	Add Selection to Next Find Match
+Agora não	Not now
+Ajuda	Help
+Ajuda: boas-vindas	Help: Welcome
+Alteração anterior	Previous change
+Alterações	Changes
+Alterações em conflito	Merge changes
+Alterações preparadas	Staged changes
+Anterior (Shift+Enter)	Previous (Shift+Enter)
+Apagar	Delete
+Apagar linha	Delete Line
+Aparência	Appearance
+Arquivo	File
+Arquivo atual	Current file
+Arquivo: abrir arquivo...	File: Open File...
+Arquivo: abrir pasta...	File: Open Folder...
+Arquivo: mostrar no explorador	File: Reveal in Explorer
+Arquivo: nova pasta...	File: New Folder...
+Arquivo: novo arquivo de texto	File: New Text File
+Arquivo: novo arquivo...	File: New File...
+Arquivo: sair	File: Exit
+Arquivo: salvar	File: Save
+Arquivo: salvar como...	File: Save As...
+Arquivo: salvar todos	File: Save All
+Arquivo: voltar à versão salva	File: Revert File
+Arquivos	Files
+Atalho	Keybinding
+Atalhos de teclado	Keyboard Shortcuts
+Atualizar	Update
+Atualizar explorador	Refresh Explorer
+Aumentar zoom	Zoom In
+Avaliar expressão	Evaluate expression
+Avançar	Forward
+Avançar (Alt+→)	Forward (Alt+→)
+Baixando...	Downloading...
+Blame da linha escondido	Line blame hidden
+Blame da linha visível	Line blame shown
+Boas-vindas	Welcome
+Busca	Search
+Buscando...	Searching...
+Buscar	Search
+Buscar (Ctrl+Shift+F)	Search (Ctrl+Shift+F)
+Buscar arquivo pelo nome  ·  > comandos  ·  : linha  ·  @ símbolo	Search files by name  ·  > commands  ·  : line  ·  @ symbol
+Buscar arquivos e comandos	Search files and commands
+Buscar configurações	Search settings
+Buscar extensões	Search extensions
+Cancelar	Cancel
+Carregando…	Loading…
+Código	Code
+Código rodando no processo das extensões.	Code running in the extension process.
+Código-fonte	Source code
+Coloque o cursor sobre um nome para renomear	Put the cursor on a name to rename it
+Comando	Command
+Comandos	Commands
+Começar	Start
+Comentar linha	Toggle Line Comment
+Configurações	Settings
+Console de depuração	Debug Console
+Contas	Accounts
+Continuar	Continue
+Continuar (F5)	Continue (F5)
+Controle de versão	Source Control
+Controle de versão (Ctrl+Shift+G)	Source Control (Ctrl+Shift+G)
+Copiar caminho	Copy Path
+Copiar caminho relativo	Copy Relative Path
+Copiar linha para baixo	Copy Line Down
+Copiar linha para cima	Copy Line Up
+Correção rápida	Quick Fix
+Criar repositório	Initialize Repository
+Dá para desfazer com Ctrl+Z no explorador.	You can undo it with Ctrl+Z in the explorer.
+Definir tema de cor	Set Color Theme
+Depuração	Debug
+Depurar	Debug
+Depurar executável	Debug executable
+Depurar: adicionar configuração...	Debug: Add Configuration...
+Depurar: continuar	Debug: Continue
+Depurar: entrar	Debug: Step Into
+Depurar: iniciar	Debug: Start Debugging
+Depurar: ligar ou desligar breakpoint	Debug: Toggle Breakpoint
+Depurar: parar	Debug: Stop
+Depurar: pausar	Debug: Pause
+Depurar: pular	Debug: Step Over
+Depurar: rodar sem depurar	Debug: Run Without Debugging
+Depurar: sair	Debug: Step Out
+Descartar alterações	Discard Changes
+Desfazer	Undo
+Desindentar linha	Outdent Line
+Desinstalar	Uninstall
+Desinstalar extensão	Uninstall extension
+Desligado	Off
+Diferenciar maiúsculas	Match Case
+Digite ao menos 2 letras para buscar no registro.	Type at least 2 letters to search the registry.
+Digite para buscar nos atalhos	Type to search keybindings
+Digite para filtrar a lista	Type to filter the list
+Digite um valor	Type a value
+Diminuir zoom	Zoom Out
+Dividir à direita	Split Right
+Dividir à direita (Ctrl+\\)	Split Right (Ctrl+\\)
+Dividir editor	Split Editor
+Editar	Edit
+Editar no settings.json	Edit in settings.json
+Editor de código nativo, feito em Rust.	A native code editor, written in Rust.
+Enter aplica · clique numa linha para marcar ou desmarcar · Esc cancela	Enter applies · click a row to check or uncheck it · Esc cancels
+Entrar	Step Into
+Entrar (F11)	Step Into (F11)
+Escolha a codificação	Select encoding
+Escolha a indentação	Select indentation
+Escolha a linguagem	Select language
+Escolha a tarefa	Select a task
+Escolha a tarefa de build	Select the build task
+Escolha o branch ou tag	Select a branch or tag
+Escolha o branch para mesclar	Select a branch to merge
+Escolha o fim de linha	Select end of line sequence
+Escolha o stash para apagar	Select a stash to drop
+Escolha o stash para aplicar	Select a stash to apply
+Escolha o stash para recuperar e apagar	Select a stash to pop
+Escolha o tema de cor	Select color theme
+Escolha uma opção	Select an option
+Esconder painel	Hide Panel
+Escreva a mensagem do commit.	Write the commit message.
+Este arquivo ainda não tem commits no Git.	This file has no Git commits yet.
+Este arquivo não está num crate Rattle (falta BUILD.bazel com rattle_binary ou rattle_library)	This file is not in a Rattle crate (no BUILD.bazel with rattle_binary or rattle_library)
+Exibir	View
+Exibir: aumentar zoom	View: Zoom In
+Exibir: barra lateral	View: Toggle Primary Side Bar
+Exibir: buscar	View: Show Search
+Exibir: controle de versão	View: Show Source Control
+Exibir: diminuir zoom	View: Zoom Out
+Exibir: dividir editor	View: Split Editor
+Exibir: editor anterior	View: Previous Editor
+Exibir: explorador	View: Show Explorer
+Exibir: extensões	View: Show Extensions
+Exibir: fechar editor	View: Close Editor
+Exibir: fechar os editores do grupo	View: Close Editors in Group
+Exibir: fechar todos os editores	View: Close All Editors
+Exibir: manter editor aberto	View: Keep Editor
+Exibir: minimapa	View: Toggle Minimap
+Exibir: painel	View: Toggle Panel
+Exibir: problemas	View: Show Problems
+Exibir: próximo editor	View: Next Editor
+Exibir: quebra de linha	View: Toggle Word Wrap
+Exibir: reabrir editor fechado	View: Reopen Closed Editor
+Exibir: rodar e depurar	View: Show Run and Debug
+Exibir: saída	View: Show Output
+Exibir: terminal	View: Toggle Terminal
+Exibir: zoom normal	View: Reset Zoom
+Expandir seleção da linha	Expand Line Selection
+Explorador	Explorer
+Explorador (Ctrl+Shift+E)	Explorer (Ctrl+Shift+E)
+Expressão regular	Use Regular Expression
+Extensões	Extensions
+Extensões (Ctrl+Shift+X)	Extensions (Ctrl+Shift+X)
+Extensões: Instalar de um arquivo .vsix...	Extensions: Install from VSIX...
+Fazer commit de tudo	Commit all
+Fechar	Close
+Fechar (Esc)	Close (Esc)
+Fechar editor	Close Editor
+Fechar os outros	Close Others
+Fechar pasta	Close Folder
+Fechar terminal	Kill Terminal
+Fechar tudo	Close All
+Formas	Shapes
+Formatar documento	Format Document
+Gerenciar	Manage
+Git: apagar stash...	Git: Drop Stash...
+Git: aplicar stash...	Git: Apply Stash...
+Git: atualizar	Git: Refresh
+Git: cancelar merge	Git: Abort Merge
+Git: criar branch...	Git: Create Branch...
+Git: criar repositório	Git: Initialize Repository
+Git: guardar alterações (stash)...	Git: Stash...
+Git: mesclar branch (merge)...	Git: Merge Branch...
+Git: mostrar ou esconder o blame da linha	Git: Toggle Line Blame
+Git: preparar todas as alterações	Git: Stage All Changes
+Git: recuperar stash e apagar...	Git: Pop Stash...
+Git: sincronizar	Git: Sync
+Git: tirar todas da preparação	Git: Unstage All Changes
+Git: trocar de branch...	Git: Checkout to...
+Git: ver alterações	Git: Open Changes
+Indentar linha	Indent Line
+Iniciar depuração	Start Debugging
+Iniciar depuração (F5)	Start Debugging (F5)
+Inicie a depuração para avaliar expressões	Start debugging to evaluate expressions
+Instalada	Installed
+Instalar	Install
+Instalar de um arquivo .vsix...	Install from VSIX...
+Instalar extensão	Install extension
+Ir	Go
+Ir para a definição	Go to Definition
+Ir para a linha	Go to Line
+Ir para a linha...	Go to Line...
+Ir para as referências	Go to References
+Ir para o arquivo	Go to File
+Ir para o arquivo...	Go to File...
+Ir para o problema anterior	Go to Previous Problem
+Ir para o próximo problema	Go to Next Problem
+Ir para o símbolo	Go to Symbol
+Ir para o símbolo...	Go to Symbol...
+Ir: avançar	Go: Forward
+Ir: voltar	Go: Back
+Isto não pode ser renomeado	This can't be renamed
+Janela	Window
+Ligado	On
+Ligar ou desligar breakpoint	Toggle Breakpoint
+Limpar	Clear
+Limpar resultados	Clear Results
+Linguagens	Languages
+Lista de atalhos	Keybindings list
+Localizar	Find
+Localizar anterior	Find Previous
+Localizar na pasta...	Find in Folder...
+Localizar nos arquivos	Find in Files
+Localizar próximo	Find Next
+Manter aberto	Keep Open
+Maximizar painel	Maximize Panel
+Mensagem do stash (opcional)	Stash message (optional)
+Mostrar a assinatura da função	Trigger Parameter Hints
+Mostrar filtros	Show filters
+Mostrar informações	Show Hover
+Mostrar na pasta do sistema	Reveal in File Explorer
+Mostrar no explorador	Reveal in Explorer View
+Mostrar ou esconder barra lateral	Toggle Primary Side Bar
+Mostrar ou esconder barra lateral (Ctrl+B)	Toggle Primary Side Bar (Ctrl+B)
+Mostrar ou esconder minimapa	Toggle Minimap
+Mostrar ou esconder painel	Toggle Panel
+Mostrar ou esconder painel (Ctrl+J)	Toggle Panel (Ctrl+J)
+Mostrar ou esconder terminal	Toggle Terminal
+Mostrar saída do app	Show app output
+Mostrar substituir	Toggle Replace
+Mostrar sugestões	Trigger Suggest
+Mostrar todos os comandos	Show All Commands
+Mover linha para baixo	Move Line Down
+Mover linha para cima	Move Line Up
+Mudar a linguagem	Change Language Mode
+Mudar o fim de linha	Change End of Line Sequence
+Nada a formatar	Nothing to format
+Nada encontrado	Nothing found
+Nada encontrado no registro.	Nothing found in the registry.
+Nada encontrado. Confira as exclusões nas configurações e o .gitignore.	Nothing found. Check the excludes in settings and .gitignore.
+Nada para mostrar aqui.	Nothing to show here.
+Não deu para criar o atalho no menu Iniciar	Couldn't create the Start menu shortcut
+Não deu para preparar o processo das extensões.	Couldn't prepare the extension process.
+Não há nenhum stash.	There are no stashes.
+Não salvar	Don't Save
+Não sei como rodar este arquivo. Adicione uma tarefa em .vscode/tasks.json.	Don't know how to run this file. Add a task in .vscode/tasks.json.
+Nenhum problema	No problems
+Nenhum problema no projeto.	No problems in the project.
+Nenhum resultado	No results
+Nenhuma ação de código aqui	No code actions here
+Nenhuma configuração de depuração. Use 'criar um launch.json' em Rodar e depurar.	No debug configuration. Use 'create a launch.json' in Run and Debug.
+Nenhuma definição encontrada	No definition found
+Nenhuma extensão instalada com esse nome.	No installed extension has that name.
+Nenhuma função ou tipo encontrado neste arquivo.	No function or type found in this file.
+Nenhuma pasta aberta.	No folder open.
+Nenhuma pasta recente. As pastas que você abrir aparecem aqui.	No recent folders. Folders you open show up here.
+Nenhuma tarefa. Crie .vscode/tasks.json para configurar tarefas.	No tasks. Create .vscode/tasks.json to configure tasks.
+Node.js não encontrado: as extensões com código não vão rodar. Instale o Node.js para usá-las.	Node.js not found: extensions with code won't run. Install Node.js to use them.
+Nome do branch	Branch name
+Notificações	Notifications
+Nova pasta	New folder
+Nova pasta...	New Folder...
+Novo arquivo	New file
+Novo arquivo de texto	New Text File
+Novo arquivo...	New File...
+Novo terminal	New Terminal
+Novo terminal (Ctrl+Shift+`)	New Terminal (Ctrl+Shift+`)
+O Bazel falhou sem erros do Rattle. Veja a saída em Saída › Rattle.	Bazel failed without Rattle errors. See Output › Rattle.
+O Git não foi encontrado. Instale o Git ou indique o caminho em \"git.path\".	Git was not found. Install Git or set its path in \"git.path\".
+O processo das extensões terminou.	The extension process exited.
+O renomear não mudou nada	The rename changed nothing
+Open RustIDE: instalar atualização	Open RustIDE: Install Update
+Open RustIDE: instalar neste computador	Open RustIDE: Install on This Computer
+Open RustIDE: procurar atualizações	Open RustIDE: Check for Updates
+Pacote de extensão	Extension pack
+Painéis web de extensões ainda não funcionam no Linux.	Extension web panels don't work on Linux yet.
+Painel	Panel
+Palavra inteira	Match Whole Word
+Paleta de comandos...	Command Palette...
+Para configurar a depuração, crie um launch.json.	To set up debugging, create a launch.json.
+Para usar o Git, abra uma pasta que tenha um repositório Git.	To use Git, open a folder with a Git repository.
+Parar (Shift+F5)	Stop (Shift+F5)
+Parar depuração	Stop Debugging
+Pasta de instalação inválida	Invalid install folder
+Pausar (F6)	Pause (F6)
+Personalizar	Customize
+Preferências: atalhos de teclado	Preferences: Open Keyboard Shortcuts
+Preferências: atalhos de teclado (JSON)	Preferences: Open Keyboard Shortcuts (JSON)
+Preferências: configurações	Preferences: Open Settings
+Preferências: configurações do projeto (JSON)	Preferences: Open Workspace Settings (JSON)
+Preferências: configurações do usuário (JSON)	Preferences: Open User Settings (JSON)
+Preferências: configurar snippets do usuário	Preferences: Configure User Snippets
+Preferências: tema de cor	Preferences: Color Theme
+Preparado	Staged
+Preparado / HEAD	Staged / HEAD
+Preparar	Stage
+Preparar todas	Stage All
+Prévia do renomear	Rename preview
+Problema anterior	Previous problem
+Problemas	Problems
+Procurando atualizações…	Checking for updates…
+Projeto: fechar pasta	Workspace: Close Folder
+Próxima alteração	Next change
+Próximo (Enter)	Next (Enter)
+Próximo problema	Next problem
+Pular	Step Over
+Pular (F10)	Step Over (F10)
+Pull e push	Pull and push
+Quando	When
+Quebra de linha	Word Wrap
+Rattle: crate verificado, nenhum erro	Rattle: crate checked, no errors
+Rattle: verificar o crate	Rattle: Check Crate
+Rattle: verificar o crate (compilar e provar)	Rattle: Check Crate (Build and Prove)
+Recentes	Recent
+Recolher pastas	Collapse Folders
+Refatorar	Refactor
+Refazer	Redo
+Remover espaços no fim das linhas	Trim Trailing Whitespace
+Renomear	Rename
+Renomear símbolo	Rename Symbol
+Renomear...	Rename...
+Rodar	Run
+Rodar e depurar	Run and Debug
+Rodar e depurar (Ctrl+Shift+D)	Run and Debug (Ctrl+Shift+D)
+Rodar sem depurar	Run Without Debugging
+Rodar sem depurar (Ctrl+F5)	Run Without Debugging (Ctrl+F5)
+Rodar tarefa de build...	Run Build Task...
+Rodar tarefa...	Run Task...
+Saída	Output
+Sair	Exit
+Sair (Shift+F11)	Step Out (Shift+F11)
+Salvar	Save
+Salvar como...	Save As...
+Salvar todos	Save All
+Salve o arquivo para marcar breakpoints	Save the file to set breakpoints
+Salve os arquivos alterados antes de atualizar.	Save changed files before updating.
+Salve os arquivos alterados antes de instalar.	Save changed files before installing.
+Script de shell	Shell script
+Se não salvar, as alterações se perdem.	Your changes will be lost if you don't save them.
+Seleção	Selection
+Selecionar tudo	Select All
+Sem diferenças.	No differences.
+Servidor de linguagem	Language server
+Servidores de linguagem	Language servers
+Só contribuições declarativas (temas, linguagens, configurações).	Declarative contributions only (themes, languages, settings).
+Substituir	Replace
+Substituir tudo	Replace All
+Substituir tudo no arquivo	Replace All in File
+Tarefas: rodar build	Tasks: Run Build Task
+Tarefas: rodar tarefa	Tasks: Run Task
+Tem código, mas não roda: só as extensões instaladas no Open RustIDE rodam (extensions.runCode).	Has code, but it doesn't run: only extensions installed in Open RustIDE run (extensions.runCode).
+Tem código; ele roda quando o Node.js estiver disponível.	Has code; it runs once Node.js is available.
+Tema de cor	Color Theme
+Temas	Themes
+Temas de cor	Color themes
+Terminal: fechar o terminal ativo	Terminal: Kill the Active Terminal
+Terminal: limpar	Terminal: Clear
+Terminal: novo terminal	Terminal: Create New Terminal
+Texto simples	Plain Text
+Tirar da preparação	Unstage
+Tirar todas da preparação	Unstage All
+Trocar de branch ou tag...	Checkout to...
+Trocar indentação (espaços ou tabs)	Change Indentation (Spaces or Tabs)
+Tudo	All
+Ver alterações (diff)	Open Changes (diff)
+Você ainda não abriu uma pasta.	You have not opened a folder yet.
+Você, agora • ainda sem commit	You, now • not committed yet
+Voltar	Back
+Voltar (Alt+←)	Back (Alt+←)
+Voltar à versão salva	Revert File
+Voltar ao padrão	Reset to default
+Zoom normal	Reset Zoom
+Breakpoints	Breakpoints
+Buscar	Search
+Controle de versão	Source Control
+Editores abertos	Open Editors
+Estrutura	Outline
+Histórico	History
+Linha do tempo	Timeline
+Nenhuma pasta aberta	No folder open
+Pilha de chamadas	Call Stack
+Variáveis	Variables
+agora	now
+seleções	selections

@@ -1,6 +1,7 @@
 //! The panel: Problems, Output, Debug Console and Terminal (VS Code `workbench/browser/parts/panel`,
 //! `contrib/markers`, `contrib/output`, `contrib/debug/browser/repl.ts`, `contrib/terminal`).
 
+use super::a11y::Named;
 use super::icons::{self, Icon};
 use super::style;
 use super::{Action, Focus, PanelView, TermTab, Workbench};
@@ -20,15 +21,19 @@ pub fn show(wb: &mut Workbench, ui: &mut egui::Ui) {
     let tr = Rect::from_min_size(rect.min, vec2(rect.width(), title_h));
     let mut x = tr.min.x + 8.0;
     let problems = wb.problems.values().map(|v| v.len()).sum::<usize>();
-    for (view, label) in
-        [(PanelView::Problems, "Problemas"), (PanelView::Output, "Saída"), (PanelView::DebugConsole, "Console de depuração"), (PanelView::Terminal, "Terminal")]
-    {
+    for (view, label) in [
+        (PanelView::Problems, crate::i18n::t("Problemas")),
+        (PanelView::Output, crate::i18n::t("Saída")),
+        (PanelView::DebugConsole, crate::i18n::t("Console de depuração")),
+        (PanelView::Terminal, "Terminal"),
+    ] {
         let active = wb.panel_view == view;
         let font = if active { style::semibold(12.5) } else { FontId::proportional(12.5) };
         let g = ui.painter().layout_no_wrap(label.into(), font.clone(), pal.fg);
         let extra = if view == PanelView::Problems && problems > 0 { 26.0 } else { 0.0 };
         let r = Rect::from_min_size(pos2(x, tr.min.y + 7.0), vec2(g.size().x + 22.0 + extra, title_h - 14.0));
         let resp = ui.interact(r, egui::Id::new(("panel-tab", label)), Sense::click());
+        super::a11y::name(&resp, egui::WidgetType::SelectableLabel, label);
         if active {
             ui.painter().rect_filled(r, style::RADIUS_BUTTON, pal.tab_active_bg);
         } else if resp.hovered() {
@@ -51,28 +56,28 @@ pub fn show(wb: &mut Workbench, ui: &mut egui::Ui) {
     let mut action = |ui: &mut egui::Ui, icon: Icon, tip: &str| -> bool {
         let b = Rect::from_center_size(pos2(tr.max.x - 22.0 - slot * 30.0, tr.center().y), vec2(26.0, 26.0));
         slot += 1.0;
-        let r = ui.interact(b, egui::Id::new(("panel-action", tip)), Sense::click()).on_hover_text(tip);
+        let r = ui.interact(b, egui::Id::new(("panel-action", tip)), Sense::click()).on_hover_text(tip).named(tip);
         if r.hovered() {
             ui.painter().rect_filled(b, style::RADIUS_ROW, pal.surface);
         }
         icons::paint(ui.painter(), b.shrink(6.0), icon, if r.hovered() { pal.fg } else { pal.desc });
         r.clicked()
     };
-    if action(ui, Icon::Close, "Esconder painel") {
+    if action(ui, Icon::Close, crate::i18n::t("Esconder painel")) {
         wb.panel_visible = false;
     }
-    if action(ui, Icon::Maximize, "Maximizar painel") {
+    if action(ui, Icon::Maximize, crate::i18n::t("Maximizar painel")) {
         wb.panel_maximized = !wb.panel_maximized;
     }
     if wb.panel_view == PanelView::Terminal {
-        if action(ui, Icon::Trash, "Fechar terminal") {
+        if action(ui, Icon::Trash, crate::i18n::t("Fechar terminal")) {
             wb.actions.push(Action::Run("workbench.action.terminal.kill".into(), None));
         }
-        if action(ui, Icon::Plus, "Novo terminal (Ctrl+Shift+`)") {
+        if action(ui, Icon::Plus, crate::i18n::t("Novo terminal (Ctrl+Shift+`)")) {
             wb.actions.push(Action::Run("workbench.action.terminal.new".into(), None));
         }
     }
-    if (wb.panel_view == PanelView::Output || wb.panel_view == PanelView::DebugConsole) && action(ui, Icon::Trash, "Limpar") {
+    if (wb.panel_view == PanelView::Output || wb.panel_view == PanelView::DebugConsole) && action(ui, Icon::Trash, crate::i18n::t("Limpar")) {
         if wb.panel_view == PanelView::Output {
             let ch = wb.output_channel.clone();
             wb.output.retain(|(c, _)| *c != ch);
@@ -97,7 +102,7 @@ fn problems_view(wb: &mut Workbench, ui: &mut egui::Ui) {
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             ui.add_space(20.0);
-            ui.label(RichText::new("Nenhum problema no projeto.").color(pal.desc));
+            ui.label(RichText::new(crate::i18n::t("Nenhum problema no projeto.")).color(pal.desc));
         });
         return;
     }
@@ -119,6 +124,7 @@ fn problems_view(wb: &mut Workbench, ui: &mut egui::Ui) {
             sorted.sort_by_key(|d| (d.severity, d.range.start.0));
             for d in sorted {
                 let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), style::LIST_ROW_HEIGHT), Sense::click());
+                super::a11y::name(&resp, egui::WidgetType::Button, d.message.clone());
                 if resp.hovered() {
                     style::row_fill(ui.painter(), r, pal.list_hover);
                 }
@@ -200,7 +206,7 @@ fn debug_console(wb: &mut Workbench, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         ui.add_space(8.0);
         ui.label(RichText::new("›").color(pal.list_highlight));
-        let hint = if wb.debug.active() { "Avaliar expressão" } else { "Inicie a depuração para avaliar expressões" };
+        let hint = if wb.debug.active() { crate::i18n::t("Avaliar expressão") } else { crate::i18n::t("Inicie a depuração para avaliar expressões") };
         let te = ui.add(egui::TextEdit::singleline(&mut wb.debug.repl_input).hint_text(hint).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace));
         if te.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) && !wb.debug.repl_input.is_empty() {
             let expr = std::mem::take(&mut wb.debug.repl_input);
@@ -229,7 +235,7 @@ impl Workbench {
                 self.focus = Focus::Terminal;
                 self.terminal_focus_request = true;
             }
-            Err(e) => self.notify(super::Severity::Error, &format!("O terminal não abriu: {e}")),
+            Err(e) => self.notify(super::Severity::Error, &crate::tf!("O terminal não abriu: {e}", "The terminal didn't open: {e}")),
         }
     }
 
@@ -267,6 +273,7 @@ fn terminal_view(wb: &mut Workbench, ui: &mut egui::Ui, body: Rect, title: Rect)
         for i in 0..wb.terminals.len() {
             let r = Rect::from_min_size(pos2(lr.min.x, lr.min.y + i as f32 * 22.0), vec2(list_w, 22.0));
             let resp = ui.interact(r, egui::Id::new(("term-tab", i)), Sense::click());
+            super::a11y::name(&resp, egui::WidgetType::SelectableLabel, format!("{} {}", crate::i18n::t("Terminal"), i + 1));
             if i == wb.active_terminal {
                 style::row_fill(ui.painter(), r, pal.list_active);
             } else if resp.hovered() {

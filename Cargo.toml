@@ -37,7 +37,7 @@ name = "open-rustide"
 path = "src/main.rs"
 
 [dependencies]
-eframe = { version = "0.31.1", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+eframe = { version = "0.31.1", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
 rfd = "0.15"
 rustide-update.workspace = true
 image = { version = "0.25", default-features = false, features = ["png", "ico"] }
@@ -68,3 +68,6 @@ winit = "0.30"
 # Extension web view panels: WebView2 on Windows, WKWebView on macOS.
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 wry = { version = "0.58", default-features = false, features = ["os-webview"] }
+
+[dev-dependencies]
+egui_kittest = { version = "0.31.1", features = ["eframe"] }

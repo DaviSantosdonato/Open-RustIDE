@@ -485,7 +485,7 @@ impl Workbench {
                     .into_iter()
                     .map(|(l, _)| PickItem { label: l.clone(), detail: String::new(), action: Action::Run("rustide.setTheme".into(), Some(Value::String(l))) })
                     .collect();
-                self.open_picker("Escolha o tema de cor", items);
+                self.open_picker(crate::i18n::t("Escolha o tema de cor"), items);
             }
             "rustide.setTheme" => {
                 if let Some(Value::String(t)) = args {
@@ -503,7 +503,7 @@ impl Workbench {
                         action: Action::Run("rustide.setLanguage".into(), Some(Value::String(l.to_string()))),
                     })
                     .collect();
-                self.open_picker("Escolha a linguagem", items);
+                self.open_picker(crate::i18n::t("Escolha a linguagem"), items);
             }
             "rustide.setLanguage" => {
                 if let (Some(Value::String(l)), Some(id)) = (args, self.active_doc_id()) {
@@ -522,7 +522,7 @@ impl Workbench {
                     PickItem { label: "LF".into(), detail: String::new(), action: Action::Run("rustide.setEol".into(), Some(Value::String("LF".into()))) },
                     PickItem { label: "CRLF".into(), detail: String::new(), action: Action::Run("rustide.setEol".into(), Some(Value::String("CRLF".into()))) },
                 ];
-                self.open_picker("Escolha o fim de linha", items);
+                self.open_picker(crate::i18n::t("Escolha o fim de linha"), items);
             }
             "rustide.setEol" => {
                 let crlf = args.as_ref().and_then(|v| v.as_str()) == Some("CRLF");
@@ -536,7 +536,7 @@ impl Workbench {
                 let v = self.settings.bool("editor.minimap.enabled", true);
                 let _ = self.settings.set_user("editor.minimap.enabled", Value::Bool(!v));
             }
-            "editor.action.toggleWordWrap" => self.status("A quebra de linha ainda não está disponível"),
+            "editor.action.toggleWordWrap" => self.status(crate::i18n::t("A quebra de linha ainda não está disponível")),
             "undo" => self.with_doc(|d| d.ed.undo()),
             "redo" => self.with_doc(|d| d.ed.redo()),
             "actions.find" | "editor.action.startFindReplaceAction" => {
@@ -614,7 +614,7 @@ impl Workbench {
                 self.pending_rename.clear();
                 self.pending_file_renames.clear();
                 let n = self.apply_edit_with_renames(files, renames);
-                self.status(&format!("{n} alterações aplicadas"));
+                self.status(&crate::tf!("{n} alterações aplicadas", "{n} changes applied"));
             }
             "_rename.toggle" => {
                 let a = args.as_ref().and_then(|v| v.as_array().cloned()).unwrap_or_default();
@@ -678,7 +678,7 @@ impl Workbench {
                 let line = self.run_command_line();
                 match line {
                     Some(l) => self.run_in_terminal(&l, None),
-                    None => self.status("Não sei como rodar este arquivo. Adicione uma tarefa em .vscode/tasks.json."),
+                    None => self.status(crate::i18n::t("Não sei como rodar este arquivo. Adicione uma tarefa em .vscode/tasks.json.")),
                 }
             }
             "workbench.action.debug.stop" => {
@@ -720,7 +720,7 @@ impl Workbench {
                 if let (Some(id), Some(line)) = (doc, line) {
                     match self.docs.get(&id).and_then(|d| d.path.clone()) {
                         Some(p) => self.toggle_breakpoint(&p, line),
-                        None => self.status("Salve o arquivo para marcar breakpoints"),
+                        None => self.status(crate::i18n::t("Salve o arquivo para marcar breakpoints")),
                     }
                 }
             }
@@ -741,7 +741,7 @@ impl Workbench {
                 if let Some(t) = target {
                     let file = cmd.ends_with("File");
                     self.dialog = Some(super::Dialog::Input {
-                        title: if file { "Novo arquivo".into() } else { "Nova pasta".into() },
+                        title: if file { crate::i18n::t("Novo arquivo").into() } else { crate::i18n::t("Nova pasta").into() },
                         value: String::new(),
                         action: if file { "newFile".into() } else { "newFolder".into() },
                         target: t,
@@ -755,7 +755,7 @@ impl Workbench {
             "notifications.toggleList" => {
                 let n: Vec<String> = self.notifications.iter().rev().take(20).map(|n| n.text.clone()).collect();
                 let items = n.into_iter().map(|t| PickItem { label: t, detail: String::new(), action: Action::Run("noop".into(), None) }).collect();
-                self.open_picker("Notificações", items);
+                self.open_picker(crate::i18n::t("Notificações"), items);
             }
             "workbench.extensions.action.installVSIX" => self.install_vsix_dialog(),
             "workbench.action.openSnippets" => self.open_user_snippets(),
@@ -778,7 +778,7 @@ impl Workbench {
                     h.execute(other, args);
                 }
             }
-            other => self.status(&format!("O comando '{other}' não existe")),
+            other => self.status(&crate::tf!("O comando '{other}' não existe", "Command '{other}' not found")),
         }
     }
 
@@ -830,14 +830,14 @@ impl Workbench {
         }
         let list: Vec<_> = tasks.into_iter().filter(|t| !build || t.2).collect();
         if list.is_empty() {
-            self.status("Nenhuma tarefa. Crie .vscode/tasks.json para configurar tarefas.");
+            self.status(crate::i18n::t("Nenhuma tarefa. Crie .vscode/tasks.json para configurar tarefas."));
             return;
         }
         let items = list
             .into_iter()
             .map(|(l, c, _)| PickItem { label: l, detail: c.clone(), action: Action::Run("rustide.runCommandLine".into(), Some(Value::String(c))) })
             .collect();
-        self.open_picker(if build { "Escolha a tarefa de build" } else { "Escolha a tarefa" }, items);
+        self.open_picker(if build { crate::i18n::t("Escolha a tarefa de build") } else { crate::i18n::t("Escolha a tarefa") }, items);
     }
 
     fn git_command(&mut self, cmd: &str, args: Option<Value>) {
@@ -857,7 +857,7 @@ impl Workbench {
             "git.commit" => {
                 let msg = self.scm.message.trim().to_string();
                 if msg.is_empty() {
-                    self.notify(Severity::Warning, "Escreva a mensagem do commit.");
+                    self.notify(Severity::Warning, crate::i18n::t("Escreva a mensagem do commit."));
                     self.view = View::Scm;
                     self.sidebar_visible = true;
                     return;
@@ -905,7 +905,7 @@ impl Workbench {
                     .map(|b| PickItem { label: b.clone(), detail: String::new(), action: Action::Run("git.checkoutTo".into(), Some(Value::String(b.clone()))) })
                     .collect();
                 items.insert(0, PickItem { label: "+ Create new branch...".into(), detail: String::new(), action: Action::Run("git.branch".into(), None) });
-                self.open_picker("Escolha o branch ou tag", items);
+                self.open_picker(crate::i18n::t("Escolha o branch ou tag"), items);
             }
             "git.checkoutTo" => {
                 if let Some(Value::String(b)) = args {
@@ -914,7 +914,7 @@ impl Workbench {
             }
             "git.stash" => {
                 self.dialog = Some(super::Dialog::Input {
-                    title: "Mensagem do stash (opcional)".into(),
+                    title: crate::i18n::t("Mensagem do stash (opcional)").into(),
                     value: String::new(),
                     action: "gitStash".into(),
                     target: PathBuf::new(),
@@ -924,7 +924,7 @@ impl Workbench {
                 let op = &cmd["git.stash".len()..].to_lowercase();
                 let list = self.scm.repo().map(|r| r.stash_list()).unwrap_or_default();
                 if list.is_empty() {
-                    self.notify(Severity::Info, "Não há nenhum stash.");
+                    self.notify(Severity::Info, crate::i18n::t("Não há nenhum stash."));
                     return;
                 }
                 let items = list
@@ -936,9 +936,9 @@ impl Workbench {
                     })
                     .collect();
                 let title = match op.as_str() {
-                    "pop" => "Escolha o stash para recuperar e apagar",
-                    "apply" => "Escolha o stash para aplicar",
-                    _ => "Escolha o stash para apagar",
+                    "pop" => crate::i18n::t("Escolha o stash para recuperar e apagar"),
+                    "apply" => crate::i18n::t("Escolha o stash para aplicar"),
+                    _ => crate::i18n::t("Escolha o stash para apagar"),
                 };
                 self.open_picker(title, items);
             }
@@ -962,7 +962,7 @@ impl Workbench {
                         action: Action::Run("git.mergeFrom".into(), Some(Value::String(b.clone()))),
                     })
                     .collect();
-                self.open_picker("Escolha o branch para mesclar", items);
+                self.open_picker(crate::i18n::t("Escolha o branch para mesclar"), items);
             }
             "git.mergeFrom" => {
                 if let Some(Value::String(b)) = args {
@@ -973,11 +973,15 @@ impl Workbench {
             "git.blame.toggleEditorDecoration" => {
                 let on = self.settings.bool("git.blame.editorDecoration.enabled", true);
                 let _ = self.settings.set_user("git.blame.editorDecoration.enabled", Value::Bool(!on));
-                self.status(if on { "Blame da linha escondido" } else { "Blame da linha visível" });
+                self.status(if on { crate::i18n::t("Blame da linha escondido") } else { crate::i18n::t("Blame da linha visível") });
             }
             "git.branch" => {
-                self.dialog =
-                    Some(super::Dialog::Input { title: "Nome do branch".into(), value: String::new(), action: "gitBranch".into(), target: PathBuf::new() })
+                self.dialog = Some(super::Dialog::Input {
+                    title: crate::i18n::t("Nome do branch").into(),
+                    value: String::new(),
+                    action: "gitBranch".into(),
+                    target: PathBuf::new(),
+                })
             }
             "git.openChange" => {
                 if let (Some(p), Some(repo)) = (path, self.scm.repo()) {
@@ -985,10 +989,10 @@ impl Workbench {
                     let staged = args.as_ref().map(|a| a["staged"] == true).unwrap_or(false);
                     let head = repo.show_head(&p).unwrap_or_default();
                     let (old, new, left, right) = if staged {
-                        (head, repo.show_index(&p).unwrap_or_default(), "HEAD", "Preparado")
+                        (head, repo.show_index(&p).unwrap_or_default(), "HEAD", crate::i18n::t("Preparado"))
                     } else {
                         let base = repo.show_index(&p).unwrap_or(head);
-                        (base, std::fs::read_to_string(&p).unwrap_or_default(), "Preparado / HEAD", "Arquivo atual")
+                        (base, std::fs::read_to_string(&p).unwrap_or_default(), crate::i18n::t("Preparado / HEAD"), crate::i18n::t("Arquivo atual"))
                     };
                     let lang = self.language_for(&p);
                     // One diff tab per file: reopening refreshes it.
@@ -1003,7 +1007,7 @@ impl Workbench {
                     self.show_tab(Tab::Diff(id), false);
                 }
             }
-            _ => self.status(&format!("O comando '{cmd}' não existe")),
+            _ => self.status(&crate::tf!("O comando '{cmd}' não existe", "Command '{cmd}' not found")),
         }
     }
 }

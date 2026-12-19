@@ -89,7 +89,7 @@ impl Document {
         ed.block_comment = bc.map(|(a, b)| (a.to_string(), b.to_string()));
         let disk_mtime = path.as_deref().and_then(mtime);
         Document {
-            untitled: format!("Sem título-{id}"),
+            untitled: crate::tf!("Sem título-{id}", "Untitled-{id}"),
             path,
             ed,
             language: language.into(),
@@ -237,10 +237,10 @@ pub fn language_name(id: &str) -> String {
         "json" => "JSON".into(),
         "jsonc" => "JSON with Comments".into(),
         "markdown" => "Markdown".into(),
-        "plaintext" => "Texto simples".into(),
+        "plaintext" => crate::i18n::t("Texto simples").into(),
         "cpp" => "C++".into(),
         "csharp" => "C#".into(),
-        "shellscript" => "Script de shell".into(),
+        "shellscript" => crate::i18n::t("Script de shell").into(),
         "powershell" => "PowerShell".into(),
         "toml" => "TOML".into(),
         "yaml" => "YAML".into(),

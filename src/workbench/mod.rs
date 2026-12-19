@@ -4,6 +4,7 @@
 //! debug adapters, shells, search, git, file watching) runs on other threads or processes
 //! and is polled once per frame, so the UI thread never waits.
 
+pub mod a11y;
 pub mod blame;
 pub mod chrome;
 pub mod commands;
@@ -25,6 +26,8 @@ pub mod settings_view;
 pub mod sidebar;
 pub mod snippets;
 pub mod style;
+#[cfg(test)]
+mod ui_tests;
 pub mod unicode_input;
 pub mod updates;
 pub mod webview;
@@ -494,7 +497,7 @@ impl Workbench {
             "extensoes" => {
                 self.panel_visible = true;
                 self.panel_view = PanelView::Output;
-                self.output_channel = "Extensões".into();
+                self.output_channel = crate::i18n::t("Extensões").into();
                 self.panel_height = 190.0;
                 self.shot_wait_ext = Some((Instant::now(), None));
                 if let Some(e) = ext_host::runnable(self).first() {
@@ -526,12 +529,13 @@ impl Workbench {
     }
 
     pub fn status(&mut self, text: &str) {
-        self.status_message = Some((text.to_string(), Instant::now()));
+        self.status_message = Some((crate::i18n::tr(text), Instant::now()));
     }
 
     // ----- settings & theme ----------------------------------------------------------------
 
     pub fn apply_settings(&mut self, ctx: &Context) {
+        crate::i18n::set_english(self.settings.string("workbench.language") == "en");
         let theme_name = self.scene_theme.clone().unwrap_or_else(|| self.settings.string("workbench.colorTheme"));
         self.set_theme(&theme_name);
         self.font_size = self.settings.f32("editor.fontSize", 14.0).clamp(6.0, 100.0);
@@ -585,7 +589,7 @@ impl Workbench {
                 Some((label, Some((path, ui)))) => match Theme::load_file(&path, &label, &ui) {
                     Ok(t) => t,
                     Err(e) => {
-                        self.notify(Severity::Error, &format!("Não deu para carregar o tema {label}: {e}"));
+                        self.notify(Severity::Error, &crate::tf!("Não deu para carregar o tema {label}: {e}", "Couldn't load theme {label}: {e}"));
                         Theme::default_dark()
                     }
                 },
@@ -887,13 +891,16 @@ impl Workbench {
             None => {
                 let (text, enc) = match std::fs::read(&path) {
                     Ok(bytes) if rustide_files::looks_binary(&bytes) => {
-                        self.notify(Severity::Warning, &format!("{} é um arquivo binário e não pode ser mostrado.", path.display()));
+                        self.notify(
+                            Severity::Warning,
+                            &crate::tf!("{} é um arquivo binário e não pode ser mostrado.", "{} is a binary file and can't be shown.", path.display()),
+                        );
                         return;
                     }
                     Ok(bytes) => rustide_files::decode(&bytes),
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => (String::new(), "UTF-8"),
                     Err(e) => {
-                        self.notify(Severity::Error, &format!("Não deu para abrir '{}': {e}", path.display()));
+                        self.notify(Severity::Error, &crate::tf!("Não deu para abrir '{}': {e}", "Couldn't open '{}': {e}", path.display()));
                         return;
                     }
                 };
@@ -1057,7 +1064,7 @@ impl Workbench {
                 true
             }
             Err(e) => {
-                self.notify(Severity::Error, &format!("Não deu para salvar '{}': {e}", path.display()));
+                self.notify(Severity::Error, &crate::tf!("Não deu para salvar '{}': {e}", "Couldn't save '{}': {e}", path.display()));
                 false
             }
         }
@@ -1204,13 +1211,21 @@ impl Workbench {
                 }
                 Some(Err(())) => {
                     ctx.input_mut(|i| i.consume_key(modifiers, key));
-                    self.status(&format!("({}) pressionado. Esperando a segunda tecla...", seq.iter().map(|k| k.label()).collect::<Vec<_>>().join(" ")));
+                    self.status(&crate::tf!(
+                        "({}) pressionado. Esperando a segunda tecla...",
+                        "({}) was pressed. Waiting for second key of chord...",
+                        seq.iter().map(|k| k.label()).collect::<Vec<_>>().join(" ")
+                    ));
                     self.chord = seq;
                 }
                 None => {
                     if !self.chord.is_empty() {
                         ctx.input_mut(|i| i.consume_key(modifiers, key));
-                        self.status(&format!("A combinação ({}) não é um atalho.", seq.iter().map(|k| k.label()).collect::<Vec<_>>().join(" ")));
+                        self.status(&crate::tf!(
+                            "A combinação ({}) não é um atalho.",
+                            "The key combination ({}) is not a command.",
+                            seq.iter().map(|k| k.label()).collect::<Vec<_>>().join(" ")
+                        ));
                         self.chord.clear();
                     }
                 }
