@@ -59,8 +59,13 @@ fn open_a_file_type_and_save_it() {
     assert_eq!(doc.ed.model.text(), "Oi, ola\n");
     assert!(doc.is_dirty());
 
-    // What the window system sends for Ctrl on Windows and Linux.
-    h.press_key_modifiers(Modifiers { ctrl: true, command: true, ..Default::default() }, Key::S);
+    // What the window system sends for Ctrl+S (Cmd+S on macOS).
+    let save = if cfg!(target_os = "macos") {
+        Modifiers { mac_cmd: true, command: true, ..Default::default() }
+    } else {
+        Modifiers { ctrl: true, command: true, ..Default::default() }
+    };
+    h.press_key_modifiers(save, Key::S);
     h.run_steps(3);
     assert_eq!(std::fs::read_to_string(env.folder.join("notas.txt")).unwrap(), "Oi, ola\n", "Ctrl+S did not save");
 }
