@@ -65,3 +65,15 @@ Para repetir no PowerShell:
 ```powershell
 $env:OPEN_RUSTIDE_TIMING="$env:TEMP\tempo.txt"; $env:OPEN_RUSTIDE_DATA_DIR="$env:TEMP\perfil-limpo"; .\open-rustide.exe
 ```
+
+## Abertura, em detalhe (2026-12-19, build de release, Windows 11)
+
+Cinco aberturas com `OPEN_RUSTIDE_TIMING`, cena de boas-vindas, 1360×860:
+
+| Marca | Tempo desde o início do processo |
+|---|---|
+| Workbench criado (janela e OpenGL prontos) | 168–182 ms |
+| Primeiro frame montado (fontes e configurações incluídas) | 178–191 ms |
+| Primeira tela visível | 373–402 ms |
+
+Montar o primeiro frame gasta só ~15 ms de CPU. Os ~200 ms entre montar e mostrar são da placa de vídeo: enviar o atlas de fontes, desenhar e mostrar a janela. Desligar o vsync não mudou nada (374–395 ms). O próximo passo é medir com um atlas menor no primeiro frame.

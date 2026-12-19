@@ -1365,6 +1365,9 @@ impl eframe::App for Workbench {
         if self.frame == 1 || self.pending_settings_apply {
             self.pending_settings_apply = false;
             self.apply_settings(ctx);
+            if self.frame == 1 {
+                crate::timing_mark("settings_applied");
+            }
         }
         self.style_visuals(ctx);
         self.measure_font(ctx);
@@ -1390,6 +1393,9 @@ impl eframe::App for Workbench {
         chrome::dialogs(self, ctx);
         chrome::notifications(self, ctx);
         self.process_actions(ctx);
+        if self.frame <= 2 {
+            crate::timing_mark(&format!("frame{}_drawn", self.frame));
+        }
 
         // Window title like VS Code: "file - folder - app".
         let title = {

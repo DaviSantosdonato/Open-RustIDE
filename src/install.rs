@@ -7,6 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+#[cfg(windows)]
 const UNINSTALL_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenRustIDE";
 
 /// Where Open RustIDE installs: `%LOCALAPPDATA%\Programs\Open RustIDE` on Windows,
