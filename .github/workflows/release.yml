@@ -1,0 +1,91 @@
+name: Release
+
+# Publica uma versão quando uma tag vX.Y.Z é enviada: testa, compila para Windows e Linux,
+# e sobe os executáveis com os nomes que o atualizador procura
+# (open-rustide-<versão>-windows-x64.exe e open-rustide-<versão>-linux-x64).
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  compilar:
+    name: compilar (${{ matrix.os }})
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            arquivo: windows-x64.exe
+            binario: target/release/open-rustide.exe
+          - os: ubuntu-22.04
+            arquivo: linux-x64
+            binario: target/release/open-rustide
+    runs-on: ${{ matrix.os }}
+    steps:
+      # O repositório usa ids SHA-256, que o actions/checkout ainda não busca.
+      - name: Baixa o código
+        shell: bash
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}"
+          git fetch -q --depth=1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: A tag bate com a versão do Cargo.toml
+        shell: bash
+        run: |
+          v=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
+          test "v$v" = "${GITHUB_REF_NAME}" || { echo "Tag ${GITHUB_REF_NAME} mas Cargo.toml diz $v"; exit 1; }
+      - name: Bibliotecas do sistema (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libxkbcommon-dev libwayland-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Testes
+        run: cargo test --workspace --locked
+      - name: Build de release
+        run: cargo build --release --locked
+      - name: Nomeia o executável
+        shell: bash
+        run: |
+          mkdir -p saida
+          cp "${{ matrix.binario }}" "saida/open-rustide-${GITHUB_REF_NAME#v}-${{ matrix.arquivo }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.arquivo }}
+          path: saida/*
+
+  publicar:
+    needs: compilar
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Baixa o código
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}"
+          git fetch -q --depth=1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - uses: actions/download-artifact@v4
+        with:
+          path: saida
+          merge-multiple: true
+      - name: Somas SHA-256
+        run: cd saida && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Cria a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notas="docs/notas/${GITHUB_REF_NAME}.md"
+          [ -f "$notas" ] || { echo "Falta $notas"; exit 1; }
+          pre=""
+          case "$GITHUB_REF_NAME" in v0.*|*-*) pre="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" saida/* --repo "${{ github.repository }}" --target "${{ github.sha }}" \
+            --title "Open RustIDE ${GITHUB_REF_NAME#v}" --notes-file "$notas" $pre
