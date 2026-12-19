@@ -94,8 +94,9 @@ impl Workbench {
             self.lsp.failed.insert(key.clone());
             self.log(
                 crate::i18n::t("Servidores de linguagem"),
-                &format!(
+                &crate::tf!(
                     "Sem servidor de linguagem para '{key}': '{}' não está no PATH (indique em \"lsp.servers\").",
+                    "No language server for '{key}': '{}' is not on PATH (set it in \"lsp.servers\").",
                     cmd.first().cloned().unwrap_or_default()
                 ),
             );
@@ -103,7 +104,7 @@ impl Workbench {
         }
         match LspClient::start(&key, &cmd, &root) {
             Ok(c) => {
-                self.log(crate::i18n::t("Servidores de linguagem"), &format!("Iniciando {} para {key}", cmd.join(" ")));
+                self.log(crate::i18n::t("Servidores de linguagem"), &crate::tf!("Iniciando {} para {key}", "Starting {} for {key}", cmd.join(" ")));
                 self.lsp.clients.insert(key, c);
                 true
             }
@@ -339,8 +340,11 @@ impl Workbench {
             LspEvent::Exited(name) => {
                 self.log(crate::i18n::t("Servidores de linguagem"), &format!("{name} parou"));
                 let was_ready = self.lsp.ready.remove(lang);
-                let hint =
-                    if name.contains("rust-analyzer") && !was_ready { " Se ele não estiver instalado, rode: rustup component add rust-analyzer" } else { "" };
+                let hint = if name.contains("rust-analyzer") && !was_ready {
+                    crate::i18n::t(" Se ele não estiver instalado, rode: rustup component add rust-analyzer")
+                } else {
+                    ""
+                };
                 self.notify(
                     Severity::Warning,
                     &crate::tf!(
@@ -449,7 +453,12 @@ impl Workbench {
             self.status(crate::i18n::t("Coloque o cursor sobre um nome para renomear"));
             return;
         };
-        self.dialog = Some(super::Dialog::Input { title: format!("Renomear '{name}' para"), value: name, action: "lspRename".into(), target: PathBuf::new() });
+        self.dialog = Some(super::Dialog::Input {
+            title: crate::tf!("Renomear '{name}' para", "Rename '{name}' to"),
+            value: name,
+            action: "lspRename".into(),
+            target: PathBuf::new(),
+        });
     }
 
     /// Sends the rename for the position where it was asked.
@@ -556,7 +565,7 @@ impl Workbench {
             let on = !self.rename_skip.contains(&(-1, i));
             let idx = items.len();
             items.push(super::quick_input::PickItem {
-                label: format!("{} Renomear arquivo {} → {}", mark(on), rel(a), rel(b)),
+                label: crate::tf!("{} Renomear arquivo {} → {}", "{} Rename file {} → {}", mark(on), rel(a), rel(b)),
                 detail: String::new(),
                 action: Action::Run("_rename.toggle".into(), Some(json!([-1, i, idx]))),
             });

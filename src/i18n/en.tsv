@@ -402,3 +402,8 @@ Pilha de chamadas	Call Stack
 Variáveis	Variables
 agora	now
 seleções	selections
+ Se ele não estiver instalado, rode: rustup component add rust-analyzer	 If it isn't installed, run: rustup component add rust-analyzer
+. Mostrando só parte dos resultados.	. Showing only some of the results.
+código rodando	code running
+código não roda	code doesn't run
+Painéis web no Linux precisam de uma sessão X11 e do WebKitGTK 4.1.	Web panels on Linux need an X11 session and WebKitGTK 4.1.

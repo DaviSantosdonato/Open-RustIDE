@@ -1,0 +1,1 @@
+{ "name": "lateral", "publisher": "exemplo", "version": "1.0.0", "displayName": "Notas", "main": "main.js", "activationEvents": ["onView:exemplo.notas"], "contributes": { "views": { "explorer": [{ "type": "webview", "id": "exemplo.notas", "name": "Notas rápidas" }] } } }

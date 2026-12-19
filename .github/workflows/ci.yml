@@ -33,7 +33,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libxkbcommon-dev libwayland-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
+          sudo apt-get install -y xvfb libgl1-mesa-dri libgtk-3-dev libwebkit2gtk-4.1-dev libxkbcommon-dev libwayland-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -46,3 +46,17 @@ jobs:
         run: cargo test --workspace
       - name: Build de release
         run: cargo build --release --locked
+      - name: Painel web de extensão, aberto de verdade (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" bash tests/painel-ao-vivo.sh target/release/open-rustide
+      - name: Painel web de extensão, aberto de verdade (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: bash tests/painel-ao-vivo.sh target/release/open-rustide.exe
+      - name: macOS universal e o app (sem publicar)
+        if: runner.os == 'macOS'
+        run: |
+          bash pacote/macos-app.sh
+          lipo -archs target/release/open-rustide | grep -q "x86_64 arm64"
+          unzip -l saida/*-macos.app.zip | grep "Contents/MacOS/open-rustide"
+          bash tests/painel-ao-vivo.sh "saida-app/Open RustIDE.app/Contents/MacOS/open-rustide"

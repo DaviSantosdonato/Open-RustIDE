@@ -12,8 +12,9 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, Sender};
 
-/// Whether this build can show web views.
-pub const SUPPORTED: bool = cfg!(any(windows, target_os = "macos"));
+/// Whether this build can show web views. On Linux it also needs an X11 window and GTK, which
+/// is checked when the first one opens ([`Webviews::linux_ok`]).
+pub const SUPPORTED: bool = cfg!(any(windows, target_os = "macos", target_os = "linux"));
 
 /// Where pages reach local files, as the platform's web view names custom protocols.
 pub const BASE: &str = if cfg!(windows) { "http://rustide.localhost/" } else { "rustide://localhost/" };
@@ -21,11 +22,15 @@ pub const BASE: &str = if cfg!(windows) { "http://rustide.localhost/" } else { "
 pub struct Panel {
     pub id: String,
     pub title: String,
+    /// For a side bar view (`registerWebviewViewProvider`): the view id. Panels open in a tab.
+    pub side_view: Option<String>,
+    /// Whether a side bar view's section is expanded.
+    pub open: bool,
     html: String,
     roots: Vec<PathBuf>,
     /// Scripts for the page sent before the view existed.
     queued: Vec<String>,
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     view: Option<wry::WebView>,
 }
 
@@ -35,12 +40,14 @@ pub struct Webviews {
     shown: Vec<(String, egui::Rect)>,
     tx: Sender<(String, String)>,
     rx: Receiver<(String, String)>,
+    /// Linux only: whether the window is X11 and GTK started (unknown until a panel opens).
+    pub linux_ok: Option<bool>,
 }
 
 impl Default for Webviews {
     fn default() -> Self {
         let (tx, rx) = channel();
-        Webviews { panels: Vec::new(), shown: Vec::new(), tx, rx }
+        Webviews { panels: Vec::new(), shown: Vec::new(), tx, rx, linux_ok: None }
     }
 }
 
@@ -105,24 +112,36 @@ impl Workbench {
         let id = p["id"].as_str().unwrap_or("").to_string();
         match method {
             "webviewCreate" => {
+                let side_view = p["view"].as_str().map(str::to_string);
                 let mut roots: Vec<PathBuf> = p["roots"].as_array().into_iter().flatten().filter_map(|r| r.as_str().map(PathBuf::from)).collect();
                 roots.extend(super::ext_host::runnable(self).into_iter().map(|e| e.path));
                 roots.extend(self.folder.iter().cloned());
+                let title = match &side_view {
+                    Some(v) => {
+                        self.extensions.iter().flat_map(|e| e.views.iter()).find(|(vid, _)| vid == v).map(|(_, n)| n.clone()).unwrap_or_else(|| v.clone())
+                    }
+                    None => p["title"].as_str().unwrap_or("").to_string(),
+                };
+                let in_tab = side_view.is_none();
                 self.webviews.panels.push(Panel {
                     id: id.clone(),
-                    title: p["title"].as_str().unwrap_or("").to_string(),
+                    title,
+                    side_view,
+                    open: true,
                     html: String::new(),
                     roots,
                     queued: Vec::new(),
-                    #[cfg(any(windows, target_os = "macos"))]
+                    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
                     view: None,
                 });
-                self.show_tab(super::Tab::Web(id), false);
+                if in_tab {
+                    self.show_tab(super::Tab::Web(id), false);
+                }
             }
             "webviewHtml" => {
                 let html = p["html"].as_str().unwrap_or("").to_string();
                 if let Some(w) = self.webviews.panels.iter_mut().find(|w| w.id == id) {
-                    #[cfg(any(windows, target_os = "macos"))]
+                    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
                     if let Some(v) = &w.view {
                         let _ = v.load_html(&html);
                     }
@@ -132,7 +151,7 @@ impl Workbench {
             "webviewPost" => {
                 let script = post_script(&p["msg"]);
                 if let Some(w) = self.webviews.panels.iter_mut().find(|w| w.id == id) {
-                    #[cfg(any(windows, target_os = "macos"))]
+                    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
                     if let Some(v) = &w.view {
                         let _ = v.evaluate_script(&script);
                         return;
@@ -145,7 +164,11 @@ impl Workbench {
                     w.title = p["title"].as_str().unwrap_or("").to_string();
                 }
             }
-            "webviewReveal" => self.show_tab(super::Tab::Web(id), false),
+            "webviewReveal" => {
+                if self.webviews.panels.iter().any(|w| w.id == id && w.side_view.is_none()) {
+                    self.show_tab(super::Tab::Web(id), false);
+                }
+            }
             "webviewDispose" => {
                 self.webviews.panels.retain(|w| w.id != id);
                 self.close_web_tabs(&id);
@@ -163,13 +186,18 @@ impl Workbench {
 
     /// Draws a panel's tab: the web view goes over `body` after the frame.
     pub fn webview_tab(&mut self, ui: &mut egui::Ui, body: egui::Rect, id: &str) {
+        self.webview_area(ui, body, id);
+    }
+
+    /// Reserves `body` for the web view `id` this frame (a tab or a side bar section).
+    pub fn webview_area(&mut self, ui: &mut egui::Ui, body: egui::Rect, id: &str) {
         let pal = self.pal.clone();
         ui.painter().rect_filled(body, 0.0, pal.editor_bg);
-        if !SUPPORTED {
+        if !SUPPORTED || self.webviews.linux_ok == Some(false) {
             ui.painter().text(
                 body.center(),
                 egui::Align2::CENTER_CENTER,
-                "Painéis web de extensões ainda não funcionam no Linux.",
+                crate::i18n::t("Painéis web no Linux precisam de uma sessão X11 e do WebKitGTK 4.1."),
                 egui::FontId::proportional(14.0),
                 pal.desc,
             );
@@ -186,7 +214,7 @@ impl Workbench {
         // Panels whose tab was closed in the editor are closed for the extension too.
         let open: Vec<String> =
             self.groups.iter().flat_map(|g| g.tabs.iter()).filter_map(|t| if let super::Tab::Web(id) = t { Some(id.clone()) } else { None }).collect();
-        let gone: Vec<String> = self.webviews.panels.iter().filter(|w| !open.contains(&w.id)).map(|w| w.id.clone()).collect();
+        let gone: Vec<String> = self.webviews.panels.iter().filter(|w| w.side_view.is_none() && !open.contains(&w.id)).map(|w| w.id.clone()).collect();
         for id in gone {
             self.webviews.panels.retain(|w| w.id != id);
             self.ext_notify("webviewClosed", json!({ "id": id }));
@@ -198,7 +226,26 @@ impl Workbench {
         }
         let covered = self.quick.is_some() || self.dialog.is_some() || ctx.memory(|m| m.any_popup_open());
         let shown = std::mem::take(&mut self.webviews.shown);
-        #[cfg(any(windows, target_os = "macos"))]
+        #[cfg(target_os = "linux")]
+        if !shown.is_empty() || self.webviews.panels.iter().any(|w| w.view.is_some()) {
+            if self.webviews.linux_ok.is_none() {
+                use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+                let x11 = frame.window_handle().map(|h| matches!(h.as_raw(), RawWindowHandle::Xlib(_) | RawWindowHandle::Xcb(_))).unwrap_or(false);
+                self.webviews.linux_ok = Some(x11 && gtk::init().is_ok());
+                if self.webviews.linux_ok == Some(false) {
+                    self.log("Extensões", crate::i18n::t("Painéis web no Linux precisam de uma sessão X11 e do WebKitGTK 4.1."));
+                }
+            }
+            if self.webviews.linux_ok != Some(true) {
+                return;
+            }
+            // WebKitGTK does its work (loading, scripts, messages) on the GTK main loop.
+            while gtk::events_pending() {
+                gtk::main_iteration_do(false);
+            }
+            ctx.request_repaint_after(std::time::Duration::from_millis(16));
+        }
+        #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
         {
             let zoom = ctx.zoom_factor();
             let theme = self.webview_theme_script();
@@ -256,7 +303,7 @@ impl Workbench {
                 self.log("Extensões", &e);
             }
         }
-        #[cfg(not(any(windows, target_os = "macos")))]
+        #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
         let _ = (covered, shown);
     }
 

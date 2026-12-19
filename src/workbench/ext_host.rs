@@ -211,7 +211,10 @@ impl Workbench {
             "init",
         );
         let names: Vec<String> = exts.iter().map(|e| e.display_name.clone()).collect();
-        self.log(crate::i18n::t("Extensões"), &format!("Rodando {} extensão(ões) com código: {}", names.len(), names.join(", ")));
+        self.log(
+            crate::i18n::t("Extensões"),
+            &crate::tf!("Rodando {} extensão(ões) com código: {}", "Running {} extension(s) with code: {}", names.len(), names.join(", ")),
+        );
         self.ext_host = Some(h);
     }
 
@@ -612,7 +615,11 @@ impl Workbench {
                     let node = self.ext_host.as_ref().map(|h| h.node.clone()).unwrap_or_default();
                     self.log(
                         crate::i18n::t("Extensões"),
-                        &format!("Processo das extensões pronto (Node {} em {node}).", v["result"]["node"].as_str().unwrap_or("?")),
+                        &crate::tf!(
+                            "Processo das extensões pronto (Node {} em {node}).",
+                            "Extension process ready (Node {} at {node}).",
+                            v["result"]["node"].as_str().unwrap_or("?")
+                        ),
                     );
                 }
             }
@@ -775,7 +782,10 @@ impl Workbench {
                 }
             }
             ("log", None) => self.log(crate::i18n::t("Extensões"), p["text"].as_str().unwrap_or("")),
-            (m, None) => self.log(crate::i18n::t("Extensões"), &format!("Mensagem não suportada do processo das extensões: {m}")),
+            (m, None) => self.log(
+                crate::i18n::t("Extensões"),
+                &crate::tf!("Mensagem não suportada do processo das extensões: {m}", "Unsupported message from the extension process: {m}"),
+            ),
         }
     }
 }
@@ -1019,6 +1029,32 @@ exports.activate = () => {
         assert_eq!(post["params"]["msg"]["eco"], 42);
         p.send(&json!({"jsonrpc": "2.0", "method": "webviewClosed", "params": {"id": id}})).unwrap();
         assert!(wait(&p, |m| m["method"] == "statusMessage" && m["params"]["text"] == "fechou").is_some(), "onDidDispose did not fire");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A side bar web view through the real host: the provider is asked to fill the view.
+    #[test]
+    fn host_webview_view_in_the_side_bar() {
+        let code = r#"
+const vscode = require('vscode');
+exports.activate = () => {
+  vscode.window.registerWebviewViewProvider('t.lado', {
+    resolveWebviewView(v) {
+      v.webview.html = '<p>lado</p>';
+      v.webview.onDidReceiveMessage((m) => v.webview.postMessage({ eco: m }));
+    },
+  });
+};
+"#;
+        let Some((p, dir)) = start("webviewview", code) else { return };
+        let created = wait(&p, |m| m["method"] == "webviewCreate").expect("view");
+        assert_eq!(created["params"]["view"], "t.lado");
+        let id = created["params"]["id"].clone();
+        let html = wait(&p, |m| m["method"] == "webviewHtml").expect("html");
+        assert_eq!(html["params"]["html"], "<p>lado</p>");
+        p.send(&json!({"jsonrpc": "2.0", "method": "webviewMessage", "params": {"id": id, "msg": 7}})).unwrap();
+        let post = wait(&p, |m| m["method"] == "webviewPost").expect("reply");
+        assert_eq!(post["params"]["msg"]["eco"], 7);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

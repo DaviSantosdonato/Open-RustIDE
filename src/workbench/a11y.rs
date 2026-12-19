@@ -22,3 +22,23 @@ impl Named for Response {
         self
     }
 }
+
+/// The code editor for assistive technology: a text field named after the file and the line,
+/// whose value is the text of the line with the cursor, so moving and typing read the line.
+pub fn editor(resp: &Response, file: &str, line: usize, text: String) {
+    let label = crate::tf!("Editor, {file}, linha {}", "Editor, {file}, line {}", line + 1);
+    resp.widget_info(|| {
+        let mut info = WidgetInfo::labeled(WidgetType::TextEdit, true, label.clone());
+        info.current_text_value = Some(text.clone());
+        info
+    });
+}
+
+/// Gives a text field a name while keeping its text for assistive technology.
+pub fn text_field(resp: &Response, label: &str, text: &str) {
+    resp.widget_info(|| {
+        let mut info = WidgetInfo::labeled(WidgetType::TextEdit, true, label);
+        info.current_text_value = Some(text.to_string());
+        info
+    });
+}

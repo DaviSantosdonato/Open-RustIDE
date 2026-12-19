@@ -8,9 +8,9 @@ fn server() -> Vec<String> {
     vec![env!("CARGO_BIN_EXE_fake-lsp").to_string()]
 }
 
-/// Polls until `pick` returns something, or fails after 10 s.
+/// Polls until `pick` returns something, or fails after 30 s (shared CI runners can be slow).
 fn wait<T>(c: &mut LspClient, mut pick: impl FnMut(LspEvent) -> Option<T>) -> T {
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         for e in c.poll() {
             if let Some(t) = pick(e) {

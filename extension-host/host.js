@@ -796,7 +796,7 @@ ThemeIcon.Folder = new ThemeIcon('folder');
 // The editor shows the page in a native web view inside a tab; messages go both ways as JSON.
 
 let webviewSeq = 0;
-function createWebviewPanel(viewType, title, showOptions, options = {}) {
+function createWebviewPanel(viewType, title, showOptions, options = {}, sideView = null) {
   const id = `wv${++webviewSeq}`;
   const received = new EventEmitter();
   const disposed = new EventEmitter();
@@ -851,8 +851,33 @@ function createWebviewPanel(viewType, title, showOptions, options = {}) {
     onDidChangeViewState: viewState.event,
   };
   state.webviews.set(id, { panel, received, disposed });
-  notify('webviewCreate', { id, title: String(title), viewType, roots: (options.localResourceRoots || []).map((r) => r.fsPath) });
+  notify('webviewCreate', { id, title: String(title), viewType, view: sideView, roots: (options.localResourceRoots || []).map((r) => r.fsPath) });
   return panel;
+}
+
+// A web view in the side bar (`contributes.views` entry with "type": "webview"): the editor gives
+// it a section; the provider fills it once, as soon as it is registered.
+function registerWebviewView(viewId, provider, opts = {}) {
+  const panel = createWebviewPanel(viewId, viewId, null, (opts && opts.webviewOptions) || {}, viewId);
+  const visibility = new EventEmitter();
+  const view = {
+    viewType: viewId,
+    webview: panel.webview,
+    title: undefined,
+    description: undefined,
+    badge: undefined,
+    visible: true,
+    onDidDispose: panel.onDidDispose,
+    onDidChangeVisibility: visibility.event,
+    show() {
+      panel.reveal();
+    },
+  };
+  const token = { isCancellationRequested: false, onCancellationRequested: () => ({ dispose() {} }) };
+  Promise.resolve()
+    .then(() => provider.resolveWebviewView(view, { state: undefined }, token))
+    .catch((e) => log(e && e.stack ? e.stack : String(e)));
+  return { dispose: () => panel.dispose() };
 }
 
 let treeSeq = 0;
@@ -988,6 +1013,7 @@ const window = {
   createOutputChannel,
   registerTreeDataProvider: registerTree,
   createWebviewPanel,
+  registerWebviewViewProvider: registerWebviewView,
   createTreeView(view, opts = {}) {
     const d = registerTree(view, opts.treeDataProvider);
     const ev = () => new EventEmitter().event;
