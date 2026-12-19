@@ -180,6 +180,7 @@ pub struct Workbench {
     pub blame_rx: Option<std::sync::mpsc::Receiver<blame::BlameResult>>,
     pub market: marketplace::Market,
     pub updater: updates::Updater,
+    pub rattle: rattle::Checker,
     pub snippet_cache: std::collections::HashMap<String, Vec<rustide_lsp::CompletionItem>>,
     /// Diagnostics per file and source (a language server, an extension).
     pub diag_sources: std::collections::HashMap<PathBuf, std::collections::BTreeMap<String, Vec<rustide_lsp::Diagnostic>>>,
@@ -340,6 +341,7 @@ impl Workbench {
             blame_rx: None,
             market: Default::default(),
             updater: Default::default(),
+            rattle: Default::default(),
             lightbulb: None,
             bulb_asked: None,
             bulb_since: None,
@@ -1246,6 +1248,7 @@ impl Workbench {
         self.blame_tick();
         self.market_tick();
         self.update_tick();
+        self.rattle_tick();
         self.lightbulb_tick();
         // Debugger.
         let dbg_events = self.debug.poll();

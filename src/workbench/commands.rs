@@ -37,6 +37,7 @@ pub const SKIP_SHELL: &[&str] = &[
 pub const COMMANDS: &[(&str, &str)] = &[
     ("workbench.action.showCommands", "Mostrar todos os comandos"),
     ("workbench.action.openSnippets", "Preferências: configurar snippets do usuário"),
+    ("rattle.check", "Rattle: verificar o crate (compilar e provar)"),
     ("update.checkForUpdates", "Open RustIDE: procurar atualizações"),
     ("update.installUpdate", "Open RustIDE: instalar atualização"),
     ("workbench.action.installApp", "Open RustIDE: instalar neste computador"),
@@ -758,6 +759,7 @@ impl Workbench {
             }
             "workbench.extensions.action.installVSIX" => self.install_vsix_dialog(),
             "workbench.action.openSnippets" => self.open_user_snippets(),
+            "rattle.check" => self.rattle_check(),
             "update.checkForUpdates" => self.check_updates(true),
             "update.installUpdate" => self.install_update(),
             "workbench.action.installApp" => self.install_here(),
