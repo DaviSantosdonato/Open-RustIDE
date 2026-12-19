@@ -154,7 +154,10 @@ impl Workbench {
             }
         }
         if cmd.is_empty() || (rustide_rpc::which(&cmd[0]).is_none() && !Path::new(&cmd[0]).exists()) {
-            let msg = format!("Não há adaptador de depuração para '{ty}'. Instale um (por exemplo lldb-dap ou debugpy) e indique-o em \"debug.adapters\".");
+            let msg = crate::tf!(
+                "Não há adaptador de depuração para '{ty}'. Instale um (por exemplo lldb-dap ou debugpy) e indique-o em \"debug.adapters\".",
+                "No debug adapter for '{ty}'. Install one (for example lldb-dap or debugpy) and set it in \"debug.adapters\"."
+            );
             self.debug.launch_error = Some(msg.clone());
             self.debug.console.push(("stderr".into(), msg.clone() + "\n"));
             self.notify(Severity::Error, &msg);

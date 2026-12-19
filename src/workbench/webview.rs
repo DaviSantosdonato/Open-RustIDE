@@ -169,7 +169,7 @@ impl Workbench {
             ui.painter().text(
                 body.center(),
                 egui::Align2::CENTER_CENTER,
-                "Painéis web de extensões ainda não funcionam no Linux.",
+                crate::i18n::t("Painéis web de extensões ainda não funcionam no Linux."),
                 egui::FontId::proportional(14.0),
                 pal.desc,
             );

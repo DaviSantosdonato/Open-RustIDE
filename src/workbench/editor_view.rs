@@ -380,7 +380,10 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
     let interact_id = if active_group { editor_id() } else { egui::Id::new(("editor-inactive", gi)) };
     let text_rect = Rect::from_min_max(pos2(lay.deco_left, rect.min.y), lay.content.max);
     let resp = ui.interact(text_rect, interact_id, Sense::click_and_drag());
-    super::a11y::name(&resp, egui::WidgetType::TextEdit, crate::i18n::t("Editor"));
+    {
+        let head = doc.ed.primary().head;
+        super::a11y::editor(&resp, &doc.title(), head.line, doc.ed.model.line(head.line).trim_end_matches(['\r', '\n']).to_string());
+    }
     let gutter_rect = Rect::from_min_max(rect.min, pos2(lay.deco_left, rect.max.y));
     let gutter = ui.interact(gutter_rect, egui::Id::new(("gutter", gi)), Sense::click_and_drag());
     if active_group && (wb.editor_focus_request || resp.clicked() || resp.drag_started()) && wb.quick.is_none() && wb.dialog.is_none() {

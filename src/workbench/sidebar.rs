@@ -74,11 +74,12 @@ impl SearchState {
                     self.summary = if n == 0 {
                         crate::i18n::t("Nada encontrado. Confira as exclusões nas configurações e o .gitignore.").into()
                     } else {
-                        format!(
+                        crate::tf!(
                             "{n} resultado{} em {files} arquivo{}{}",
+                            "{n} result{} in {files} file{}{}",
                             if n == 1 { "" } else { "s" },
                             if files == 1 { "" } else { "s" },
-                            if hit { ". Mostrando só parte dos resultados." } else { "" }
+                            if hit { crate::i18n::t(". Mostrando só parte dos resultados.") } else { "" }
                         )
                     };
                 }
@@ -105,12 +106,13 @@ fn header(ui: &mut egui::Ui, pal: &Palette, title: &str) -> Rect {
 }
 
 fn header_button(ui: &mut egui::Ui, pal: &Palette, r: Rect, slot: usize, icon: Icon, tip: &str) -> bool {
-    // Section buttons show while the pointer is over the section; view headers always.
-    if r.height() <= style::PANE_HEADER_HEIGHT + 0.5 && !ui.rect_contains_pointer(r) {
-        return false;
-    }
+    // Section buttons show while the pointer is over the section or one has keyboard focus; view
+    // headers always. Hidden ones still exist, so keyboard and screen reader users reach them.
     let b = Rect::from_center_size(pos2(r.max.x - 20.0 - slot as f32 * 26.0, r.center().y), vec2(24.0, 24.0));
     let resp = ui.interact(b, ui.id().with((tip, slot)), Sense::click()).on_hover_text(tip).named(tip);
+    if r.height() <= style::PANE_HEADER_HEIGHT + 0.5 && !ui.rect_contains_pointer(r) && !resp.has_focus() {
+        return resp.clicked();
+    }
     if resp.hovered() {
         ui.painter().rect_filled(b, style::RADIUS_ROW, pal.surface);
     }
@@ -581,7 +583,7 @@ fn outline_section(wb: &mut Workbench, ui: &mut egui::Ui, items: &[super::outlin
             if resp.clicked() {
                 goto = Some(it.line);
             }
-            resp.on_hover_text(format!("Linha {}", it.line + 1));
+            resp.on_hover_text(crate::tf!("Linha {}", "Line {}", it.line + 1));
         }
     });
     if let Some(line) = goto {
@@ -682,7 +684,12 @@ fn search(wb: &mut Workbench, ui: &mut egui::Ui) {
         ui.spacing_mut().button_padding = vec2(4.0, 2.0);
         ui.horizontal(|ui| {
             let arrow = if wb.search.show_replace { "⌄" } else { "›" };
-            if ui.add(egui::Button::new(arrow).frame(false)).on_hover_text(crate::i18n::t("Mostrar substituir")).clicked() {
+            if ui
+                .add(egui::Button::new(arrow).frame(false))
+                .on_hover_text(crate::i18n::t("Mostrar substituir"))
+                .named(crate::i18n::t("Mostrar substituir"))
+                .clicked()
+            {
                 wb.search.show_replace = !wb.search.show_replace;
             }
             ui.vertical(|ui| {
@@ -693,6 +700,7 @@ fn search(wb: &mut Workbench, ui: &mut egui::Ui) {
                             .desired_width((ui.available_width() - 3.0 * 30.0).max(60.0))
                             .id(egui::Id::new("search-input")),
                     );
+                    super::a11y::text_field(&te, crate::i18n::t("Buscar"), &wb.search.query.pattern);
                     if wb.search.focus_request {
                         te.request_focus();
                         wb.search.focus_request = false;
@@ -714,6 +722,7 @@ fn search(wb: &mut Workbench, ui: &mut egui::Ui) {
                                     .min_size(vec2(26.0, 24.0)),
                             )
                             .on_hover_text(tip)
+                            .named(tip)
                             .clicked()
                         {
                             *on = !*on;
@@ -727,14 +736,24 @@ fn search(wb: &mut Workbench, ui: &mut egui::Ui) {
                                 .hint_text(egui::RichText::new(crate::i18n::t("Substituir")).color(pal.desc))
                                 .desired_width(ui.available_width() - 30.0),
                         );
-                        if ui.add(egui::Button::new("⇄").min_size(vec2(24.0, 20.0))).on_hover_text(crate::i18n::t("Substituir tudo")).clicked() {
+                        if ui
+                            .add(egui::Button::new("⇄").min_size(vec2(24.0, 20.0)))
+                            .on_hover_text(crate::i18n::t("Substituir tudo"))
+                            .named(crate::i18n::t("Substituir tudo"))
+                            .clicked()
+                        {
                             wb.actions.push(Action::Run("search.action.replaceAll".into(), None));
                         }
                     });
                 }
             });
         });
-        if ui.add(egui::Button::new(RichText::new("⋯").color(pal.desc)).frame(false)).on_hover_text(crate::i18n::t("Mostrar filtros")).clicked() {
+        if ui
+            .add(egui::Button::new(RichText::new("⋯").color(pal.desc)).frame(false))
+            .on_hover_text(crate::i18n::t("Mostrar filtros"))
+            .named(crate::i18n::t("Mostrar filtros"))
+            .clicked()
+        {
             wb.search.show_details = !wb.search.show_details;
         }
         if wb.search.show_details {
@@ -972,13 +991,17 @@ fn scm(wb: &mut Workbench, ui: &mut egui::Ui) {
             let badge = Rect::from_center_size(pos2(r.max.x - 18.0, r.center().y), vec2(22.0, 16.0));
             ui.painter().rect_filled(badge, 8.0, pal.badge_bg);
             ui.painter().text(badge.center(), Align2::CENTER_CENTER, list.len().to_string(), FontId::proportional(11.0), pal.badge_fg);
-            if ui.rect_contains_pointer(r) {
+            {
+                // Shown on hover or keyboard focus; always there for keyboard and screen readers.
                 let b = Rect::from_center_size(pos2(r.max.x - 44.0, r.center().y), vec2(20.0, 20.0));
                 let tip = if kind == 1 { crate::i18n::t("Tirar todas da preparação") } else { crate::i18n::t("Preparar todas") };
-                if ui.interact(b, egui::Id::new(("stage-all", kind)), Sense::click()).on_hover_text(tip).named(tip).clicked() {
+                let resp = ui.interact(b, egui::Id::new(("stage-all", kind)), Sense::click()).on_hover_text(tip).named(tip);
+                if resp.clicked() {
                     wb.actions.push(Action::Run(if kind == 1 { "git.unstageAll" } else { "git.stageAll" }.into(), None));
                 }
-                icons::paint(ui.painter(), b.shrink(4.0), if kind == 1 { Icon::Minus } else { Icon::Plus }, pal.sidebar_fg);
+                if ui.rect_contains_pointer(r) || resp.has_focus() {
+                    icons::paint(ui.painter(), b.shrink(4.0), if kind == 1 { Icon::Minus } else { Icon::Plus }, pal.sidebar_fg);
+                }
             }
             for c in &list {
                 let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), style::LIST_ROW_HEIGHT), Sense::click());
@@ -1290,8 +1313,9 @@ fn extensions(wb: &mut Workbench, ui: &mut egui::Ui) {
                 ui.add_space(16.0);
                 ui.add(
                     egui::Label::new(
-                        RichText::new(format!(
+                        RichText::new(crate::tf!(
                             "Nenhuma extensão encontrada. Coloque as pastas de extensão em {} (as de ~/.vscode/extensions também são lidas).",
+                            "No extensions found. Put extension folders in {} (~/.vscode/extensions is read too).",
                             rustide_config::paths::extensions_dir().display()
                         ))
                         .color(pal.desc)
@@ -1333,9 +1357,9 @@ fn extensions(wb: &mut Workbench, ui: &mut egui::Ui) {
                 chips.push(format!("{} linguagens", e.languages.len()));
             }
             if running.contains(&e.id) {
-                chips.push("código rodando".into());
+                chips.push(crate::i18n::t("código rodando").into());
             } else if e.has_code {
-                chips.push("código não roda".into());
+                chips.push(crate::i18n::t("código não roda").into());
             }
             if let Some(l) = wb.market.updates.get(&e.id.to_lowercase()) {
                 chips.push(crate::tf!("atualização: v{}", "update: v{}", l.version));

@@ -211,7 +211,10 @@ impl Workbench {
             "init",
         );
         let names: Vec<String> = exts.iter().map(|e| e.display_name.clone()).collect();
-        self.log(crate::i18n::t("Extensões"), &format!("Rodando {} extensão(ões) com código: {}", names.len(), names.join(", ")));
+        self.log(
+            crate::i18n::t("Extensões"),
+            &crate::tf!("Rodando {} extensão(ões) com código: {}", "Running {} extension(s) with code: {}", names.len(), names.join(", ")),
+        );
         self.ext_host = Some(h);
     }
 
@@ -612,7 +615,11 @@ impl Workbench {
                     let node = self.ext_host.as_ref().map(|h| h.node.clone()).unwrap_or_default();
                     self.log(
                         crate::i18n::t("Extensões"),
-                        &format!("Processo das extensões pronto (Node {} em {node}).", v["result"]["node"].as_str().unwrap_or("?")),
+                        &crate::tf!(
+                            "Processo das extensões pronto (Node {} em {node}).",
+                            "Extension process ready (Node {} at {node}).",
+                            v["result"]["node"].as_str().unwrap_or("?")
+                        ),
                     );
                 }
             }
@@ -775,7 +782,10 @@ impl Workbench {
                 }
             }
             ("log", None) => self.log(crate::i18n::t("Extensões"), p["text"].as_str().unwrap_or("")),
-            (m, None) => self.log(crate::i18n::t("Extensões"), &format!("Mensagem não suportada do processo das extensões: {m}")),
+            (m, None) => self.log(
+                crate::i18n::t("Extensões"),
+                &crate::tf!("Mensagem não suportada do processo das extensões: {m}", "Unsupported message from the extension process: {m}"),
+            ),
         }
     }
 }

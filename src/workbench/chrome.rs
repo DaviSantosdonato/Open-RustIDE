@@ -426,7 +426,7 @@ pub fn status_bar(wb: &mut Workbench, ctx: &egui::Context) {
                 let text = if sels > 1 {
                     crate::tf!("{sels} seleções ({selected} caracteres)", "{sels} selections ({selected} characters)")
                 } else if selected > 0 {
-                    format!("Ln {}, Col {} ({selected} selecionados)", pos.line + 1, pos.col + 1)
+                    crate::tf!("Ln {}, Col {} ({selected} selecionados)", "Ln {}, Col {} ({selected} selected)", pos.line + 1, pos.col + 1)
                 } else {
                     format!("Ln {}, Col {}", pos.line + 1, pos.col + 1)
                 };
