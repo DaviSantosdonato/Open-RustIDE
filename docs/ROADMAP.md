@@ -52,7 +52,5 @@ O código das extensões já roda em Node.js, num processo separado (`extension-
 
 ## Interface e plataformas
 
-- Inglês: as mensagens raras que ainda saem em português (as comuns, menus, comandos e painéis já traduzem).
-- Leitor de tela: ler o conteúdo do editor linha a linha (hoje o editor se anuncia como campo de texto, sem o texto).
-- macOS: pacote `.app` e Intel (x64). Assinar os executáveis ficou de fora por decisão.
-- Testes de interface: cobrir busca, Git e depuração (hoje cobrem abrir, digitar, salvar e a paleta).
+- Assinar os executáveis (Windows e macOS) ficou de fora por decisão; o `.app` sai com assinatura local (ad hoc), então o macOS pede para abrir pelo menu "Abrir" na primeira vez.
+- Painéis web no Wayland: hoje só no X11 (no Wayland aparece um aviso).

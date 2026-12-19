@@ -2981,7 +2981,9 @@ version = "0.3.0"
 dependencies = [
  "eframe",
  "egui_kittest",
+ "gtk",
  "image",
+ "raw-window-handle",
  "regex",
  "resvg",
  "rfd",

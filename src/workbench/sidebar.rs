@@ -224,7 +224,8 @@ fn explorer(wb: &mut Workbench, ui: &mut egui::Ui) {
     for (view, parent) in missing {
         wb.ext_tree_children(&view, &parent);
     }
-    let ext_h: f32 = ext_views.iter().map(|v| style::PANE_HEADER_HEIGHT + body_h(v.rows.len(), v.open)).sum();
+    let ext_h: f32 = ext_views.iter().map(|v| style::PANE_HEADER_HEIGHT + body_h(v.rows.len(), v.open)).sum::<f32>()
+        + wb.webviews.panels.iter().filter(|w| w.side_view.is_some()).map(|w| style::PANE_HEADER_HEIGHT + if w.open { WEB_VIEW_H } else { 0.0 }).sum::<f32>();
     let reserve = 2.0 * style::PANE_HEADER_HEIGHT + outline_h + timeline_h + ext_h + 4.0;
     // Open editors.
     let mut open_editors = wb.explorer_open_editors;
@@ -448,6 +449,27 @@ fn explorer(wb: &mut Workbench, ui: &mut egui::Ui) {
     timeline_section(wb, ui, &timeline, timeline_h);
     for v in &ext_views {
         ext_tree_section(wb, ui, v, body_h(v.rows.len(), v.open));
+    }
+    web_view_sections(wb, ui);
+}
+
+/// Height of an expanded web view section in the side bar.
+const WEB_VIEW_H: f32 = 240.0;
+
+/// Side bar web views of extensions (`registerWebviewViewProvider`), each under its own header.
+fn web_view_sections(wb: &mut Workbench, ui: &mut egui::Ui) {
+    let pal = wb.pal.clone();
+    let views: Vec<(String, String, bool)> =
+        wb.webviews.panels.iter().filter(|w| w.side_view.is_some()).map(|w| (w.id.clone(), w.title.clone(), w.open)).collect();
+    for (id, title, mut open) in views {
+        section(ui, &pal, &title.to_uppercase(), &mut open);
+        if let Some(w) = wb.webviews.panels.iter_mut().find(|w| w.id == id) {
+            w.open = open;
+        }
+        if open {
+            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), WEB_VIEW_H), Sense::hover());
+            wb.webview_area(ui, r, &id);
+        }
     }
 }
 

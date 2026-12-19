@@ -1,5 +1,13 @@
 # Novidades
 
+## Próxima versão
+
+- Painéis web de extensões também no Linux (X11, com WebKitGTK 4.1) e na barra lateral (`registerWebviewViewProvider`). O CI abre um painel de verdade no Windows, no Linux e no macOS e confere a troca de mensagens.
+- macOS: um executável universal (Apple Silicon e Intel) e o app `Open RustIDE.app`.
+- Leitor de tela: o editor anuncia o arquivo e a linha, e lê o texto da linha do cursor. Botões que só apareciam com o mouse agora também existem para teclado e leitor de tela.
+- Inglês: as últimas mensagens que saíam só em português.
+- Novos testes de interface: buscar e abrir o resultado, preparar alteração no Git, breakpoint com F9.
+
 ## v0.3.0
 
 macOS, interface em inglês, leitor de tela, árvores e painéis web de extensões, renomear arquivos e erros do Rattle em Problemas. Detalhes abaixo e em `docs/notas/v0.3.0.md`.
