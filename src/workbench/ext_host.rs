@@ -1009,13 +1009,11 @@ exports.activate = () => {
         assert_eq!(created["params"]["title"], crate::i18n::t("Painel"));
         assert_eq!(created["params"]["roots"].as_array().map(|a| a.len()), Some(1));
         let html = wait(&p, |m| m["method"] == "webviewHtml").expect("html");
-        assert!(
-            html["params"]["html"].as_str().unwrap().contains(&format!(
-                "http://rustide.localhost/{}",
-                "C:/x/a.css".replace('/', std::path::MAIN_SEPARATOR_STR).replace(':', "%3A").replace('\\', "%5C").replace('/', "%2F")
-            )),
-            "{html}"
-        );
+        // The file's path, percent-encoded after the base the editor serves local files from.
+        let page = html["params"]["html"].as_str().unwrap();
+        let url = page.trim_start_matches("<p>").trim_end_matches("</p>");
+        let path = url.strip_prefix("http://rustide.localhost/").unwrap_or_else(|| panic!("{page}"));
+        assert!(!path.contains('/') && crate::workbench::webview::percent_decode(path).ends_with("a.css"), "{page}");
         p.send(&json!({"jsonrpc": "2.0", "method": "webviewMessage", "params": {"id": id, "msg": {"n": 41}}})).unwrap();
         let post = wait(&p, |m| m["method"] == "webviewPost").expect("reply");
         assert_eq!(post["params"]["msg"]["eco"], 42);

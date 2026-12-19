@@ -46,6 +46,13 @@ O código das extensões já roda em Node.js, num processo separado (`extension-
 - Mais provedores vindos de extensões: símbolos e lentes de código (conclusão, hover, definição, formatação, diagnósticos, ações de código e renomear já funcionam).
 - Rattle: testar a verificação (Bazel) num Linux de verdade. (Erros em Problemas: feito.) (Digitar símbolos com `\to`, `\N`, `\lambda`: feito.)
 - Criar e apagar arquivos vindos de um `WorkspaceEdit` (renomear arquivos e marcar/desmarcar na prévia: feitos).
-- Webviews, árvores de visualização próprias e controle de versão de extensões.
+- Controle de versão vindo de extensões (`scm.createSourceControl`).
 - Snippets: campos espelhados (o mesmo `$1` em dois lugares muda junto) e transformações.
 - Atualizar extensões sozinho, sem clicar (hoje avisa e atualiza com um clique).
+
+## Interface e plataformas
+
+- Inglês: as mensagens raras que ainda saem em português (as comuns, menus, comandos e painéis já traduzem).
+- Leitor de tela: ler o conteúdo do editor linha a linha (hoje o editor se anuncia como campo de texto, sem o texto).
+- macOS: pacote `.app` e Intel (x64). Assinar os executáveis ficou de fora por decisão.
+- Testes de interface: cobrir busca, Git e depuração (hoje cobrem abrir, digitar, salvar e a paleta).
