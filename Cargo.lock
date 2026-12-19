@@ -2977,7 +2977,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "open-rustide"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "eframe",
  "egui_kittest",
@@ -3617,14 +3617,14 @@ dependencies = [
 
 [[package]]
 name = "rustide-config"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "rustide-dap"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "rustide-rpc",
  "serde_json",
@@ -3632,7 +3632,7 @@ dependencies = [
 
 [[package]]
 name = "rustide-extensions"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "rustide-config",
  "serde_json",
@@ -3642,7 +3642,7 @@ dependencies = [
 
 [[package]]
 name = "rustide-files"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "regex",
  "serde_json",
@@ -3651,14 +3651,14 @@ dependencies = [
 
 [[package]]
 name = "rustide-git"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "rustide-rpc",
 ]
 
 [[package]]
 name = "rustide-lsp"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "rustide-rpc",
  "serde_json",
@@ -3666,7 +3666,7 @@ dependencies = [
 
 [[package]]
 name = "rustide-protocol-tests"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "rustide-dap",
  "rustide-lsp",
@@ -3676,18 +3676,18 @@ dependencies = [
 
 [[package]]
 name = "rustide-rpc"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "rustide-syntax"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "rustide-terminal"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "portable-pty",
  "vte",
@@ -3695,14 +3695,14 @@ dependencies = [
 
 [[package]]
 name = "rustide-text"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "regex",
 ]
 
 [[package]]
 name = "rustide-update"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde_json",
  "sha2 0.10.9",

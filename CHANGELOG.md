@@ -1,5 +1,9 @@
 # Novidades
 
+## v0.3.0
+
+macOS, interface em inglês, leitor de tela, árvores e painéis web de extensões, renomear arquivos e erros do Rattle em Problemas. Detalhes abaixo e em `docs/notas/v0.3.0.md`.
+
 ## Interface (em andamento)
 
 - Toda a interface em português do Brasil: menus, paleta de comandos, barras, painéis, avisos, configurações e boas-vindas. Ids de comando e chaves de configuração continuam iguais.
