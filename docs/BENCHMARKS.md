@@ -76,4 +76,17 @@ Cinco aberturas com `OPEN_RUSTIDE_TIMING`, cena de boas-vindas, 1360×860:
 | Primeiro frame montado (fontes e configurações incluídas) | 178–191 ms |
 | Primeira tela visível | 373–402 ms |
 
-Montar o primeiro frame gasta só ~15 ms de CPU. Os ~200 ms entre montar e mostrar são da placa de vídeo: enviar o atlas de fontes, desenhar e mostrar a janela. Desligar o vsync não mudou nada (374–395 ms). O próximo passo é medir com um atlas menor no primeiro frame.
+Montar o primeiro frame gasta só ~15 ms de CPU. O resto é do sistema:
+
+- **~170 ms** até a janela e o contexto OpenGL ficarem prontos (marca `gl_ready`), antes de qualquer código do editor rodar.
+- **~190 ms** entre o primeiro frame montado e a janela aparecer: enviar o atlas de fontes, desenhar e mostrar a janela.
+
+Testes que não ajudaram:
+
+| Tentativa | Primeira tela |
+|---|---|
+| Atual (OpenGL, vsync ligado) | 358–402 ms |
+| Vsync desligado | 374–395 ms |
+| Renderizador wgpu (DirectX 12) | 469–491 ms; só incluir o wgpu já atrasa a janela em ~270 ms e o executável vai a 18,6 MB |
+
+Ficamos com o OpenGL. Abaixo de ~350 ms exigiria trocar a camada de janela, o que fica para depois.

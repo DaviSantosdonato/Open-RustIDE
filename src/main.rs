@@ -102,7 +102,12 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "Open RustIDE",
         options,
-        Box::new(move |cc| Ok(Box::new(workbench::Workbench::new(&cc.egui_ctx, folder, files, screenshot.map(|p| (p, scene)))))),
+        Box::new(move |cc| {
+            Ok(Box::new({
+                timing_mark("gl_ready");
+                workbench::Workbench::new(&cc.egui_ctx, folder, files, screenshot.map(|p| (p, scene)))
+            }))
+        }),
     )
 }
 
