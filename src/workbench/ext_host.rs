@@ -23,6 +23,53 @@ pub struct StatusItem {
     pub right: bool,
 }
 
+/// A row of an extension's tree view; the element itself stays in the host.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TreeNode {
+    pub handle: String,
+    pub label: String,
+    pub description: String,
+    pub tooltip: String,
+    pub collapsible: bool,
+    pub command: bool,
+}
+
+/// A tree view an extension registered (`registerTreeDataProvider` / `createTreeView`).
+#[derive(Debug, Default)]
+pub struct TreeView {
+    pub id: String,
+    pub title: String,
+    pub open: bool,
+    /// Children by parent handle ("" for the roots), as the host answered.
+    pub children: HashMap<String, Vec<TreeNode>>,
+    pub expanded: HashSet<String>,
+    requested: HashSet<String>,
+}
+
+impl TreeView {
+    /// The visible rows, depth first: (depth, node). Parents whose children are not here yet
+    /// are listed in `missing` so they get asked for.
+    pub fn rows(&self, missing: &mut Vec<String>) -> Vec<(usize, TreeNode)> {
+        fn walk(t: &TreeView, parent: &str, depth: usize, out: &mut Vec<(usize, TreeNode)>, missing: &mut Vec<String>) {
+            let Some(kids) = t.children.get(parent) else {
+                if !t.requested.contains(parent) {
+                    missing.push(parent.to_string());
+                }
+                return;
+            };
+            for k in kids {
+                out.push((depth, k.clone()));
+                if k.collapsible && t.expanded.contains(&k.handle) {
+                    walk(t, &k.handle, depth + 1, out, missing);
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(self, "", 0, &mut out, missing);
+        out
+    }
+}
+
 pub struct ExtHost {
     proc: Process,
     next_id: i64,
@@ -30,6 +77,7 @@ pub struct ExtHost {
     pending: HashMap<i64, String>,
     pub registered: HashSet<String>,
     pub status_items: Vec<StatusItem>,
+    pub trees: Vec<TreeView>,
     /// Documents the host knows: id -> (path, version sent, when it was sent).
     docs: HashMap<u64, (PathBuf, u64, Instant)>,
     /// Last active editor sent: (doc, anchor and cursor in UTF-16 columns).
@@ -145,6 +193,7 @@ impl Workbench {
             pending: HashMap::new(),
             registered: HashSet::new(),
             status_items: Vec::new(),
+            trees: Vec::new(),
             docs: HashMap::new(),
             active: None,
             completion: None,
@@ -402,6 +451,24 @@ impl Workbench {
         h.registered.contains(cmd) || runnable(self).iter().any(|e| e.commands.iter().any(|(c, _)| c == cmd))
     }
 
+    /// Asks the host for the children of `parent` ("" for the roots) of a tree view.
+    pub fn ext_tree_children(&mut self, view: &str, parent: &str) {
+        let Some(h) = self.ext_host.as_mut().filter(|h| h.alive) else { return };
+        let Some(t) = h.trees.iter_mut().find(|t| t.id == view) else { return };
+        if !t.requested.insert(parent.to_string()) {
+            return;
+        }
+        let params = json!({"view": view, "parent": if parent.is_empty() { Value::Null } else { json!(parent) }});
+        h.request("treeChildren", params, &format!("tree:{view}\u{1}{parent}"));
+    }
+
+    /// A click on a tree row: runs the row's command in the host.
+    pub fn ext_tree_click(&mut self, handle: &str) {
+        if let Some(h) = self.ext_host.as_ref().filter(|h| h.alive) {
+            h.notify("treeClick", json!({ "handle": handle }));
+        }
+    }
+
     fn on_ext_message(&mut self, v: Value) {
         let method = v["method"].as_str().unwrap_or("").to_string();
         let p = &v["params"];
@@ -415,6 +482,31 @@ impl Workbench {
                     self.log("Extensões", &format!("{what}: {msg}"));
                     if what != "init" {
                         self.notify(Severity::Error, &format!("O comando '{what}' falhou: {msg}"));
+                    }
+                } else if let Some((view, parent)) = what.strip_prefix("tree:").and_then(|s| s.split_once('\u{1}')) {
+                    let nodes: Vec<TreeNode> = v["result"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .map(|n| TreeNode {
+                            handle: n["handle"].as_str().unwrap_or("").to_string(),
+                            label: n["label"].as_str().unwrap_or("").to_string(),
+                            description: n["description"].as_str().unwrap_or("").to_string(),
+                            tooltip: n["tooltip"].as_str().unwrap_or("").to_string(),
+                            collapsible: n["collapsible"] == true,
+                            command: n["command"] == true,
+                        })
+                        .collect();
+                    let expanded: Vec<String> = v["result"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter(|n| n["expanded"] == true)
+                        .filter_map(|n| n["handle"].as_str().map(String::from))
+                        .collect();
+                    if let Some(t) = self.ext_host.as_mut().and_then(|h| h.trees.iter_mut().find(|t| t.id == view)) {
+                        t.children.insert(parent.to_string(), nodes);
+                        t.expanded.extend(expanded);
                     }
                 } else if let Some(doc) = what.strip_prefix("completion:").and_then(|s| s.parse::<u64>().ok()) {
                     let items = Self::ext_completion_items(&v["result"]);
@@ -624,6 +716,23 @@ impl Workbench {
                     .collect();
                 self.set_diagnostics(&path, &format!("ext:{}", p["owner"].as_str().unwrap_or("")), list);
             }
+            ("treeView", None) => {
+                let view = p["view"].as_str().unwrap_or("").to_string();
+                let title =
+                    runnable(self).iter().flat_map(|e| e.views.iter()).find(|(id, _)| *id == view).map(|(_, n)| n.clone()).unwrap_or_else(|| view.clone());
+                let Some(h) = self.ext_host.as_mut() else { return };
+                h.trees.retain(|t| t.id != view);
+                if p["remove"] != true {
+                    h.trees.push(TreeView { id: view, title, open: true, ..Default::default() });
+                }
+            }
+            ("treeChanged", None) => {
+                let view = p["view"].as_str().unwrap_or("");
+                if let Some(t) = self.ext_host.as_mut().and_then(|h| h.trees.iter_mut().find(|t| t.id == view)) {
+                    t.children.clear();
+                    t.requested.clear();
+                }
+            }
             ("statusMessage", None) => self.status(p["text"].as_str().unwrap_or("")),
             ("activated", None) => {
                 let ext = p["id"].as_str().unwrap_or("?");
@@ -786,5 +895,69 @@ exports.activate = (c) => {
         let _ = std::fs::remove_dir_all(&dir);
         assert!(registered, "the extension never registered its command");
         assert_eq!(answer, Some(json!(5)));
+    }
+
+    /// A tree view through the real host: roots, children by handle, and a row's command.
+    #[test]
+    fn host_tree_view() {
+        let code = r#"
+const vscode = require('vscode');
+exports.activate = () => {
+  const data = { raiz: ['folha'], solta: [] };
+  vscode.commands.registerCommand('t.abrir', (nome) => vscode.window.showInformationMessage('abriu ' + nome));
+  vscode.window.createTreeView('t.arvore', { treeDataProvider: {
+    getChildren: (e) => (e ? data[e] : ['raiz', 'solta']),
+    getTreeItem: (e) => {
+      const it = new vscode.TreeItem(e, data[e] && data[e].length ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
+      it.description = 'desc ' + e;
+      if (e === 'folha') it.command = { command: 't.abrir', title: 'Abrir', arguments: [e] };
+      return it;
+    },
+  } });
+};
+"#;
+        let Some((p, dir)) = start("tree", code) else { return };
+        assert!(wait(&p, |m| m["method"] == "treeView" && m["params"]["view"] == "t.arvore").is_some(), "no tree view");
+        p.send(&json!({"jsonrpc": "2.0", "id": 7, "method": "treeChildren", "params": {"view": "t.arvore", "parent": null}})).unwrap();
+        let roots = wait(&p, |m| m["id"] == 7).expect("roots");
+        let roots = roots["result"].as_array().unwrap().clone();
+        assert_eq!(roots.iter().map(|r| r["label"].as_str().unwrap()).collect::<Vec<_>>(), ["raiz", "solta"]);
+        assert_eq!((roots[0]["collapsible"].clone(), roots[1]["collapsible"].clone()), (json!(true), json!(false)));
+        assert_eq!(roots[0]["description"], "desc raiz");
+        p.send(&json!({"jsonrpc": "2.0", "id": 8, "method": "treeChildren", "params": {"view": "t.arvore", "parent": roots[0]["handle"]}})).unwrap();
+        let kids = wait(&p, |m| m["id"] == 8).expect("children");
+        let leaf = kids["result"][0].clone();
+        assert_eq!((leaf["label"].as_str(), leaf["command"].as_bool()), (Some("folha"), Some(true)));
+        p.send(&json!({"jsonrpc": "2.0", "method": "treeClick", "params": {"handle": leaf["handle"]}})).unwrap();
+        let msg = wait(&p, |m| m["method"] == "showMessage").expect("the command ran");
+        assert_eq!(msg["params"]["text"], "abriu folha");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn tree_rows_follow_expansion_and_ask_for_missing_children() {
+        let node = |h: &str, c: bool| TreeNode {
+            handle: h.into(),
+            label: h.into(),
+            description: String::new(),
+            tooltip: String::new(),
+            collapsible: c,
+            command: false,
+        };
+        let mut t = TreeView { id: "v".into(), open: true, ..Default::default() };
+        let mut missing = Vec::new();
+        assert!(t.rows(&mut missing).is_empty());
+        assert_eq!(missing, [""]);
+        t.children.insert(String::new(), vec![node("a", true), node("b", false)]);
+        let mut missing = Vec::new();
+        assert_eq!(t.rows(&mut missing).len(), 2);
+        assert!(missing.is_empty(), "collapsed rows are not asked for");
+        t.expanded.insert("a".into());
+        let mut missing = Vec::new();
+        t.rows(&mut missing);
+        assert_eq!(missing, ["a"]);
+        t.children.insert("a".into(), vec![node("a1", false)]);
+        let rows: Vec<_> = t.rows(&mut Vec::new()).into_iter().map(|(d, n)| (d, n.handle)).collect();
+        assert_eq!(rows, [(0, "a".to_string()), (1, "a1".to_string()), (0, "b".to_string())]);
     }
 }

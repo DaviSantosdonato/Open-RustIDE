@@ -42,6 +42,7 @@ O trabalho anda em ciclos curtos: inspecionar, entender, achar o problema, plane
 
 O código das extensões já roda em Node.js, num processo separado (`extension-host/host.js`). A API coberta hoje: comandos, mensagens, barra de status, canais de saída, configurações, escolhas rápidas, caixa de texto e área de transferência. Falta:
 
+- Painéis web de extensões (`createWebviewPanel`, `registerWebviewViewProvider`): exigem embutir um navegador (WebView2/WebKitGTK). Árvores próprias: feitas.
 - Mais provedores vindos de extensões: símbolos e lentes de código (conclusão, hover, definição, formatação, diagnósticos, ações de código e renomear já funcionam).
 - Rattle: testar a verificação (Bazel) num Linux de verdade. (Erros em Problemas: feito.) (Digitar símbolos com `\to`, `\N`, `\lambda`: feito.)
 - Criar e apagar arquivos vindos de um `WorkspaceEdit` (renomear arquivos e marcar/desmarcar na prévia: feitos).

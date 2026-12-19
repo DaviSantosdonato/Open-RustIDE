@@ -726,6 +726,7 @@ const state = {
   workspaceFolders: [],
   settings: {},
   extensions: new Map(), // id -> { id, path, main, activationEvents, exports, active }
+  trees: new Map(), // view id -> { provider, elements: handle -> { element, item } }
   commands: new Map(), // command -> handler
   statusSeq: 0,
 };
@@ -767,6 +768,71 @@ function message(level) {
 }
 
 const StatusBarAlignment = { Left: 1, Right: 2 };
+
+// ---- tree views ----------------------------------------------------------------------------
+// The editor draws the tree in the side bar and asks for children by handle; elements stay
+// here, so their commands run with their own arguments.
+
+const TreeItemCollapsibleState = { None: 0, Collapsed: 1, Expanded: 2 };
+class TreeItem {
+  constructor(label, collapsibleState) {
+    if (label && typeof label === 'object' && label.fsPath) this.resourceUri = label;
+    else this.label = label;
+    this.collapsibleState = collapsibleState || TreeItemCollapsibleState.None;
+  }
+}
+class ThemeIcon {
+  constructor(id, color) {
+    this.id = id;
+    this.color = color;
+  }
+}
+ThemeIcon.File = new ThemeIcon('file');
+ThemeIcon.Folder = new ThemeIcon('folder');
+
+let treeSeq = 0;
+function registerTree(view, provider) {
+  state.trees.set(view, { provider, elements: new Map() });
+  notify('treeView', { view });
+  if (provider && provider.onDidChangeTreeData) provider.onDidChangeTreeData(() => notify('treeChanged', { view }));
+  return new Disposable(() => {
+    state.trees.delete(view);
+    notify('treeView', { view, remove: true });
+  });
+}
+async function treeChildren(view, parent) {
+  const t = state.trees.get(view);
+  if (!t) return [];
+  const element = parent ? (t.elements.get(parent) || {}).element : undefined;
+  const kids = (await t.provider.getChildren(element)) || [];
+  const out = [];
+  for (const k of kids) {
+    const item = await t.provider.getTreeItem(k);
+    const handle = `${view}/${++treeSeq}`;
+    t.elements.set(handle, { element: k, item });
+    const label = typeof item.label === 'object' && item.label ? item.label.label : item.label;
+    const fallback = item.resourceUri ? path.basename(item.resourceUri.fsPath) : '';
+    out.push({
+      handle,
+      label: String(label || fallback),
+      description: typeof item.description === 'string' ? item.description : '',
+      tooltip: typeof item.tooltip === 'string' ? item.tooltip : item.tooltip && item.tooltip.value ? item.tooltip.value : '',
+      collapsible: (item.collapsibleState || 0) !== 0,
+      expanded: item.collapsibleState === 2,
+      command: Boolean(item.command),
+    });
+  }
+  return out;
+}
+async function treeClick(handle) {
+  for (const t of state.trees.values()) {
+    const e = t.elements.get(handle);
+    if (e && e.item.command) {
+      const c = e.item.command;
+      return commands.executeCommand(c.command, ...(c.arguments || []));
+    }
+  }
+}
 
 function createStatusBarItem(a, b) {
   // (alignment, priority) or (id, alignment, priority).
@@ -855,6 +921,12 @@ const window = {
   showErrorMessage: message('error'),
   createStatusBarItem,
   createOutputChannel,
+  registerTreeDataProvider: registerTree,
+  createTreeView(view, opts = {}) {
+    const d = registerTree(view, opts.treeDataProvider);
+    const ev = () => new EventEmitter().event;
+    return { visible: true, selection: [], title: undefined, message: undefined, description: undefined, badge: undefined, onDidChangeVisibility: ev(), onDidChangeSelection: ev(), onDidExpandElement: ev(), onDidCollapseElement: ev(), reveal: async () => {}, dispose: () => d.dispose() };
+  },
   setStatusBarMessage(text, timeout) {
     notify('statusMessage', { text: String(text) });
     return new Disposable(() => {});
@@ -964,6 +1036,9 @@ const api = {
   EventEmitter,
   Uri,
   StatusBarAlignment,
+  TreeItem,
+  TreeItemCollapsibleState,
+  ThemeIcon,
   ConfigurationTarget: { Global: 1, Workspace: 2, WorkspaceFolder: 3 },
   ViewColumn: { Active: -1, Beside: -2, One: 1, Two: 2, Three: 3 },
   ProgressLocation: { SourceControl: 1, Window: 10, Notification: 15 },
@@ -1095,6 +1170,11 @@ async function handle(msg) {
         reply({ pid: process.pid, node: process.version });
         await activateFor('*');
         await activateFor('onStartupFinished');
+        // Views are always on screen here, so extensions waiting for one start now.
+        for (const e of state.extensions.values()) {
+          const ev = e.activationEvents.find((a) => a.startsWith('onView:'));
+          if (ev) await activateFor(ev);
+        }
         break;
       case 'activate':
         await activateFor(params.event);
@@ -1192,6 +1272,12 @@ async function handle(msg) {
         reply(doc ? await provideRename(doc, new Position(params.line, params.character), params.newName) : []);
         break;
       }
+      case 'treeChildren':
+        reply(await treeChildren(params.view, params.parent || null));
+        break;
+      case 'treeClick':
+        await treeClick(params.handle);
+        break;
       case 'provideHover': {
         const doc = documents.get(path.resolve(params.path));
         reply(doc ? await provideHover(doc, new Position(params.line, params.character)) : '');

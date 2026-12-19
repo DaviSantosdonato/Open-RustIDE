@@ -196,6 +196,8 @@ pub struct Workbench {
     shot_wait_debug: Option<Instant>,
     /// `extensoes` scene: when it started and whether the extension's command already ran.
     shot_wait_ext: Option<(Instant, Option<Instant>)>,
+    /// Screenshot scene `arvore`: waits until extension trees have their rows.
+    shot_wait_tree: Option<Instant>,
     /// `loja` scene: waits for the registry's search results (it installs nothing).
     shot_wait_market: Option<Instant>,
     frame: u64,
@@ -310,6 +312,7 @@ impl Workbench {
             shot_wait_code: None,
             shot_wait_debug: None,
             shot_wait_ext: None,
+            shot_wait_tree: None,
             shot_wait_market: None,
             frame: 0,
             shot_requested: false,
@@ -435,6 +438,12 @@ impl Workbench {
             "configuracoes" => self.show_tab(Tab::Settings, false),
             "claro" => self.scene_theme = Some("Open World Claro".into()),
             "editor" => self.explorer_timeline = true,
+            "arvore" => {
+                self.explorer_open_editors = false;
+                self.explorer_outline = false;
+                self.panel_visible = false;
+                self.shot_wait_tree = Some(Instant::now());
+            }
             "diff" => {
                 self.view = View::Scm;
                 let p = here.join("src").join("workbench").join("commands.rs");
@@ -1499,8 +1508,19 @@ impl Workbench {
                 (None, None) => start.elapsed() < Duration::from_secs(30),
             });
         }
+        let tree_pending = self.shot_wait_tree.map(|t| {
+            let trees = self.ext_host.as_ref().map(|h| h.trees.as_slice()).unwrap_or(&[]);
+            let ready = !trees.is_empty()
+                && trees.iter().all(|v| {
+                    let mut missing = Vec::new();
+                    v.rows(&mut missing);
+                    missing.is_empty() && v.children.contains_key("")
+                });
+            !ready && t.elapsed() < Duration::from_secs(30)
+        });
         if self.frame >= 120
             && !self.shot_requested
+            && tree_pending != Some(true)
             && lsp_pending != Some(true)
             && debug_pending != Some(true)
             && ext_pending != Some(true)

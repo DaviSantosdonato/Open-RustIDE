@@ -200,7 +200,28 @@ fn explorer(wb: &mut Workbench, ui: &mut egui::Ui) {
     let body_h = |n: usize, open: bool| if open { (n.max(1) as f32 * row_h + 8.0).min(cap) } else { 0.0 };
     let outline_h = body_h(outline.len(), wb.explorer_outline);
     let timeline_h = body_h(timeline.len(), wb.explorer_timeline);
-    let reserve = 2.0 * style::PANE_HEADER_HEIGHT + outline_h + timeline_h + 4.0;
+    // Tree views of extensions go under the timeline, each with its own header.
+    let mut missing: Vec<(String, String)> = Vec::new();
+    let ext_views: Vec<ExtViewRows> = wb
+        .ext_host
+        .as_ref()
+        .map(|h| {
+            h.trees
+                .iter()
+                .map(|t| {
+                    let mut m = Vec::new();
+                    let rows = if t.open { t.rows(&mut m) } else { Vec::new() };
+                    missing.extend(m.into_iter().map(|p| (t.id.clone(), p)));
+                    ExtViewRows { id: t.id.clone(), title: t.title.clone(), open: t.open, loaded: t.children.contains_key(""), rows }
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    for (view, parent) in missing {
+        wb.ext_tree_children(&view, &parent);
+    }
+    let ext_h: f32 = ext_views.iter().map(|v| style::PANE_HEADER_HEIGHT + body_h(v.rows.len(), v.open)).sum();
+    let reserve = 2.0 * style::PANE_HEADER_HEIGHT + outline_h + timeline_h + ext_h + 4.0;
     // Open editors.
     let mut open_editors = wb.explorer_open_editors;
     section(ui, &pal, "EDITORES ABERTOS", &mut open_editors);
@@ -406,6 +427,9 @@ fn explorer(wb: &mut Workbench, ui: &mut egui::Ui) {
     }
     outline_section(wb, ui, &outline, outline_h);
     timeline_section(wb, ui, &timeline, timeline_h);
+    for v in &ext_views {
+        ext_tree_section(wb, ui, v, body_h(v.rows.len(), v.open));
+    }
 }
 
 /// A grey line of text for an empty section.
@@ -421,6 +445,88 @@ fn row_text(ui: &egui::Ui, x: f32, y: f32, max_x: f32, text: &str, font: FontId,
     job.wrap = egui::text::TextWrapping::truncate_at_width((max_x - x).max(20.0));
     let g = ui.painter().layout_job(job);
     ui.painter().galley(pos2(x, y - g.size().y / 2.0), g, color);
+}
+
+/// What the explorer draws of one extension tree view this frame.
+struct ExtViewRows {
+    id: String,
+    title: String,
+    open: bool,
+    loaded: bool,
+    rows: Vec<(usize, super::ext_host::TreeNode)>,
+}
+
+fn ext_tree_section(wb: &mut Workbench, ui: &mut egui::Ui, v: &ExtViewRows, h: f32) {
+    let pal = wb.pal.clone();
+    let mut open = v.open;
+    section(ui, &pal, &v.title.to_uppercase(), &mut open);
+    if open != v.open {
+        if let Some(t) = tree_mut(wb, &v.id) {
+            t.open = open;
+        }
+    }
+    if !open {
+        return;
+    }
+    if v.rows.is_empty() {
+        empty_note(ui, &pal, if v.loaded { "Nada para mostrar aqui." } else { "Carregando…" });
+        return;
+    }
+    let (mut toggle, mut click) = (None, None);
+    egui::ScrollArea::vertical().id_salt(("ext-tree", &v.id)).max_height(h).auto_shrink([false, false]).show(ui, |ui| {
+        for (depth, n) in &v.rows {
+            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), style::LIST_ROW_HEIGHT), Sense::click());
+            if resp.hovered() {
+                style::row_fill(ui.painter(), r, pal.list_hover);
+            }
+            let x = r.min.x + 14.0 + (*depth).min(10) as f32 * 12.0;
+            if n.collapsible {
+                let expanded = tree_expanded(wb, &v.id, &n.handle);
+                icons::paint(
+                    ui.painter(),
+                    Rect::from_center_size(pos2(x + 6.0, r.center().y), vec2(14.0, 14.0)),
+                    if expanded { Icon::ChevronDown } else { Icon::ChevronRight },
+                    pal.desc,
+                );
+            }
+            let tx = x + 18.0;
+            let lg = ui.painter().layout_no_wrap(n.label.clone(), FontId::proportional(style::UI_FONT), pal.sidebar_fg);
+            let lw = lg.size().x.min((r.max.x - 10.0 - tx).max(0.0));
+            row_text(ui, tx, r.center().y, r.max.x - 10.0, &n.label, FontId::proportional(style::UI_FONT), pal.sidebar_fg);
+            if !n.description.is_empty() && tx + lw + 8.0 < r.max.x - 20.0 {
+                row_text(ui, tx + lw + 8.0, r.center().y, r.max.x - 10.0, &n.description, FontId::proportional(12.0), pal.desc);
+            }
+            if resp.clicked() {
+                if n.collapsible {
+                    toggle = Some(n.handle.clone());
+                }
+                if n.command {
+                    click = Some(n.handle.clone());
+                }
+            }
+            if !n.tooltip.is_empty() {
+                resp.on_hover_text(&n.tooltip);
+            }
+        }
+    });
+    if let Some(hd) = toggle {
+        if let Some(t) = tree_mut(wb, &v.id) {
+            if !t.expanded.remove(&hd) {
+                t.expanded.insert(hd);
+            }
+        }
+    }
+    if let Some(hd) = click {
+        wb.ext_tree_click(&hd);
+    }
+}
+
+fn tree_mut<'a>(wb: &'a mut Workbench, view: &str) -> Option<&'a mut super::ext_host::TreeView> {
+    wb.ext_host.as_mut().and_then(|h| h.trees.iter_mut().find(|t| t.id == view))
+}
+
+fn tree_expanded(wb: &Workbench, view: &str, handle: &str) -> bool {
+    wb.ext_host.as_ref().and_then(|h| h.trees.iter().find(|t| t.id == view)).is_some_and(|t| t.expanded.contains(handle))
 }
 
 fn outline_section(wb: &mut Workbench, ui: &mut egui::Ui, items: &[super::outline::Item], h: f32) {

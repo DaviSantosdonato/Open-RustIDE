@@ -52,6 +52,8 @@ pub struct Extension {
     /// Entry file of the extension's code (`main`), resolved inside its folder.
     pub main: Option<PathBuf>,
     pub activation_events: Vec<String>,
+    /// `contributes.views` of every container: (view id, name).
+    pub views: Vec<(String, String)>,
 }
 
 fn nls(v: &Value, nls: &Value) -> String {
@@ -184,6 +186,14 @@ pub fn read_manifest(dir: &Path, builtin: bool) -> Option<Extension> {
             }
         }),
         activation_events: v["activationEvents"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default(),
+        views: c["views"]
+            .as_object()
+            .into_iter()
+            .flat_map(|m| m.values())
+            .filter_map(|a| a.as_array())
+            .flatten()
+            .filter_map(|x| Some((x["id"].as_str()?.to_string(), nls(&x["name"], &nls_v))))
+            .collect(),
     })
 }
 
