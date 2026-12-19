@@ -609,9 +609,20 @@ impl Workbench {
             }
             "editor.action.rename" => self.start_rename(),
             "_rename.apply" => {
-                let files = std::mem::take(&mut self.pending_rename);
-                let n = self.apply_workspace_edit(files);
+                let (files, renames) = super::lsp::picked_rename(&self.pending_rename, &self.pending_file_renames, &self.rename_skip);
+                self.pending_rename.clear();
+                self.pending_file_renames.clear();
+                let n = self.apply_edit_with_renames(files, renames);
                 self.status(&format!("{n} alterações aplicadas"));
+            }
+            "_rename.toggle" => {
+                let a = args.as_ref().and_then(|v| v.as_array().cloned()).unwrap_or_default();
+                let num = |i: usize| a.get(i).and_then(|v| v.as_i64()).unwrap_or(0);
+                let key = (num(0), num(1) as usize);
+                if !self.rename_skip.remove(&key) {
+                    self.rename_skip.insert(key);
+                }
+                self.show_rename_preview(num(2) as usize);
             }
             "_lightbulb.open" => {
                 if let Some(b) = self.lightbulb.take() {

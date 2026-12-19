@@ -82,6 +82,8 @@ pub struct CodeAction {
     pub preferred: bool,
     /// Edits to apply, if the server sent them with the action.
     pub edit: Vec<(PathBuf, Vec<TextEdit>)>,
+    /// Files to rename after the edit (old path, new path).
+    pub renames: Vec<(PathBuf, PathBuf)>,
     /// A command to run on the server after (or instead of) the edit.
     pub command: Option<Value>,
     /// The raw action, for `codeAction/resolve` when it came without an edit.
@@ -123,6 +125,17 @@ pub fn workspace_edit(r: &Value) -> Vec<(PathBuf, Vec<TextEdit>)> {
     v
 }
 
+/// File renames of a `WorkspaceEdit` (`documentChanges` entries with `kind: "rename"`), in order.
+pub fn workspace_renames(r: &Value) -> Vec<(PathBuf, PathBuf)> {
+    r["documentChanges"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|d| d["kind"] == "rename")
+        .filter_map(|d| Some((uri_to_path(d["oldUri"].as_str()?), uri_to_path(d["newUri"].as_str()?))))
+        .collect()
+}
+
 /// `prepareRename` answers with a Range, `{range, placeholder}`, `{defaultBehavior}` or null.
 pub fn prepare_rename(r: &Value) -> Option<(Range, Option<String>)> {
     if r.is_null() {
@@ -146,6 +159,7 @@ fn code_action(a: &Value) -> CodeAction {
         kind: a["kind"].as_str().unwrap_or("").to_string(),
         preferred: a["isPreferred"].as_bool().unwrap_or(false),
         edit: workspace_edit(&a["edit"]),
+        renames: workspace_renames(&a["edit"]),
         command,
         raw: a.clone(),
     }
@@ -206,7 +220,7 @@ pub enum LspEvent {
         result: Option<(Range, Option<String>)>,
     },
     /// The edits a rename would make, shown before they are applied.
-    RenameEdit(Vec<(PathBuf, Vec<TextEdit>)>),
+    RenameEdit(Vec<(PathBuf, Vec<TextEdit>)>, Vec<(PathBuf, PathBuf)>),
     /// An action resolved with its edit, ready to apply.
     ResolvedAction(CodeAction),
     SignatureHelp(Option<SignatureHelp>),
@@ -239,7 +253,7 @@ pub enum LspEvent {
         path: PathBuf,
         edits: Vec<TextEdit>,
     },
-    WorkspaceEdit(Vec<(PathBuf, Vec<TextEdit>)>),
+    WorkspaceEdit(Vec<(PathBuf, Vec<TextEdit>)>, Vec<(PathBuf, PathBuf)>),
     Symbols {
         path: PathBuf,
         symbols: Vec<Symbol>,
@@ -361,7 +375,7 @@ impl LspClient {
                     "inlayHint": {},
                     "documentHighlight": {}
                 },
-                "workspace": {"configuration": true, "workspaceFolders": true, "applyEdit": true, "executeCommand": {}, "workspaceEdit": {"documentChanges": true}},
+                "workspace": {"configuration": true, "workspaceFolders": true, "applyEdit": true, "executeCommand": {}, "workspaceEdit": {"documentChanges": true, "resourceOperations": ["rename"]}},
                 "window": {"workDoneProgress": true}
             }
         });
@@ -526,7 +540,7 @@ impl LspClient {
             (Some(m), Some(id)) => {
                 let result = match m.as_str() {
                     "workspace/applyEdit" => {
-                        out.push(LspEvent::WorkspaceEdit(workspace_edit(&v["params"]["edit"])));
+                        out.push(LspEvent::WorkspaceEdit(workspace_edit(&v["params"]["edit"]), workspace_renames(&v["params"]["edit"])));
                         json!({"applied": true})
                     }
                     "workspace/configuration" => {
@@ -639,7 +653,7 @@ impl LspClient {
                     Pending::Definition => out.push(LspEvent::Definition(locations(r))),
                     Pending::References => out.push(LspEvent::References(locations(r))),
                     Pending::Format(path) => out.push(LspEvent::Edits { path, edits: text_edits(r) }),
-                    Pending::Rename => out.push(LspEvent::RenameEdit(workspace_edit(r))),
+                    Pending::Rename => out.push(LspEvent::RenameEdit(workspace_edit(r), workspace_renames(r))),
                     Pending::PrepareRename(path) => out.push(LspEvent::PrepareRename { path, result: prepare_rename(r) }),
                     Pending::CodeActions(path, silent) => {
                         let actions = r.as_array().map(|a| a.iter().map(code_action).collect()).unwrap_or_default();
@@ -732,5 +746,18 @@ mod tests {
         assert!(c.command.is_some());
         let h = inlay_hints(&json!([{"position": {"line": 2, "character": 5}, "label": [{"value": ": "}, {"value": "i32"}]}]));
         assert_eq!(h[0].label, ": i32");
+    }
+
+    #[test]
+    fn workspace_edit_with_a_file_rename() {
+        let r = json!({"documentChanges": [
+            {"textDocument": {"uri": "file:///p/src/lib.rs", "version": 1}, "edits": [{"range": {"start": {"line": 0, "character": 4}, "end": {"line": 0, "character": 7}}, "newText": "novo"}]},
+            {"kind": "rename", "oldUri": "file:///p/src/velho.rs", "newUri": "file:///p/src/novo.rs"}
+        ]});
+        assert_eq!(workspace_edit(&r).len(), 1);
+        let rn = workspace_renames(&r);
+        assert_eq!(rn.len(), 1);
+        assert!(rn[0].0.ends_with("velho.rs") && rn[0].1.ends_with("novo.rs"));
+        assert!(workspace_renames(&json!({"changes": {}})).is_empty());
     }
 }

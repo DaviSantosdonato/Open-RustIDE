@@ -443,6 +443,7 @@ impl Workbench {
                             kind: a["kind"].as_str().unwrap_or("").to_string(),
                             preferred: a["preferred"] == true,
                             edit: Self::ext_files(&a["edits"]),
+                            renames: Vec::new(),
                             // Marked so applying runs it in the extension host, not a server.
                             command: a["command"]
                                 .is_object()
@@ -468,7 +469,7 @@ impl Workbench {
                         self.status(e);
                     } else {
                         let files = Self::ext_files(&v["result"]);
-                        self.preview_rename(files);
+                        self.preview_rename(files, Vec::new());
                     }
                 } else if let Some(lang) = what.strip_prefix("definition:") {
                     let locs: Vec<rustide_lsp::Location> = v["result"]

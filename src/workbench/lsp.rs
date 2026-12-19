@@ -254,8 +254,8 @@ impl Workbench {
                     self.apply_lsp_edits(id, &edits);
                 }
             }
-            LspEvent::WorkspaceEdit(files) => {
-                let n = self.apply_workspace_edit(files);
+            LspEvent::WorkspaceEdit(files, renames) => {
+                let n = self.apply_edit_with_renames(files, renames);
                 self.status(&format!("{n} alterações aplicadas"));
             }
             LspEvent::CodeActions { actions, silent: true, .. } => {
@@ -270,7 +270,7 @@ impl Workbench {
             }
             LspEvent::CodeActions { actions, .. } => self.show_code_actions(actions),
             LspEvent::PrepareRename { path, result } => self.on_prepare_rename(&path, result),
-            LspEvent::RenameEdit(files) => self.preview_rename(files),
+            LspEvent::RenameEdit(files, renames) => self.preview_rename(files, renames),
             LspEvent::ResolvedAction(a) => self.apply_code_action(a, true),
             LspEvent::SignatureHelp(s) => {
                 let at = self.active_doc_id().and_then(|id| self.docs.get(&id).map(|d| (id, d.ed.primary().head.line)));
@@ -458,40 +458,102 @@ impl Workbench {
         }
     }
 
-    /// Shows what a rename would change, line by line; Enter applies it, Esc drops it.
-    pub fn preview_rename(&mut self, files: Vec<(PathBuf, Vec<rustide_lsp::TextEdit>)>) {
+    /// Text edits, then file renames. Edits that name a file by its new path go to the old one,
+    /// since the file still has its old name when they are applied.
+    pub fn apply_edit_with_renames(&mut self, files: Vec<(PathBuf, Vec<rustide_lsp::TextEdit>)>, renames: Vec<(PathBuf, PathBuf)>) -> usize {
+        let n = self.apply_workspace_edit(to_old_paths(files, &renames));
+        n + self.apply_file_renames(&renames)
+    }
+
+    /// Renames files on disk and keeps open documents pointing at them. Returns how many moved.
+    pub fn apply_file_renames(&mut self, renames: &[(PathBuf, PathBuf)]) -> usize {
+        let mut n = 0;
+        for (a, b) in renames {
+            if b.exists() {
+                self.notify(super::Severity::Error, &format!("Não renomeei {}: {} já existe", a.display(), b.display()));
+                continue;
+            }
+            if let Some(dir) = b.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            if let Err(e) = std::fs::rename(a, b) {
+                self.notify(super::Severity::Error, &format!("Não renomeei {}: {e}", a.display()));
+                continue;
+            }
+            n += 1;
+            if let Some(id) = self.find_doc_by_path(a) {
+                let lang = self.language_for(b);
+                let d = self.docs.get_mut(&id).unwrap();
+                d.path = Some(b.clone());
+                d.set_language(&lang);
+            }
+        }
+        if n > 0 {
+            if let Some(t) = &mut self.tree {
+                t.refresh();
+            }
+            self.scm.request_refresh();
+        }
+        n
+    }
+
+    /// Shows what a rename would change, line by line and file by file. Clicking a line marks
+    /// or unmarks it; the first row applies what is marked; Esc drops it all.
+    pub fn preview_rename(&mut self, files: Vec<(PathBuf, Vec<rustide_lsp::TextEdit>)>, renames: Vec<(PathBuf, PathBuf)>) {
         let files: Vec<_> = files.into_iter().filter(|(_, e)| !e.is_empty()).collect();
-        let total: usize = files.iter().map(|(_, e)| e.len()).sum();
+        let total: usize = files.iter().map(|(_, e)| e.len()).sum::<usize>() + renames.len();
         if total == 0 {
             self.status("O renomear não mudou nada");
             return;
         }
         if !self.settings.bool("editor.rename.preview", true) {
-            let n = self.apply_workspace_edit(files);
+            let n = self.apply_edit_with_renames(files, renames);
             self.status(&format!("{n} alterações aplicadas"));
             return;
         }
+        self.pending_rename = files;
+        self.pending_file_renames = renames;
+        self.rename_skip.clear();
+        self.show_rename_preview(0);
+    }
+
+    pub fn show_rename_preview(&mut self, selected: usize) {
         let root = self.folder.clone();
+        let rel = |p: &Path| root.as_ref().and_then(|r| p.strip_prefix(r).ok()).unwrap_or(p).to_string_lossy().replace('\\', "/");
+        let mark = |on: bool| if on { "☑" } else { "☐" };
+        let (files, renames) = picked_rename(&self.pending_rename, &self.pending_file_renames, &self.rename_skip);
+        let chosen: usize = files.iter().map(|(_, e)| e.len()).sum::<usize>() + renames.len();
         let mut items = vec![super::quick_input::PickItem {
-            label: format!("Aplicar {total} alterações em {} arquivo(s)", files.len()),
-            detail: "Enter aplica · Esc cancela".into(),
+            label: format!("Aplicar {chosen} alterações"),
+            detail: "Enter aplica · clique numa linha para marcar ou desmarcar · Esc cancela".into(),
             action: Action::Run("_rename.apply".into(), None),
         }];
-        for (path, edits) in &files {
+        for (fi, (path, edits)) in self.pending_rename.iter().enumerate() {
             let lines = self.file_lines(path);
-            let rel = root.as_ref().and_then(|r| path.strip_prefix(r).ok()).unwrap_or(path).to_string_lossy().replace('\\', "/");
             for (line, before, after) in rename_preview_lines(&lines, edits) {
+                let on = !self.rename_skip.contains(&(fi as i64, line));
+                let idx = items.len();
                 items.push(super::quick_input::PickItem {
-                    label: format!("{rel}:{}   {}", line + 1, elide(after.trim(), 64)),
+                    label: format!("{} {}:{}   {}", mark(on), rel(path), line + 1, elide(after.trim(), 60)),
                     detail: format!("antes: {}", elide(before.trim(), 48)),
-                    action: Action::Run("_rename.apply".into(), None),
+                    action: Action::Run("_rename.toggle".into(), Some(json!([fi, line, idx]))),
                 });
             }
         }
-        self.pending_rename = files;
+        for (i, (a, b)) in self.pending_file_renames.iter().enumerate() {
+            let on = !self.rename_skip.contains(&(-1, i));
+            let idx = items.len();
+            items.push(super::quick_input::PickItem {
+                label: format!("{} Renomear arquivo {} → {}", mark(on), rel(a), rel(b)),
+                detail: String::new(),
+                action: Action::Run("_rename.toggle".into(), Some(json!([-1, i, idx]))),
+            });
+        }
         self.open_picker("Prévia do renomear", items);
+        if let Some(q) = &mut self.quick {
+            q.selected = selected;
+        }
     }
-
     /// Text lines of a file, from the open document when there is one.
     fn file_lines(&self, path: &Path) -> Vec<String> {
         match self.find_doc_by_path(path) {
@@ -588,7 +650,7 @@ impl Workbench {
     /// Applies a picked action: its edit, then its command; resolves it first if it came bare.
     pub fn apply_code_action(&mut self, a: rustide_lsp::CodeAction, resolved: bool) {
         let Some(lang) = self.active_doc().map(|d| d.language.clone()) else { return };
-        if a.edit.is_empty() && a.command.is_none() {
+        if a.edit.is_empty() && a.renames.is_empty() && a.command.is_none() {
             if !resolved && !a.raw.is_null() {
                 if let Some(c) = self.lsp.client(&lang) {
                     c.resolve_code_action(&a.raw);
@@ -596,8 +658,8 @@ impl Workbench {
             }
             return;
         }
-        if !a.edit.is_empty() {
-            self.apply_workspace_edit(a.edit.clone());
+        if !a.edit.is_empty() || !a.renames.is_empty() {
+            self.apply_edit_with_renames(a.edit.clone(), a.renames.clone());
         }
         if let Some(cmd) = &a.command {
             if cmd["ext"] == true {
@@ -829,5 +891,62 @@ mod rename_tests {
         let e = |l, a, b| rustide_lsp::TextEdit { range: rustide_lsp::Range { start: (l, a), end: (l, b) }, new_text: "conta".into() };
         let out = rename_preview_lines(&lines, &[e(0, 4, 5), e(1, 2, 3), e(1, 5, 6)]);
         assert_eq!(out, vec![(0, "let n = 1;".into(), "let conta = 1;".into()), (1, "x(n, n + é_n);".into(), "x(conta, conta + é_n);".into())]);
+    }
+}
+
+/// Maps edits that name a file by the path it is being renamed to back to its current path.
+pub fn to_old_paths(files: Vec<(PathBuf, Vec<rustide_lsp::TextEdit>)>, renames: &[(PathBuf, PathBuf)]) -> Vec<(PathBuf, Vec<rustide_lsp::TextEdit>)> {
+    files.into_iter().map(|(p, e)| (renames.iter().find(|(_, to)| *to == p).map(|(from, _)| from.clone()).unwrap_or(p), e)).collect()
+}
+
+/// Text edits per file, as a workspace edit carries them.
+pub type FileEdits = Vec<(PathBuf, Vec<rustide_lsp::TextEdit>)>;
+
+/// What the rename preview will apply: edits on unmarked lines (`(file, line)`) and unmarked file
+/// renames (`(-1, index)`) are left out.
+pub fn picked_rename(
+    files: &[(PathBuf, Vec<rustide_lsp::TextEdit>)],
+    renames: &[(PathBuf, PathBuf)],
+    skip: &std::collections::BTreeSet<(i64, usize)>,
+) -> (FileEdits, Vec<(PathBuf, PathBuf)>) {
+    let files = files
+        .iter()
+        .enumerate()
+        .map(|(fi, (p, e))| (p.clone(), e.iter().filter(|x| !skip.contains(&(fi as i64, x.range.start.0))).cloned().collect::<Vec<_>>()))
+        .filter(|(_, e)| !e.is_empty())
+        .collect();
+    let renames = renames.iter().enumerate().filter(|(i, _)| !skip.contains(&(-1, *i))).map(|(_, r)| r.clone()).collect();
+    (files, renames)
+}
+
+#[cfg(test)]
+mod rename_pick_tests {
+    use super::*;
+    use rustide_lsp::{Range, TextEdit};
+
+    fn edit(line: usize) -> TextEdit {
+        TextEdit { range: Range { start: (line, 0), end: (line, 1) }, new_text: "x".into() }
+    }
+
+    #[test]
+    fn unmarked_lines_and_files_are_left_out() {
+        let files = vec![(PathBuf::from("a.rs"), vec![edit(1), edit(4)]), (PathBuf::from("b.rs"), vec![edit(2)])];
+        let renames = vec![(PathBuf::from("m.rs"), PathBuf::from("n.rs"))];
+        let skip = [(0, 4), (1, 2), (-1, 0)].into_iter().collect();
+        let (f, r) = picked_rename(&files, &renames, &skip);
+        assert_eq!(f.len(), 1);
+        assert_eq!(f[0].1.len(), 1);
+        assert_eq!(f[0].1[0].range.start.0, 1);
+        assert!(r.is_empty());
+        let (f, r) = picked_rename(&files, &renames, &Default::default());
+        assert_eq!((f.len(), r.len()), (2, 1));
+    }
+
+    #[test]
+    fn edits_on_the_new_name_go_to_the_old_file() {
+        let renames = vec![(PathBuf::from("velho.rs"), PathBuf::from("novo.rs"))];
+        let out = to_old_paths(vec![(PathBuf::from("novo.rs"), vec![edit(0)]), (PathBuf::from("outro.rs"), vec![])], &renames);
+        assert_eq!(out[0].0, PathBuf::from("velho.rs"));
+        assert_eq!(out[1].0, PathBuf::from("outro.rs"));
     }
 }

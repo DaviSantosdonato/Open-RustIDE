@@ -171,6 +171,9 @@ pub struct Workbench {
     /// Where a rename was asked (doc, position) and the edits waiting for confirmation.
     pub rename_at: Option<(u64, Position)>,
     pub pending_rename: Vec<(PathBuf, Vec<rustide_lsp::TextEdit>)>,
+    pub pending_file_renames: Vec<(PathBuf, PathBuf)>,
+    /// Lines `(file, line)` and file renames `(-1, index)` unmarked in the rename preview.
+    pub rename_skip: std::collections::BTreeSet<(i64, usize)>,
     pub diffs: std::collections::HashMap<u64, diff_view::DiffTab>,
     pub ext_host: Option<ext_host::ExtHost>,
     pub ext_host_tried: bool,
@@ -342,6 +345,8 @@ impl Workbench {
             bulb_since: None,
             rename_at: None,
             pending_rename: Vec::new(),
+            pending_file_renames: Vec::new(),
+            rename_skip: Default::default(),
             snippet_cache: Default::default(),
             diag_sources: Default::default(),
             signature: None,

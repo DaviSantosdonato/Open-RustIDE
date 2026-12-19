@@ -105,7 +105,7 @@ fn edits_symbols_and_shutdown() {
     assert_eq!(edits[0].new_text, "2", "the tab size reaches the server");
 
     c.rename(&f, 0, 0, "renamed");
-    let ws = wait(&mut c, |e| if let LspEvent::RenameEdit(v) = e { Some(v) } else { None });
+    let ws = wait(&mut c, |e| if let LspEvent::RenameEdit(v, _) = e { Some(v) } else { None });
     assert_eq!(ws.len(), 1);
     assert_eq!(ws[0].1[0].new_text, "renamed");
 
@@ -116,4 +116,40 @@ fn edits_symbols_and_shutdown() {
     c.shutdown();
     wait(&mut c, |e| matches!(e, LspEvent::Exited(_)).then_some(()));
     assert!(!c.alive);
+}
+
+/// Against the real rust-analyzer: renaming `mod velho` also renames `velho.rs`.
+/// Needs rust-analyzer on PATH, so `cargo test -p rustide-protocol-tests -- --ignored`.
+#[test]
+#[ignore]
+fn live_rust_analyzer_renames_the_module_file() {
+    let root = std::env::temp_dir().join(format!("rustide-ra-rename-{}", std::process::id()));
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    std::fs::write(root.join("Cargo.toml"), "[package]\nname = \"teste\"\nversion = \"0.1.0\"\nedition = \"2021\"\n").unwrap();
+    let main = root.join("src").join("main.rs");
+    let text = "mod velho;\nfn main() {\n    velho::f();\n}\n";
+    std::fs::write(&main, text).unwrap();
+    std::fs::write(root.join("src").join("velho.rs"), "pub fn f() {}\n").unwrap();
+    let mut c = LspClient::start("rust", &["rust-analyzer".to_string()], &root).expect("rust-analyzer");
+    wait(&mut c, |e| matches!(e, LspEvent::Ready { .. }).then_some(()));
+    c.did_open(&main, "rust", text);
+    // The workspace loads in the background; ask again until the answer has the file rename.
+    let deadline = Instant::now() + Duration::from_secs(120);
+    let renames = loop {
+        c.rename(&main, 0, 4, "novo");
+        let got = wait(&mut c, |e| match e {
+            LspEvent::RenameEdit(_, r) => Some(Some(r)),
+            LspEvent::Log(l) if l.contains("error") => Some(None),
+            _ => None,
+        });
+        if let Some(r) = got.filter(|r| !r.is_empty()) {
+            break r;
+        }
+        assert!(Instant::now() < deadline, "rust-analyzer never offered the file rename");
+        std::thread::sleep(Duration::from_millis(500));
+    };
+    c.shutdown();
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(renames[0].0.ends_with("velho.rs"), "{renames:?}");
+    assert!(renames[0].1.ends_with("novo.rs"), "{renames:?}");
 }

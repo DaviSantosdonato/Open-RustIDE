@@ -44,7 +44,7 @@ O código das extensões já roda em Node.js, num processo separado (`extension-
 
 - Mais provedores vindos de extensões: símbolos e lentes de código (conclusão, hover, definição, formatação, diagnósticos, ações de código e renomear já funcionam).
 - Rattle: ler os erros de prova do Bazel no painel de Problemas e testar a compilação num Linux de verdade. (Digitar símbolos com `\to`, `\N`, `\lambda`: feito.)
-- Prévia do renomear com marcar/desmarcar cada alteração e renomear arquivos (`documentChanges` com create/rename).
+- Criar e apagar arquivos vindos de um `WorkspaceEdit` (renomear arquivos e marcar/desmarcar na prévia: feitos).
 - Webviews, árvores de visualização próprias e controle de versão de extensões.
 - Snippets: campos espelhados (o mesmo `$1` em dois lugares muda junto) e transformações.
 - Atualizar extensões sozinho, sem clicar (hoje avisa e atualiza com um clique).
