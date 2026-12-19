@@ -1,8 +1,8 @@
 name: Release
 
-# Publica uma versão quando uma tag vX.Y.Z é enviada: testa, compila para Windows e Linux,
-# e sobe os executáveis com os nomes que o atualizador procura
-# (open-rustide-<versão>-windows-x64.exe e open-rustide-<versão>-linux-x64).
+# Publica uma versão quando uma tag vX.Y.Z é enviada: testa, compila para Windows, Linux e macOS
+# (Apple Silicon), e sobe os executáveis com os nomes que o atualizador procura
+# (open-rustide-<versão>-windows-x64.exe, -linux-x64 e -macos-arm64).
 
 on:
   push:
@@ -26,6 +26,9 @@ jobs:
             binario: target/release/open-rustide.exe
           - os: ubuntu-22.04
             arquivo: linux-x64
+            binario: target/release/open-rustide
+          - os: macos-14
+            arquivo: macos-arm64
             binario: target/release/open-rustide
     runs-on: ${{ matrix.os }}
     steps:
