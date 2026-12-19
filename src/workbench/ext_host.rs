@@ -202,7 +202,11 @@ impl Workbench {
         };
         let list: Vec<Value> = exts.iter().map(|e| json!({"id": e.id, "path": e.path, "main": e.main, "activationEvents": e.activation_events})).collect();
         let folders: Vec<PathBuf> = self.folder.iter().cloned().collect();
-        h.request("init", json!({"workspaceFolders": folders, "settings": self.settings.all(), "extensions": list}), "init");
+        h.request(
+            "init",
+            json!({"workspaceFolders": folders, "settings": self.settings.all(), "extensions": list, "webviewBase": super::webview::BASE}),
+            "init",
+        );
         let names: Vec<String> = exts.iter().map(|e| e.display_name.clone()).collect();
         self.log("Extensões", &format!("Rodando {} extensão(ões) com código: {}", names.len(), names.join(", ")));
         self.ext_host = Some(h);
@@ -726,6 +730,11 @@ impl Workbench {
                     h.trees.push(TreeView { id: view, title, open: true, ..Default::default() });
                 }
             }
+            (m @ ("webviewCreate" | "webviewHtml" | "webviewPost" | "webviewTitle" | "webviewReveal" | "webviewDispose"), None) => {
+                let m = m.to_string();
+                let p = p.clone();
+                self.on_webview_message(&m, &p);
+            }
             ("treeChanged", None) => {
                 let view = p["view"].as_str().unwrap_or("");
                 if let Some(t) = self.ext_host.as_mut().and_then(|h| h.trees.iter_mut().find(|t| t.id == view)) {
@@ -959,5 +968,38 @@ exports.activate = () => {
         t.children.insert("a".into(), vec![node("a1", false)]);
         let rows: Vec<_> = t.rows(&mut Vec::new()).into_iter().map(|(d, n)| (d, n.handle)).collect();
         assert_eq!(rows, [(0, "a".to_string()), (1, "a1".to_string()), (0, "b".to_string())]);
+    }
+
+    /// A web view panel through the real host: create, html, page message in, reply out, close.
+    #[test]
+    fn host_webview_panel() {
+        let code = r#"
+const vscode = require('vscode');
+exports.activate = () => {
+  const p = vscode.window.createWebviewPanel('t.p', 'Painel', 1, { localResourceRoots: [vscode.Uri.file(__dirname)] });
+  p.webview.html = '<p>' + p.webview.asWebviewUri(vscode.Uri.file('C:/x/a.css')).toString() + '</p>';
+  p.webview.onDidReceiveMessage((m) => p.webview.postMessage({ eco: m.n + 1 }));
+  p.onDidDispose(() => vscode.window.setStatusBarMessage('fechou'));
+};
+"#;
+        let Some((p, dir)) = start("webview", code) else { return };
+        let created = wait(&p, |m| m["method"] == "webviewCreate").expect("panel");
+        let id = created["params"]["id"].clone();
+        assert_eq!(created["params"]["title"], "Painel");
+        assert_eq!(created["params"]["roots"].as_array().map(|a| a.len()), Some(1));
+        let html = wait(&p, |m| m["method"] == "webviewHtml").expect("html");
+        assert!(
+            html["params"]["html"].as_str().unwrap().contains(&format!(
+                "http://rustide.localhost/{}",
+                "C:/x/a.css".replace('/', std::path::MAIN_SEPARATOR_STR).replace(':', "%3A").replace('\\', "%5C").replace('/', "%2F")
+            )),
+            "{html}"
+        );
+        p.send(&json!({"jsonrpc": "2.0", "method": "webviewMessage", "params": {"id": id, "msg": {"n": 41}}})).unwrap();
+        let post = wait(&p, |m| m["method"] == "webviewPost").expect("reply");
+        assert_eq!(post["params"]["msg"]["eco"], 42);
+        p.send(&json!({"jsonrpc": "2.0", "method": "webviewClosed", "params": {"id": id}})).unwrap();
+        assert!(wait(&p, |m| m["method"] == "statusMessage" && m["params"]["text"] == "fechou").is_some(), "onDidDispose did not fire");
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

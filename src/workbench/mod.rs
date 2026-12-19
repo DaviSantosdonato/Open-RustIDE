@@ -27,6 +27,7 @@ pub mod snippets;
 pub mod style;
 pub mod unicode_input;
 pub mod updates;
+pub mod webview;
 
 use document::{detect_indentation, Document};
 use eframe::egui::{self, Color32, Context, Event, Key};
@@ -50,6 +51,8 @@ pub enum Tab {
     Welcome,
     Extension(String),
     Diff(u64),
+    /// A web view panel of an extension, by its id in the host.
+    Web(String),
 }
 
 #[derive(Default)]
@@ -181,6 +184,7 @@ pub struct Workbench {
     pub market: marketplace::Market,
     pub updater: updates::Updater,
     pub rattle: rattle::Checker,
+    pub webviews: webview::Webviews,
     pub snippet_cache: std::collections::HashMap<String, Vec<rustide_lsp::CompletionItem>>,
     /// Diagnostics per file and source (a language server, an extension).
     pub diag_sources: std::collections::HashMap<PathBuf, std::collections::BTreeMap<String, Vec<rustide_lsp::Diagnostic>>>,
@@ -198,6 +202,9 @@ pub struct Workbench {
     shot_wait_ext: Option<(Instant, Option<Instant>)>,
     /// Screenshot scene `arvore`: waits until extension trees have their rows.
     shot_wait_tree: Option<Instant>,
+    /// Screenshot scene `painel`: waits for a web view's message round trip.
+    shot_wait_web: Option<Instant>,
+    shot_web_logged: bool,
     /// `loja` scene: waits for the registry's search results (it installs nothing).
     shot_wait_market: Option<Instant>,
     frame: u64,
@@ -313,6 +320,8 @@ impl Workbench {
             shot_wait_debug: None,
             shot_wait_ext: None,
             shot_wait_tree: None,
+            shot_wait_web: None,
+            shot_web_logged: false,
             shot_wait_market: None,
             frame: 0,
             shot_requested: false,
@@ -345,6 +354,7 @@ impl Workbench {
             market: Default::default(),
             updater: Default::default(),
             rattle: Default::default(),
+            webviews: Default::default(),
             lightbulb: None,
             bulb_asked: None,
             bulb_since: None,
@@ -438,6 +448,10 @@ impl Workbench {
             "configuracoes" => self.show_tab(Tab::Settings, false),
             "claro" => self.scene_theme = Some("Open World Claro".into()),
             "editor" => self.explorer_timeline = true,
+            "painel" => {
+                self.panel_visible = false;
+                self.shot_wait_web = Some(Instant::now());
+            }
             "arvore" => {
                 self.explorer_open_editors = false;
                 self.explorer_outline = false;
@@ -1370,7 +1384,7 @@ pub fn key_name(k: Key) -> Option<String> {
 }
 
 impl eframe::App for Workbench {
-    fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
+    fn update(&mut self, ctx: &Context, frame: &mut eframe::Frame) {
         // OPEN_RUSTIDE_TIMING=<file>: when the second frame starts the first one is on screen;
         // append the time since the process started and the memory in use (benchmarks).
         static FRAMES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
@@ -1411,6 +1425,7 @@ impl eframe::App for Workbench {
         chrome::dialogs(self, ctx);
         chrome::notifications(self, ctx);
         self.process_actions(ctx);
+        self.webview_sync(ctx, frame);
         if self.frame <= 2 {
             crate::timing_mark(&format!("frame{}_drawn", self.frame));
         }
@@ -1518,8 +1533,18 @@ impl Workbench {
                 });
             !ready && t.elapsed() < Duration::from_secs(30)
         });
+        let web_pending = self.shot_wait_web.map(|t| {
+            let msg = self.status_message.as_ref().map(|(s, _)| s.clone()).filter(|s| s.starts_with("painel ok"));
+            let done = msg.is_some();
+            if let Some(m) = msg.filter(|_| !self.shot_web_logged) {
+                self.shot_web_logged = true;
+                crate::timing_mark(&format!("webview_round_trip ({m})"));
+            }
+            !done && t.elapsed() < Duration::from_secs(40)
+        });
         if self.frame >= 120
             && !self.shot_requested
+            && web_pending != Some(true)
             && tree_pending != Some(true)
             && lsp_pending != Some(true)
             && debug_pending != Some(true)

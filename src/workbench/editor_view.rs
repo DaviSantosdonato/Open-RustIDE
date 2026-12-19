@@ -65,6 +65,7 @@ pub fn group_ui(wb: &mut Workbench, ui: &mut egui::Ui, gi: usize) {
         Some(Tab::Welcome) => super::settings_view::welcome(wb, ui, body),
         Some(Tab::Extension(ext)) => super::settings_view::extension_details(wb, ui, body, &ext),
         Some(Tab::Diff(id)) => super::diff_view::diff_editor(wb, ui, body, id),
+        Some(Tab::Web(id)) => wb.webview_tab(ui, body, &id),
         None => super::settings_view::empty_group(wb, ui, body),
     }
 }
@@ -79,6 +80,7 @@ fn tab_title(wb: &Workbench, t: &Tab) -> (String, bool, Color32) {
         Tab::Settings => ("Configurações".into(), false, wb.pal.desc),
         Tab::Keybindings => ("Atalhos de teclado".into(), false, wb.pal.desc),
         Tab::Welcome => ("Boas-vindas".into(), false, wb.pal.list_highlight),
+        Tab::Web(id) => (wb.webviews.panels.iter().find(|w| &w.id == id).map(|w| w.title.clone()).unwrap_or_default(), false, wb.pal.accent),
         Tab::Extension(e) => {
             (format!("Extensão: {}", wb.extensions.iter().find(|x| &x.id == e).map(|x| x.display_name.clone()).unwrap_or(e.clone())), false, wb.pal.desc)
         }

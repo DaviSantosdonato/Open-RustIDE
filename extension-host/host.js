@@ -727,6 +727,8 @@ const state = {
   settings: {},
   extensions: new Map(), // id -> { id, path, main, activationEvents, exports, active }
   trees: new Map(), // view id -> { provider, elements: handle -> { element, item } }
+  webviews: new Map(), // id -> { panel, received, disposed }
+  webviewBase: 'http://rustide.localhost/', // where the editor serves local files to web views
   commands: new Map(), // command -> handler
   statusSeq: 0,
 };
@@ -789,6 +791,69 @@ class ThemeIcon {
 }
 ThemeIcon.File = new ThemeIcon('file');
 ThemeIcon.Folder = new ThemeIcon('folder');
+
+// ---- webview panels ------------------------------------------------------------------------
+// The editor shows the page in a native web view inside a tab; messages go both ways as JSON.
+
+let webviewSeq = 0;
+function createWebviewPanel(viewType, title, showOptions, options = {}) {
+  const id = `wv${++webviewSeq}`;
+  const received = new EventEmitter();
+  const disposed = new EventEmitter();
+  const viewState = new EventEmitter();
+  let html = '';
+  let alive = true;
+  const webview = {
+    options,
+    cspSource: state.webviewBase,
+    get html() {
+      return html;
+    },
+    set html(v) {
+      html = String(v);
+      notify('webviewHtml', { id, html });
+    },
+    asWebviewUri(uri) {
+      return Uri.parse(state.webviewBase + encodeURIComponent(uri.fsPath));
+    },
+    postMessage(msg) {
+      if (!alive) return Promise.resolve(false);
+      notify('webviewPost', { id, msg });
+      return Promise.resolve(true);
+    },
+    onDidReceiveMessage: received.event,
+  };
+  const panel = {
+    viewType,
+    webview,
+    options,
+    visible: true,
+    active: true,
+    viewColumn: 1,
+    get title() {
+      return title;
+    },
+    set title(v) {
+      title = String(v);
+      notify('webviewTitle', { id, title });
+    },
+    reveal() {
+      notify('webviewReveal', { id });
+    },
+    dispose() {
+      if (!alive) return;
+      alive = false;
+      state.webviews.delete(id);
+      notify('webviewDispose', { id });
+      disposed.fire();
+    },
+    onDidDispose: disposed.event,
+    onDidChangeViewState: viewState.event,
+  };
+  state.webviews.set(id, { panel, received, disposed });
+  notify('webviewCreate', { id, title: String(title), viewType, roots: (options.localResourceRoots || []).map((r) => r.fsPath) });
+  return panel;
+}
 
 let treeSeq = 0;
 function registerTree(view, provider) {
@@ -922,6 +987,7 @@ const window = {
   createStatusBarItem,
   createOutputChannel,
   registerTreeDataProvider: registerTree,
+  createWebviewPanel,
   createTreeView(view, opts = {}) {
     const d = registerTree(view, opts.treeDataProvider);
     const ev = () => new EventEmitter().event;
@@ -1166,6 +1232,7 @@ async function handle(msg) {
       case 'init':
         state.workspaceFolders = params.workspaceFolders || [];
         state.settings = params.settings || {};
+        if (params.webviewBase) state.webviewBase = params.webviewBase;
         for (const e of params.extensions || []) state.extensions.set(e.id, { ...e, active: false });
         reply({ pid: process.pid, node: process.version });
         await activateFor('*');
@@ -1270,6 +1337,16 @@ async function handle(msg) {
       case 'provideRename': {
         const doc = documents.get(path.resolve(params.path));
         reply(doc ? await provideRename(doc, new Position(params.line, params.character), params.newName) : []);
+        break;
+      }
+      case 'webviewMessage': {
+        const w = state.webviews.get(params.id);
+        if (w) w.received.fire(params.msg);
+        break;
+      }
+      case 'webviewClosed': {
+        const w = state.webviews.get(params.id);
+        if (w) w.panel.dispose();
         break;
       }
       case 'treeChildren':

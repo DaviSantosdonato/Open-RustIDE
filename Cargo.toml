@@ -64,3 +64,7 @@ codegen-units = 4
 
 [target.'cfg(target_os = "macos")'.dependencies]
 winit = "0.30"
+
+# Extension web view panels: WebView2 on Windows, WKWebView on macOS.
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+wry = { version = "0.58", default-features = false, features = ["os-webview"] }
