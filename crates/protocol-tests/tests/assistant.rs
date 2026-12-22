@@ -123,3 +123,25 @@ fn the_installed_claude_completes_code() {
         assert!(ev.iter().any(|e| matches!(e, Event::TextDone { text, .. } if !text.trim().is_empty())));
     }
 }
+
+#[test]
+#[ignore]
+fn the_installed_claude_changes_a_file_after_a_yes() {
+    let cwd = std::env::temp_dir().join(format!("rustide-ai-edit-{}", std::process::id()));
+    std::fs::create_dir_all(&cwd).unwrap();
+    let file = cwd.join("notas.txt");
+    std::fs::write(&file, "ola\n").unwrap();
+    let program = rustide_ai::find(Provider::Claude, "").expect("Claude Code is not installed");
+    let o = Options { program, cwd: cwd.clone(), model: Some("haiku".into()), ..Default::default() };
+    let mut a = Agent::start(&o, || {}).unwrap();
+    a.send("Read notas.txt, then use the Edit tool to replace the word ola with mudou. Do nothing else.");
+    let ev = until(&mut a, |e| matches!(e, Event::Ask(_) | Event::Done(_)));
+    let Some(Event::Ask(q)) = ev.last() else { panic!("{ev:#?}") };
+    assert!(q.tool.subject == "notas.txt" && q.tool.diff.contains("+mudou"), "{q:#?}");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "ola\n", "changed before the yes");
+    a.answer(&q.id, &Answer::Allow);
+    let end = until(&mut a, |e| matches!(e, Event::Done(_)));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "mudou\n", "{end:#?}");
+    drop(a);
+    let _ = std::fs::remove_dir_all(cwd);
+}

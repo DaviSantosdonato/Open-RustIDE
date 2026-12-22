@@ -50,6 +50,6 @@ Por segurança, `ai.claude.path`, `ai.codex.path` e `ai.inlineSuggestions` só v
 
 ## O que foi testado
 
-- **Claude Code:** conversa, pedido de permissão, comando e sugestões, com o programa de verdade no Windows.
+- **Claude Code:** conversa, pedido de permissão, comando, mudança de arquivo e sugestões, com o programa de verdade no Windows.
 - **Codex:** conexão, lista de modelos e avisos de erro, com o programa de verdade no Windows. Mudanças de arquivo e permissões só foram testadas com um simulador do protocolo.
 - **Linux e macOS:** só com o simulador.
