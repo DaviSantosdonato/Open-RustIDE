@@ -65,7 +65,7 @@
 - **Linux:** rode `chmod +x` no arquivo antes de abrir.
 - **macOS:** descompacte e abra o app. Se ele for bloqueado, libere em **Ajustes do Sistema › Privacidade e Segurança**. O arquivo do macOS entra na página um pouco depois dos outros.
 
-**Você baixa uma vez só.** Cada mudança publicada aqui vira uma versão nova, e o app se atualiza sozinho: confere ao abrir e a cada 30 minutos, baixa em segundo plano, confere o arquivo (SHA-256) e usa a versão nova na próxima vez que abrir. Se preferir decidir, desligue `update.auto` nas configurações.
+**Você baixa uma vez só.** Cada mudança publicada aqui vira uma versão nova, e o app se atualiza sozinho: confere ao abrir e a cada minuto, baixa em segundo plano, confere o arquivo (SHA-256) e usa a versão nova na próxima vez que abrir. Se preferir decidir, desligue `update.auto` nas configurações.
 
 ## Compilar
 

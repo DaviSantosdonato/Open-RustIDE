@@ -4012,7 +4012,6 @@ dependencies = [
 name = "rustide-update"
 version = "0.4.0"
 dependencies = [
- "serde_json",
  "sha2 0.10.9",
  "ureq",
 ]

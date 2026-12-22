@@ -17,6 +17,8 @@ pub enum Msg {
     Checked {
         result: Result<Option<Release>, String>,
         manual: bool,
+        /// The version GitHub was asked about in detail, if it was.
+        looked: Option<String>,
     },
     Downloaded(Result<PathBuf, String>),
     /// The new version is already in this executable's place.
@@ -42,6 +44,10 @@ pub struct Updater {
     /// The version already in place, waiting for a restart.
     pub ready: Option<String>,
     busy: bool,
+    /// The newest version already looked at closely, and when.
+    looked: Option<(String, Instant)>,
+    /// The last failure written to the log, so being offline doesn't fill it.
+    failure: String,
     /// To redraw when an answer arrives.
     ctx: Option<eframe::egui::Context>,
     rx: Option<Receiver<Msg>>,
@@ -50,16 +56,16 @@ pub struct Updater {
 const CURRENT: &str = env!("CARGO_PKG_VERSION");
 
 /// How often GitHub is asked while the editor stays open.
-const EVERY: Duration = Duration::from_secs(30 * 60);
+const EVERY: Duration = Duration::from_secs(60);
+/// How long a version that could not be used (no file for this system yet, a download that failed)
+/// waits before it is tried again.
+const AGAIN: Duration = Duration::from_secs(10 * 60);
 /// Marks the notification whose button restarts into the new version.
 pub const RESTART: &str = "_update.restart";
 
 /// Downloads the release and puts it in the place of the running executable.
 fn fetch_and_swap(r: &Release) -> Result<(), Trouble> {
     let exe = crate::install::exe_path().ok_or_else(|| Trouble::Ask("Não deu para achar o executável".into()))?;
-    if r.sha256.is_none() {
-        return Err(Trouble::Later("A versão nova veio sem SHA-256; nada foi instalado".into()));
-    }
     let dest = rustide_config::paths::user_data_dir().join("updates").join(format!("open-rustide-{}-{}", r.version, std::process::id()));
     rustide_update::download(r, &dest).map_err(Trouble::Later)?;
     let done = rustide_update::swap_in(&dest, &exe);
@@ -109,9 +115,18 @@ impl Workbench {
         self.updater.busy = true;
         let have = self.updater.ready.clone().unwrap_or_else(|| CURRENT.into());
         let ctx = self.updater.ctx.clone();
+        let skip = self.updater.looked.as_ref().filter(|(_, t)| !manual && t.elapsed() < AGAIN).map(|(v, _)| v.clone());
         std::thread::spawn(move || {
-            let result = rustide_update::check(rustide_update::RELEASES_URL, &have);
-            let _ = tx.send(Msg::Checked { result, manual });
+            let newest = rustide_update::latest(rustide_update::RELEASES_URL);
+            let (looked, result) = match newest {
+                Ok(v) if !rustide_update::is_newer(&v, &have) || skip.as_ref() == Some(&v) => (None, Ok(None)),
+                Ok(v) => {
+                    let found = rustide_update::release(rustide_update::RELEASES_URL, &v);
+                    (Some(v), found)
+                }
+                Err(e) => (None, Err(e)),
+            };
+            let _ = tx.send(Msg::Checked { result, manual, looked });
             if let Some(c) = ctx {
                 c.request_repaint();
             }
@@ -119,8 +134,15 @@ impl Workbench {
     }
 
     fn on_update(&mut self, m: Msg) {
+        if let Msg::Checked { looked: Some(v), .. } = &m {
+            self.updater.looked = Some((v.clone(), Instant::now()));
+        }
         match m {
-            Msg::Checked { result: Ok(Some(r)), .. } => {
+            Msg::Checked { result: Ok(Some(r)), manual, .. } => {
+                // Offered already: asking once is enough.
+                if !manual && self.updater.available.as_ref() == Some(&r) {
+                    return;
+                }
                 self.log("Open RustIDE", &format!("Versão nova: {} ({})", r.version, r.page));
                 if self.settings.bool("update.auto", true) && crate::install::updates_itself() {
                     self.swap_update(r);
@@ -148,13 +170,17 @@ impl Workbench {
                     self.offer_update(release);
                 }
             }
-            Msg::Checked { result: Ok(None), manual } => {
+            Msg::Checked { result: Ok(None), manual, .. } => {
+                self.updater.failure.clear();
                 if manual {
                     self.notify(Severity::Info, &crate::tf!("Você já está na versão mais recente ({CURRENT}).", "You're on the latest version ({CURRENT})."));
                 }
             }
-            Msg::Checked { result: Err(e), manual } => {
-                self.log("Open RustIDE", &e);
+            Msg::Checked { result: Err(e), manual, .. } => {
+                if self.updater.failure != e {
+                    self.log("Open RustIDE", &e);
+                    self.updater.failure = e.clone();
+                }
                 if manual {
                     self.notify(Severity::Warning, &e);
                 }

@@ -30,7 +30,7 @@
 - **Rattle: verificar o crate** mostra em Problemas as metas de prova abertas, com os fatos conhecidos e o texto para colar.
 - Corrigido: no Linux, os painéis web das extensões não abriam (faltava o suporte a X11 na compilação).
 - Corrigido: nomes de pasta e de crate com caracteres especiais não chegam mais ao terminal do WSL.
-- **O app se atualiza sozinho.** Cada push no `main` que passa nos testes vira uma versão. O editor confere ao abrir e a cada 30 minutos, baixa em segundo plano, confere o SHA-256 e troca o próprio arquivo; a versão nova vale na próxima vez que ele abrir, ou na hora com **Reiniciar agora**. `update.auto` desligado volta a perguntar antes; `update.check` desligado não procura.
+- **O app se atualiza sozinho.** Cada push no `main` que passa nos testes vira uma versão. O editor confere ao abrir e a cada minuto, baixa em segundo plano, confere o SHA-256 e troca o próprio arquivo; a versão nova vale na próxima vez que ele abrir, ou na hora com **Reiniciar agora**. `update.auto` desligado volta a perguntar antes; `update.check` desligado não procura.
 - **Logo nova,** o caranguejo de olhos ciano: janela, barra de título, tela vazia e, agora, o ícone do `.exe`.
 - **Visual refeito com as medidas do VS Code:** abas ligadas ao editor, barra de ícones unida à lateral, centro de comandos, menus, avisos, listas, campos e botões. Temas **Dark 2026** (o novo padrão), **Light 2026**, **Dark Modern** e **Light Modern**; os da Open World continuam. Quem já escolheu um tema fica com ele.
 - **Ícones Codicons** na interface e **Seti** nos arquivos (`workbench.iconTheme`; o Material continua disponível).

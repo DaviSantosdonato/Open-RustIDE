@@ -109,7 +109,7 @@ pub fn registry() -> Vec<SettingDef> {
             "json": ["vscode-json-language-server", "--stdio"]
         }, "Comando do servidor de cada linguagem."),
         s!("workbench.language", "pt-BR", "Idioma da interface. Interface language.", ["pt-BR", "en"]),
-        s!("update.check", true, "Ao abrir e a cada 30 minutos, procura uma versão nova do Open RustIDE no GitHub."),
+        s!("update.check", true, "Ao abrir e a cada minuto, procura uma versão nova do Open RustIDE no GitHub."),
         s!(
             "update.auto",
             true,

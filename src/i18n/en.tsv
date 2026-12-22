@@ -881,7 +881,7 @@ Marcar alterações ao lado do código.	Mark changes beside the code.
 Iniciar servidores de linguagem.	Start language servers.
 Comando do servidor de cada linguagem.	Server command for each language.
 Idioma da interface. Interface language.	Interface language. Idioma da interface.
-Ao abrir e a cada 30 minutos, procura uma versão nova do Open RustIDE no GitHub.	On startup and every 30 minutes, looks for a new version of Open RustIDE on GitHub.
+Ao abrir e a cada minuto, procura uma versão nova do Open RustIDE no GitHub.	On startup and every minute, looks for a new version of Open RustIDE on GitHub.
 Baixa e instala a versão nova sozinho, em segundo plano. Ela vale na próxima vez que o editor abrir. Desligado, pergunta antes.	Downloads and installs the new version by itself, in the background. It takes effect the next time the editor opens. When off, asks first.
 Instalar sozinho as versões novas das extensões que você instalou.	Install new versions of the extensions you installed by itself.
 Procurar no registro versões novas das extensões instaladas, uma vez cada vez que o editor abre.	Look in the registry for new versions of installed extensions, once each time the editor opens.
