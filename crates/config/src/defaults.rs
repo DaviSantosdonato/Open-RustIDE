@@ -78,6 +78,8 @@ pub fn registry() -> Vec<SettingDef> {
         s!("terminal.integrated.cursorBlinking", false, "Piscar o cursor do terminal."),
         s!("workbench.colorTheme", "Dark 2026", "Tema de cor."),
         s!("workbench.iconTheme", "vs-seti", "Ícones dos arquivos.", ["vs-seti", "material-icon-theme"]),
+        s!("workbench.startupEditor", "welcomePage", "O que aparece ao abrir sem nenhum arquivo.", ["welcomePage", "none"]),
+        s!("workbench.editor.useModal", "some", "Abrir configurações e atalhos numa janela por cima do editor (some) ou numa aba (off).", ["some", "off"]),
         s!("workbench.editor.enablePreview", true, "Um clique abre o arquivo em aba de pré-visualização."),
         s!("workbench.sideBar.location", "left", "Lado da barra lateral.", ["left", "right"]),
         s!("workbench.statusBar.visible", true, "Mostrar a barra de status."),

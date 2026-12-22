@@ -1679,3 +1679,52 @@ fn by_ssh_the_connection_drops() {
     rustide_rpc::ssh::set_program(None, Some(config.into()));
     assert_eq!(ssh_far(&host, &format!("cat '{path}/a.py'")), "sem = 'rede'\n");
 }
+
+#[test]
+fn settings_open_over_the_editor() {
+    let env = setup("janela");
+    let mut h = harness(&env.folder);
+    let run = |h: &mut Harness<'static, Workbench>, cmd: &str| {
+        h.state_mut().actions.push(super::Action::Run(cmd.into(), None));
+        h.run_steps(3);
+    };
+    let tabs = h.state().groups[0].tabs.len();
+    run(&mut h, "workbench.action.openSettings");
+    assert_eq!(h.state().modal.tab, Some(super::Tab::Settings));
+    assert_eq!(h.state().groups[0].tabs.len(), tabs, "no tab was made");
+    h.get_by_label("Buscar configurações").click();
+    h.run_steps(2);
+    h.press_key(Key::Escape);
+    h.run_steps(3);
+    assert!(h.state().modal.tab.is_none(), "Escape closes it");
+    // Closing the editor closes the box, not the tab under it.
+    run(&mut h, "workbench.action.openGlobalKeybindings");
+    assert_eq!(h.state().modal.tab, Some(super::Tab::Keybindings));
+    run(&mut h, "workbench.action.closeActiveEditor");
+    assert!(h.state().modal.tab.is_none() && h.state().groups[0].tabs.len() == tabs);
+    // It can become a tab, and then the command goes to that tab.
+    run(&mut h, "workbench.action.openSettings");
+    h.get_by_label("Abrir como aba").click();
+    h.run_steps(3);
+    assert!(h.state().modal.tab.is_none() && h.state().groups[0].tabs.contains(&super::Tab::Settings));
+    run(&mut h, "workbench.action.openSettings");
+    assert!(h.state().modal.tab.is_none());
+    // Without it, the pages are tabs as before.
+    h.state_mut().settings.set_user("workbench.editor.useModal", "off".into()).unwrap();
+    run(&mut h, "workbench.action.openGlobalKeybindings");
+    assert!(h.state().modal.tab.is_none() && h.state().groups[0].tabs.contains(&super::Tab::Keybindings));
+}
+
+#[test]
+fn the_layout_picker_hides_the_status_bar() {
+    let env = setup("layout-escolha");
+    let mut h = harness(&env.folder);
+    h.state_mut().actions.push(super::Action::Run("workbench.action.customizeLayout".into(), None));
+    h.run_steps(3);
+    h.get_by_label("Barra de status").click();
+    h.run_steps(3);
+    assert!(!h.state().settings.bool("workbench.statusBar.visible", true));
+    h.state_mut().actions.push(super::Action::Run("_rustide.welcomeOnStartup".into(), Some(false.into())));
+    h.run_steps(3);
+    assert_eq!(h.state().settings.string("workbench.startupEditor"), "none");
+}

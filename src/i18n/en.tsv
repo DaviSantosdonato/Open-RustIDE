@@ -498,7 +498,7 @@ Desabilitada neste perfil: o código dela não roda.	Disabled in this profile: i
 Atualizações	Updates
 Detalhes	Details
 Downloads	Downloads
-Escolha as cores; cada tema aparece enquanto você escolhe.	Pick the colors; each theme shows while you choose.
+Cada tema aparece enquanto você escolhe.	Pick the colors; each theme shows while you choose.
 Esta extensão não tem README.	This extension has no README.
 Fonte, salvamento automático, terminal e o resto.	Font, auto save, terminal and the rest.
 Identificador	Identifier
@@ -997,3 +997,28 @@ Ficar com a de lá	Keep Theirs
 Gravar de novo lá	Save It There Again
 Apagar aqui também	Delete Here Too
 Este arquivo fica só no outro computador e abre aqui apenas para ler. Para mudar, use o terminal.	This file stays only on the other computer and opens here just to be read. To change it, use the terminal.
+Restaurar	Restore
+Maximizar	Maximize
+Abrir como aba	Open as Tab
+Mais usadas	Commonly Used
+Escolha seu provedor de IA	Choose Your AI Provider
+Claude, GPT, OpenRouter e outros, com a sua conta.	Claude, GPT, OpenRouter and others, with your account.
+Mostrar esta página ao abrir	Show this page on startup
+Abrir o chat	Open Chat
+Personalizar layout	Customize Layout
+Aparecendo	Shown
+Escondido	Hidden
+À direita	Right
+À esquerda	Left
+Barra de atividades	Activity Bar
+Barra lateral	Side Bar
+Chat com a IA	AI Chat
+Barra de status	Status Bar
+Lado da barra lateral	Side Bar Position
+Exibir: personalizar layout	View: Customize Layout
+Exibir: mudar a barra lateral de lado	View: Toggle Side Bar Position
+Exibir: barra de status	View: Toggle Status Bar
+Exibir: barra de atividades	View: Toggle Activity Bar
+O que aparece ao abrir sem nenhum arquivo.	What shows when it opens with no file.
+Abrir configurações e atalhos numa janela por cima do editor (some) ou numa aba (off).	Open settings and shortcuts in a window over the editor (some) or in a tab (off).
+Outros computadores	Other Computers

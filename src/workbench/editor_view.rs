@@ -572,7 +572,7 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
     let clicked = resp.clicked_by(egui::PointerButton::Primary);
     let gutter_rect = Rect::from_min_max(rect.min, pos2(lay.deco_left, rect.max.y));
     let gutter = ui.interact(gutter_rect, egui::Id::new(("gutter", gi)), Sense::click_and_drag());
-    if active_group && (wb.editor_focus_request || clicked || resp.drag_started()) && wb.quick.is_none() && wb.dialog.is_none() {
+    if active_group && (wb.editor_focus_request || clicked || resp.drag_started()) && !wb.covered() {
         resp.request_focus();
         wb.editor_focus_request = false;
     }
@@ -754,10 +754,11 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
         }
         _ => {}
     }
+    let covered = wb.covered();
     let doc = wb.docs.get_mut(&id).unwrap();
 
     // Scrolling.
-    if ui.rect_contains_pointer(rect) && wb.quick.is_none() {
+    if ui.rect_contains_pointer(rect) && !covered {
         let d = ui.input(|i| i.smooth_scroll_delta);
         let k = sensitivity * if mods.alt { fast } else { 1.0 };
         if mods.shift && d.x == 0.0 {
@@ -1151,7 +1152,7 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
         } else if row.is_last() && line == cursor_line && doc.blame.0 == doc.version() && !suggested {
             if let Some(b) = doc.blame.1.get(line).and_then(super::blame::label) {
                 tp.text(
-                    pos2(x0 + text_w + cw * if doc.folds.contains_key(&line) { 6.0 } else { 3.0 }, y + lh / 2.0),
+                    pos2(x0 + text_w + cw * if doc.folds.contains_key(&line) { 6.0 } else { 3.0 }, y + lh / 2.0 - 1.5),
                     Align2::LEFT_CENTER,
                     b,
                     FontId::proportional(wb.font_size * 0.9),
@@ -1521,7 +1522,7 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
         wb.cursor_screen = Some(cursor_screen);
     }
     // Keyboard input to the editor.
-    if active_group && focused && wb.quick.is_none() && wb.dialog.is_none() {
+    if active_group && focused && !wb.covered() {
         editor_input(wb, ui, id);
     }
     // Find widget overlay.

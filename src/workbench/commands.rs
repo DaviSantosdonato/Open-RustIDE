@@ -112,6 +112,10 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("workbench.action.evenEditorWidths", "Exibir: igualar o tamanho dos editores"),
     ("workbench.action.toggleSidebarVisibility", "Exibir: barra lateral"),
     ("workbench.action.togglePanel", "Exibir: painel"),
+    ("workbench.action.customizeLayout", "Exibir: personalizar layout"),
+    ("workbench.action.toggleSidebarPosition", "Exibir: mudar a barra lateral de lado"),
+    ("workbench.action.toggleStatusbarVisibility", "Exibir: barra de status"),
+    ("workbench.action.toggleActivityBarVisibility", "Exibir: barra de atividades"),
     ("workbench.view.explorer", "Exibir: explorador"),
     ("workbench.view.search", "Exibir: buscar"),
     ("workbench.view.scm", "Exibir: controle de versão"),
@@ -589,6 +593,9 @@ impl Workbench {
                 }
             }
             "workbench.action.closeActiveEditor" => {
+                if self.close_modal() {
+                    return;
+                }
                 let g = self.active_group;
                 if !self.groups[g].tabs.is_empty() {
                     let a = self.groups[g].active;
@@ -682,6 +689,19 @@ impl Workbench {
             "workbench.action.evenEditorWidths" => self.groups.iter_mut().for_each(|g| (g.width, g.height) = (1.0, 1.0)),
             "workbench.action.toggleSidebarVisibility" => self.sidebar_visible = !self.sidebar_visible,
             "workbench.action.togglePanel" => self.panel_visible = !self.panel_visible,
+            "_rustide.welcomeOnStartup" => {
+                let on = args.as_ref().and_then(|a| a.as_bool()).unwrap_or(true);
+                self.save_setting("workbench.startupEditor", if on { "welcomePage" } else { "none" }.into());
+            }
+            "workbench.action.customizeLayout" => self.customize_layout(),
+            "workbench.action.toggleSidebarPosition" => {
+                let side = if self.side_bar_right() { "left" } else { "right" };
+                self.save_setting("workbench.sideBar.location", side.into());
+            }
+            "workbench.action.toggleStatusbarVisibility" | "workbench.action.toggleActivityBarVisibility" => {
+                let key = if cmd.contains("Statusbar") { "workbench.statusBar.visible" } else { "workbench.activityBar.visible" };
+                self.save_setting(key, (!self.settings.bool(key, true)).into());
+            }
             "workbench.view.explorer" | "workbench.view.search" | "workbench.view.scm" | "workbench.view.debug" | "workbench.view.extensions" => {
                 self.view = match cmd {
                     "workbench.view.explorer" => View::Explorer,

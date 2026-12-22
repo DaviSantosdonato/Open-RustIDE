@@ -2,7 +2,6 @@
 
 use super::a11y::Named;
 use super::icons::Icon;
-use super::sidebar::primary_button;
 use super::style;
 use super::{Action, Workbench};
 use eframe::egui::{self, pos2, vec2, FontId, Rect, RichText, Sense};
@@ -41,11 +40,15 @@ pub fn settings_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect) {
     head.spacing_mut().item_spacing.y = 8.0;
     style::input(&mut head, &mut wb.settings_query, crate::i18n::t("Buscar configurações"), egui::Id::new("settings-search"), w, &mut []);
     head.horizontal(|ui| {
-        let (r, resp) = ui.allocate_exact_size(vec2(60.0, 24.0), Sense::hover());
-        let g = ui.painter().layout_no_wrap(crate::i18n::t("Usuário").into(), FontId::proportional(style::UI_FONT), pal.settings_header);
-        ui.painter().galley(pos2(r.min.x, r.center().y - g.size().y / 2.0), g.clone(), pal.fg);
-        ui.painter().hline(r.min.x..=r.min.x + g.size().x, r.max.y, egui::Stroke::new(1.0_f32, pal.settings_header));
+        let g = ui.painter().layout_no_wrap(crate::i18n::t("Usuário").into(), style::semibold(style::UI_FONT), pal.fg);
+        let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 16.0, 22.0), Sense::hover());
+        ui.painter().rect_filled(r, style::RADIUS_SMALL, pal.list_inactive);
+        ui.painter().galley(r.center() - g.size() / 2.0, g, pal.fg);
         resp.on_hover_text(wb.settings.user_file.display().to_string());
+        // Over the editor, the button is in the title of the box.
+        if wb.modal.tab.is_some() {
+            return;
+        }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let tip = crate::i18n::t("Abrir como JSON");
             let (b, resp) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::click());
@@ -55,7 +58,6 @@ pub fn settings_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect) {
         });
     });
     let top = rect.min.y + 78.0;
-    ui.painter().hline(left..=left + w, top - 0.5, egui::Stroke::new(1.0_f32, pal.group_border));
 
     let q = wb.settings_query.to_lowercase();
     let group_of = |key: &str| key.split('.').next().unwrap_or("").to_string();
@@ -77,9 +79,10 @@ pub fn settings_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect) {
         c.set_clip_rect(rect);
         egui::ScrollArea::vertical().id_salt("settings-toc").auto_shrink([false, false]).show(&mut c, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            for (g, n) in &groups {
+            let everything = (String::new(), found.len());
+            for (g, n) in std::iter::once(&everything).chain(&groups) {
                 let (r, resp) = ui.allocate_exact_size(vec2(toc - 16.0, 22.0), Sense::click());
-                let title = group_title(g);
+                let title = if g.is_empty() { crate::i18n::t("Mais usadas").to_string() } else { group_title(g) };
                 super::a11y::name(&resp, egui::WidgetType::Button, title.clone());
                 let on = wb.settings_group == *g;
                 let color = if on || resp.hovered() { pal.settings_header } else { pal.fg.gamma_multiply(0.9) };
@@ -87,7 +90,7 @@ pub fn settings_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect) {
                 let text = if q.is_empty() { title } else { format!("{title} ({n})") };
                 ui.painter().text(pos2(r.min.x + 10.0, r.center().y), egui::Align2::LEFT_CENTER, text, font, color);
                 if resp.clicked() {
-                    wb.settings_group = if on { String::new() } else { g.clone() };
+                    wb.settings_group = g.clone();
                 }
             }
         });
@@ -103,14 +106,21 @@ pub fn settings_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect) {
             ui.add_space(16.0);
             ui.label(RichText::new(crate::i18n::t("Nenhuma configuração encontrada")).color(pal.desc));
         }
-        let mut group = String::new();
-        for def in found.iter().filter(|d| only.is_empty() || group_of(d.key) == only) {
-            let g = group_of(def.key);
+        let mut group = "-".to_string();
+        // The page starts with the ones people change most, then has all of them in order.
+        let common = COMMON.iter().filter(|_| only.is_empty() && q.is_empty()).filter_map(|k| all.iter().find(|d| d.key == *k)).map(|d| (d, true));
+        let rest = found.iter().copied().filter(|d| only.is_empty() || group_of(d.key) == only).map(|d| (d, false));
+        for (def, again) in common.chain(rest) {
+            let g = if again { String::new() } else { group_of(def.key) };
             if g != group {
                 ui.add_space(16.0);
                 ui.horizontal(|ui| {
                     ui.add_space(14.0);
-                    ui.label(RichText::new(group_title(&g)).font(style::semibold(26.0)).color(pal.settings_header));
+                    ui.label(
+                        RichText::new(if again { crate::i18n::t("Mais usadas").to_string() } else { group_title(&g) })
+                            .font(style::semibold(26.0))
+                            .color(pal.settings_header),
+                    );
                 });
                 ui.add_space(4.0);
                 group = g;
@@ -119,72 +129,75 @@ pub fn settings_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect) {
             let modified = wb.settings.is_modified(def.key);
             let back = ui.painter().add(egui::Shape::Noop);
             let row = egui::Frame::NONE.inner_margin(egui::Margin { left: 14, right: 14, top: 10, bottom: 12 }).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                let (category, name) = setting_title(def.key);
-                let mut job = egui::text::LayoutJob::default();
-                job.append(&format!("{category}: "), 0.0, egui::TextFormat::simple(style::semibold(style::UI_FONT), pal.desc));
-                job.append(&name, 0.0, egui::TextFormat::simple(style::semibold(style::UI_FONT), pal.settings_header));
-                ui.label(job).on_hover_text(def.key);
-                let describe = |ui: &mut egui::Ui| {
-                    ui.add(egui::Label::new(RichText::new(crate::i18n::tr(def.description)).size(style::UI_FONT).color(pal.fg.gamma_multiply(0.9))).wrap());
-                };
-                let control = 320.0f32.min(ui.available_width());
-                if let Value::Bool(b) = &cur {
-                    // The box sits beside its description.
-                    ui.horizontal_top(|ui| {
-                        let mut v = *b;
-                        let resp = ui.checkbox(&mut v, "");
-                        super::a11y::name(&resp, egui::WidgetType::Checkbox, def.key);
-                        if resp.changed() {
-                            change = Some((def.key.into(), Value::Bool(v)));
-                        }
-                        ui.vertical(|ui| describe(ui));
-                    });
-                    return;
-                }
-                describe(ui);
-                ui.add_space(2.0);
-                match &cur {
-                    Value::String(s) if !def.options.is_empty() || def.key == "workbench.colorTheme" => {
-                        let opts: Vec<String> = if def.key == "workbench.colorTheme" {
-                            wb.theme_labels().into_iter().map(|t| t.0).collect()
-                        } else {
-                            def.options.iter().map(|s| s.to_string()).collect()
-                        };
-                        egui::ComboBox::from_id_salt(def.key).selected_text(s).width(control).show_ui(ui, |ui| {
-                            for o in opts {
-                                if ui.selectable_label(*s == o, &o).clicked() {
-                                    change = Some((def.key.into(), Value::String(o)));
-                                }
+                ui.push_id((def.key, again), |ui| {
+                    ui.set_width(ui.available_width());
+                    let (category, name) = setting_title(def.key);
+                    let mut job = egui::text::LayoutJob::default();
+                    job.append(&format!("{category}: "), 0.0, egui::TextFormat::simple(style::semibold(style::UI_FONT), pal.fg.gamma_multiply(0.9)));
+                    job.append(&name, 0.0, egui::TextFormat::simple(style::semibold(style::UI_FONT), pal.settings_header));
+                    ui.label(job).on_hover_text(def.key);
+                    let describe = |ui: &mut egui::Ui| {
+                        ui.add(egui::Label::new(RichText::new(crate::i18n::tr(def.description)).size(style::UI_FONT).color(pal.fg.gamma_multiply(0.9))).wrap());
+                    };
+                    let control = 320.0f32.min(ui.available_width());
+                    if let Value::Bool(b) = &cur {
+                        // The box sits beside its description.
+                        ui.spacing_mut().item_spacing.x = 5.0;
+                        ui.horizontal_top(|ui| {
+                            let mut v = *b;
+                            let resp = style::checkbox(ui, &pal, &mut v, "");
+                            super::a11y::name(&resp, egui::WidgetType::Checkbox, def.key);
+                            if resp.changed() {
+                                change = Some((def.key.into(), Value::Bool(v)));
                             }
+                            ui.vertical(|ui| describe(ui));
                         });
+                        return;
                     }
-                    Value::String(_) | Value::Number(_) => {
-                        let now = cur.as_str().map(String::from).unwrap_or_else(|| cur.to_string());
-                        let number = cur.is_number();
-                        // What is being typed is kept until the field is left.
-                        let id = egui::Id::new(("setting", def.key));
-                        let mut v = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| now.clone());
-                        let width = if number { 200.0f32.min(control) } else { ui.available_width().min(420.0) };
-                        let resp = style::input(ui, &mut v, "", id, width, &mut []);
-                        super::a11y::text_field(&resp, def.key, &v);
-                        if resp.lost_focus() {
-                            ui.data_mut(|d| d.remove::<String>(id));
-                            // Something that is not a number goes back to what it was.
-                            let typed = if number { parse_number(&v) } else { Some(Value::String(v.clone())) };
-                            if let Some(x) = typed.filter(|_| v != now) {
-                                change = Some((def.key.into(), x));
+                    describe(ui);
+                    ui.add_space(2.0);
+                    match &cur {
+                        Value::String(s) if !def.options.is_empty() || def.key == "workbench.colorTheme" => {
+                            let opts: Vec<String> = if def.key == "workbench.colorTheme" {
+                                wb.theme_labels().into_iter().map(|t| t.0).collect()
+                            } else {
+                                def.options.iter().map(|s| s.to_string()).collect()
+                            };
+                            egui::ComboBox::from_id_salt(def.key).icon(style::combo_arrow).selected_text(s).width(control).show_ui(ui, |ui| {
+                                for o in opts {
+                                    if ui.selectable_label(*s == o, &o).clicked() {
+                                        change = Some((def.key.into(), Value::String(o)));
+                                    }
+                                }
+                            });
+                        }
+                        Value::String(_) | Value::Number(_) => {
+                            let now = cur.as_str().map(String::from).unwrap_or_else(|| cur.to_string());
+                            let number = cur.is_number();
+                            // What is being typed is kept until the field is left.
+                            let id = egui::Id::new(("setting", def.key, again));
+                            let mut v = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| now.clone());
+                            let width = if number { 200.0f32.min(control) } else { ui.available_width().min(420.0) };
+                            let resp = style::input(ui, &mut v, "", id, width, &mut []);
+                            super::a11y::text_field(&resp, def.key, &v);
+                            if resp.lost_focus() {
+                                ui.data_mut(|d| d.remove::<String>(id));
+                                // Something that is not a number goes back to what it was.
+                                let typed = if number { parse_number(&v) } else { Some(Value::String(v.clone())) };
+                                if let Some(x) = typed.filter(|_| v != now) {
+                                    change = Some((def.key.into(), x));
+                                }
+                            } else if resp.has_focus() {
+                                ui.data_mut(|d| d.insert_temp(id, v));
                             }
-                        } else if resp.has_focus() {
-                            ui.data_mut(|d| d.insert_temp(id, v));
+                        }
+                        _ => {
+                            if ui.link(crate::i18n::t("Editar no settings.json")).clicked() {
+                                open_json = true;
+                            }
                         }
                     }
-                    _ => {
-                        if ui.link(crate::i18n::t("Editar no settings.json")).clicked() {
-                            open_json = true;
-                        }
-                    }
-                }
+                });
             });
             let r = row.response.rect;
             let over = ui.rect_contains_pointer(r);
@@ -197,7 +210,7 @@ pub fn settings_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect) {
             if over && modified {
                 let tip = crate::i18n::t("Voltar ao padrão");
                 let b = Rect::from_min_size(pos2(r.max.x - 28.0, r.min.y + 6.0), vec2(22.0, 22.0));
-                let resp = ui.interact(b, egui::Id::new(("reset", def.key)), Sense::click()).on_hover_text(tip).named(tip);
+                let resp = ui.interact(b, egui::Id::new(("reset", def.key, again)), Sense::click()).on_hover_text(tip).named(tip);
                 style::tool_button(ui.painter(), b, &resp, Icon::Discard, &pal);
                 if resp.clicked() {
                     change = Some((def.key.into(), Value::Null));
@@ -210,10 +223,47 @@ pub fn settings_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect) {
         wb.actions.push(Action::Run("workbench.action.openSettingsJson".into(), None));
     }
     if let Some((k, v)) = change {
-        if let Err(e) = wb.settings.set_user(&k, v) {
-            wb.notify(super::Severity::Error, &crate::tf!("Não deu para salvar as configurações: {e}", "Couldn't save settings: {e}"));
+        wb.save_setting(&k, v);
+    }
+}
+
+/// What the settings page shows first.
+const COMMON: &[&str] = &[
+    "workbench.colorTheme",
+    "editor.fontSize",
+    "editor.fontFamily",
+    "files.autoSave",
+    "editor.formatOnSave",
+    "editor.tabSize",
+    "editor.wordWrap",
+    "workbench.language",
+];
+
+impl Workbench {
+    pub(super) fn save_setting(&mut self, key: &str, value: Value) {
+        if let Err(e) = self.settings.set_user(key, value) {
+            self.notify(super::Severity::Error, &crate::tf!("Não deu para salvar as configurações: {e}", "Couldn't save settings: {e}"));
         }
-        wb.pending_settings_apply = true;
+        self.pending_settings_apply = true;
+    }
+
+    /// The parts of the window, to show and hide.
+    pub(super) fn customize_layout(&mut self) {
+        use super::quick_input::PickItem;
+        let t = crate::i18n::t;
+        let shown = |on: bool| if on { t("Aparecendo") } else { t("Escondido") };
+        let side = if self.side_bar_right() { t("À direita") } else { t("À esquerda") };
+        let items = [
+            ("Barra de atividades", shown(self.settings.bool("workbench.activityBar.visible", true)), "workbench.action.toggleActivityBarVisibility"),
+            ("Barra lateral", shown(self.sidebar_visible), "workbench.action.toggleSidebarVisibility"),
+            ("Painel", shown(self.panel_visible), "workbench.action.togglePanel"),
+            ("Chat com a IA", shown(self.chat.visible), "workbench.action.chat.toggle"),
+            ("Barra de status", shown(self.settings.bool("workbench.statusBar.visible", true)), "workbench.action.toggleStatusbarVisibility"),
+            ("Lado da barra lateral", side, "workbench.action.toggleSidebarPosition"),
+            ("Modo zen", shown(self.zen), "workbench.action.toggleZenMode"),
+        ];
+        let items = items.map(|(label, detail, cmd)| PickItem { label: t(label).into(), detail: detail.into(), action: Action::Run(cmd.into(), None) });
+        self.open_picker(t("Personalizar layout"), items.into());
     }
 }
 
@@ -299,35 +349,36 @@ pub fn keybindings_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect) {
 pub fn welcome(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect) {
     let pal = wb.pal.clone();
     ui.painter().rect_filled(rect, 0.0, pal.editor_bg);
-    let w = (rect.width() - 80.0).clamp(280.0, 920.0);
+    let w = ((rect.width() * 0.9).min(1200.0) - 78.0).max(240.0);
     let inner = Rect::from_min_size(pos2(rect.center().x - w / 2.0, rect.min.y), vec2(w, rect.height()));
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner));
     child.set_clip_rect(rect);
     egui::ScrollArea::vertical().auto_shrink([false, false]).id_salt("welcome").show(&mut child, |ui| {
-        ui.add_space((rect.height() * 0.08).clamp(20.0, 72.0));
-        ui.label(RichText::new("Open RustIDE").size(35.0).color(pal.fg));
-        ui.label(RichText::new(crate::i18n::t("Editor de código nativo, feito em Rust.")).size(21.0).color(pal.desc));
-        ui.add_space(28.0);
-        let two = w >= 640.0;
-        let col = if two { (w - 48.0) / 2.0 } else { w };
-        let kb = &wb.keybindings;
+        ui.spacing_mut().item_spacing.y = 0.0;
+        ui.add_space((rect.height() * 0.155).clamp(16.0, 140.0));
+        ui.label(RichText::new("Open RustIDE").font(style::semibold(26.0)).color(pal.fg));
+        ui.label(RichText::new(crate::i18n::t("Editor de código nativo, feito em Rust.")).font(style::semibold(18.0)).color(pal.desc));
+        ui.add_space(18.0);
+        let two = w >= 560.0;
+        let col = if two { w * 0.4615 } else { w };
         let mut acts: Vec<Action> = Vec::new();
         let start = |ui: &mut egui::Ui, acts: &mut Vec<Action>| {
             section_title(ui, &pal, crate::i18n::t("Começar"));
             for (icon, label, cmd) in [
-                (Icon::NewFile, crate::i18n::t("Novo arquivo"), "workbench.action.files.newUntitledFile"),
-                (Icon::GoToFile, crate::i18n::t("Abrir arquivo"), "workbench.action.files.openFile"),
-                (Icon::FolderOpened, crate::i18n::t("Abrir pasta"), "workbench.action.files.openFolder"),
-                (Icon::Terminal, crate::i18n::t("Mostrar todos os comandos"), "workbench.action.showCommands"),
+                ("new-file", crate::i18n::t("Novo arquivo"), "workbench.action.files.newUntitledFile"),
+                ("go-to-file", crate::i18n::t("Abrir arquivo"), "workbench.action.files.openFile"),
+                ("folder-opened", crate::i18n::t("Abrir pasta"), "workbench.action.files.openFolder"),
+                ("source-control", crate::i18n::t("Clonar um repositório"), "git.clone"),
+                ("terminal", crate::i18n::t("Mostrar todos os comandos"), "workbench.action.showCommands"),
             ] {
-                let key = kb.label_for(cmd).unwrap_or_default();
-                if link_row(ui, &pal, Some(icon), label, &key) {
+                if link_row(ui, &pal, Some(icon), label, "") {
                     acts.push(Action::Run(cmd.into(), None));
                 }
             }
-            ui.add_space(24.0);
+            ui.add_space(16.0);
             section_title(ui, &pal, crate::i18n::t("Recentes"));
             if wb.recent.is_empty() {
+                ui.add_space(3.0);
                 ui.label(RichText::new(crate::i18n::t("Nenhuma pasta recente. As pastas que você abrir aparecem aqui.")).color(pal.desc));
             }
             for f in wb.recent.iter().take(5) {
@@ -340,22 +391,18 @@ pub fn welcome(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect) {
         };
         let guide = |ui: &mut egui::Ui, acts: &mut Vec<Action>| {
             section_title(ui, &pal, crate::i18n::t("Personalizar"));
+            ui.add_space(8.0);
             for (icon, title, text, cmd) in [
                 (
-                    Icon::Colors,
-                    crate::i18n::t("Tema de cor"),
-                    crate::i18n::t("Escolha as cores; cada tema aparece enquanto você escolhe."),
-                    "workbench.action.selectTheme",
+                    "chat-sparkle",
+                    crate::i18n::t("Escolha seu provedor de IA"),
+                    crate::i18n::t("Claude, GPT, OpenRouter e outros, com a sua conta."),
+                    "workbench.action.chat.providers",
                 ),
-                (Icon::Extensions, crate::i18n::t("Extensões"), crate::i18n::t("Temas, linguagens e ferramentas do Open VSX."), "workbench.view.extensions"),
+                ("symbol-color", crate::i18n::t("Tema de cor"), crate::i18n::t("Cada tema aparece enquanto você escolhe."), "workbench.action.selectTheme"),
+                ("extensions", crate::i18n::t("Extensões"), crate::i18n::t("Temas, linguagens e ferramentas do Open VSX."), "workbench.view.extensions"),
                 (
-                    Icon::Gear,
-                    crate::i18n::t("Configurações"),
-                    crate::i18n::t("Fonte, salvamento automático, terminal e o resto."),
-                    "workbench.action.openSettings",
-                ),
-                (
-                    Icon::Keyboard,
+                    "keyboard",
                     crate::i18n::t("Atalhos de teclado"),
                     crate::i18n::t("Os mesmos do VS Code, e dá para trocar."),
                     "workbench.action.openGlobalKeybindings",
@@ -364,13 +411,14 @@ pub fn welcome(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect) {
                 if card_row(ui, &pal, icon, title, text) {
                     acts.push(Action::Run(cmd.into(), None));
                 }
-                ui.add_space(8.0);
+                ui.add_space(16.0);
             }
         };
         if two {
             ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
                 ui.allocate_ui(vec2(col, 0.0), |ui| ui.vertical(|ui| start(ui, &mut acts)));
-                ui.add_space(48.0);
+                ui.add_space(w - 2.0 * col);
                 ui.allocate_ui(vec2(col, 0.0), |ui| ui.vertical(|ui| guide(ui, &mut acts)));
             });
         } else {
@@ -378,25 +426,37 @@ pub fn welcome(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect) {
             ui.add_space(24.0);
             guide(ui, &mut acts);
         }
-        ui.add_space(24.0);
+        // At the bottom of the page, or after the rest when there is no room.
+        ui.add_space((rect.height() - ui.min_rect().height() - 44.0).max(16.0));
+        let label = crate::i18n::t("Mostrar esta página ao abrir");
+        let g = ui.painter().layout_no_wrap(label.into(), FontId::proportional(style::UI_FONT), pal.fg);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 5.0;
+            ui.add_space((w - g.size().x - 26.0) / 2.0);
+            let mut on = wb.settings.string("workbench.startupEditor") != "none";
+            if style::checkbox(ui, &pal, &mut on, label).changed() {
+                acts.push(Action::Run("_rustide.welcomeOnStartup".into(), Some(on.into())));
+            }
+        });
+        ui.add_space(16.0);
         wb.actions.extend(acts);
     });
 }
 
 fn section_title(ui: &mut egui::Ui, pal: &style::Palette, text: &str) {
-    ui.label(RichText::new(text).size(21.0).color(pal.fg));
-    ui.add_space(8.0);
+    ui.label(RichText::new(text).font(style::semibold(18.0)).color(pal.fg));
+    ui.add_space(5.0);
 }
 
-/// A link with its icon, and a dimmed shortcut or path after it.
-fn link_row(ui: &mut egui::Ui, pal: &style::Palette, icon: Option<Icon>, label: &str, hint: &str) -> bool {
-    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click());
+/// A link with its icon, and a dimmed path after it.
+fn link_row(ui: &mut egui::Ui, pal: &style::Palette, icon: Option<&str>, label: &str, hint: &str) -> bool {
+    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), if icon.is_some() { 30.0 } else { 26.0 }), Sense::click());
     super::a11y::name(&resp, egui::WidgetType::Button, label);
     let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
-    let mut x = r.min.x;
+    let mut x = r.min.x + 2.0;
     if let Some(i) = icon {
-        super::icons::paint(ui.painter(), Rect::from_center_size(pos2(x + 9.0, r.center().y), vec2(18.0, 18.0)), i, pal.link);
-        x += 26.0;
+        super::icons::paint_named(ui.painter(), Rect::from_center_size(pos2(x + 10.0, r.center().y), vec2(20.0, 20.0)), i, pal.link);
+        x += 28.0;
     }
     let text = |ui: &egui::Ui, x: f32, t: &str, color: egui::Color32| {
         let mut job = egui::text::LayoutJob::single_section(t.to_string(), egui::TextFormat::simple(FontId::proportional(style::UI_FONT), color));
@@ -410,27 +470,26 @@ fn link_row(ui: &mut egui::Ui, pal: &style::Palette, icon: Option<Icon>, label: 
     if resp.hovered() || resp.has_focus() {
         ui.painter().hline(x..=end, r.center().y + 8.0, egui::Stroke::new(1.0_f32, pal.link));
     }
-    if super::quick_input::looks_like_shortcut(hint) {
-        style::kbd(ui.painter(), pos2(end + 14.0 + style::kbd_width(ui.painter(), hint), r.center().y), hint, pal);
-    } else if !hint.is_empty() {
-        text(ui, end + 14.0, hint, pal.desc);
+    if !hint.is_empty() {
+        text(ui, end + 16.0, hint, pal.fg);
     }
     resp.clicked()
 }
 
 /// A tile with an icon, a title and what it is for.
-fn card_row(ui: &mut egui::Ui, pal: &style::Palette, icon: Icon, title: &str, text: &str) -> bool {
-    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 58.0), Sense::click());
+fn card_row(ui: &mut egui::Ui, pal: &style::Palette, icon: &str, title: &str, text: &str) -> bool {
+    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 59.0), Sense::click());
     super::a11y::name(&resp, egui::WidgetType::Button, title);
     let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
-    let hot = resp.hovered() || resp.has_focus();
-    let edge = egui::Stroke::new(1.0_f32, if resp.has_focus() { pal.focus } else { pal.card_border });
-    let fill = if hot { style::over(pal.list_hover, pal.widget_bg) } else { pal.widget_bg };
-    ui.painter().rect(r, style::RADIUS_MEDIUM, fill, edge, egui::StrokeKind::Inside);
-    super::icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 24.0, r.center().y), vec2(20.0, 20.0)), icon, pal.link);
+    let fill = if resp.hovered() { style::over(pal.list_hover, pal.widget_bg) } else { pal.widget_bg };
+    ui.painter().rect_filled(r, style::RADIUS_MEDIUM, fill);
+    if resp.has_focus() {
+        ui.painter().rect_stroke(r, style::RADIUS_MEDIUM, egui::Stroke::new(1.0_f32, pal.focus), egui::StrokeKind::Inside);
+    }
+    super::icons::paint_named(ui.painter(), Rect::from_center_size(pos2(r.min.x + 16.0, r.min.y + 17.0), vec2(20.0, 20.0)), icon, pal.link);
     let p = ui.painter().with_clip_rect(r.shrink(6.0));
-    p.text(pos2(r.min.x + 48.0, r.min.y + 20.0), egui::Align2::LEFT_CENTER, title, style::semibold(14.0), pal.fg);
-    p.text(pos2(r.min.x + 48.0, r.min.y + 39.0), egui::Align2::LEFT_CENTER, text, FontId::proportional(style::UI_FONT), pal.desc);
+    p.text(pos2(r.min.x + 34.0, r.min.y + 17.0), egui::Align2::LEFT_CENTER, title, style::semibold(style::UI_FONT), pal.fg);
+    p.text(pos2(r.min.x + 34.0, r.min.y + 38.0), egui::Align2::LEFT_CENTER, text, FontId::proportional(style::UI_FONT), pal.fg);
     resp.clicked()
 }
 
@@ -669,37 +728,36 @@ fn extension_features(ui: &mut egui::Ui, pal: &style::Palette, e: &rustide_exten
 pub fn empty_group(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect) {
     let pal = wb.pal.clone();
     ui.painter().rect_filled(rect, 0.0, pal.editor_bg);
-    let faint = pal.desc;
     let rows = [
-        (crate::i18n::t("Mostrar todos os comandos"), "workbench.action.showCommands"),
-        (crate::i18n::t("Ir para o arquivo"), "workbench.action.quickOpen"),
-        (crate::i18n::t("Localizar nos arquivos"), "workbench.view.search"),
-        (crate::i18n::t("Mostrar ou esconder terminal"), "workbench.action.terminal.toggleTerminal"),
+        ("chat-sparkle", crate::i18n::t("Abrir o chat"), "workbench.action.chat.toggle"),
+        ("list-selection", crate::i18n::t("Mostrar todos os comandos"), "workbench.action.showCommands"),
+        ("search", crate::i18n::t("Localizar nos arquivos"), "workbench.view.search"),
     ];
-    let mark = (rect.width().min(rect.height()) * 0.35).clamp(0.0, 160.0);
-    let open = wb.folder.is_none();
-    let tall = mark + 24.0 + rows.len() as f32 * 26.0 + if open { 44.0 } else { 0.0 };
+    // Beside other groups only the mark is shown, as in VS Code.
+    let alone = wb.groups.len() == 1 && rect.height() > 478.0;
+    let w = (rect.width() - 48.0).min(if alone { 320.0 } else { 200.0 });
+    let mark = w.min(256.0).min(rect.height() - 70.0);
+    let tall = mark + if alone { 24.0 + rows.len() as f32 * 28.0 } else { 0.0 };
     let mut y = rect.center().y - tall / 2.0;
-    let p = ui.painter().with_clip_rect(rect);
-    if mark >= 60.0 {
-        super::chrome::paint_mark_faint(&p, Rect::from_center_size(pos2(rect.center().x, y + mark / 2.0), vec2(mark, mark)), &pal);
-        y += mark + 24.0;
+    if mark >= 40.0 {
+        super::chrome::paint_mark_faint(ui.painter(), Rect::from_center_size(pos2(rect.center().x, y + mark / 2.0), vec2(mark, mark)), &pal);
     }
-    if rect.width() > 280.0 {
-        for (label, cmd) in rows {
-            let x = rect.center().x + 34.0;
-            p.text(pos2(x, y + 13.0), egui::Align2::RIGHT_CENTER, label, FontId::proportional(style::UI_FONT), faint);
-            if let Some(k) = wb.keybindings.label_for(cmd) {
-                style::kbd(&p, pos2(x + 12.0 + style::kbd_width(&p, &k), y + 13.0), &k, &pal);
-            }
-            y += 26.0;
+    y += mark + 24.0;
+    for (icon, label, cmd) in rows.into_iter().filter(|_| alone && w > 240.0) {
+        let r = Rect::from_min_size(pos2(rect.center().x - w / 2.0, y), vec2(w, 28.0));
+        y += 28.0;
+        let resp = ui.interact(r, egui::Id::new(("watermark", cmd)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+        super::a11y::name(&resp, egui::WidgetType::Button, label);
+        if resp.hovered() || resp.has_focus() {
+            ui.painter().rect_filled(r, style::RADIUS_SMALL, pal.surface);
         }
-    }
-    if open {
-        let r = Rect::from_center_size(pos2(rect.center().x, y + 28.0), vec2(160.0, 26.0));
-        let mut c = ui.new_child(egui::UiBuilder::new().max_rect(r));
-        if primary_button(&mut c, &pal, crate::i18n::t("Abrir pasta")) {
-            wb.actions.push(Action::Run("workbench.action.files.openFolder".into(), None));
+        super::icons::paint_named(ui.painter(), Rect::from_center_size(pos2(r.min.x + 16.0, r.center().y), vec2(16.0, 16.0)), icon, pal.desc);
+        ui.painter().text(pos2(r.min.x + 32.0, r.center().y), egui::Align2::LEFT_CENTER, label, FontId::proportional(style::UI_FONT), pal.fg);
+        if let Some(k) = wb.keybindings.label_for(cmd) {
+            style::kbd(ui.painter(), pos2(r.max.x - 8.0, r.center().y), &k, &pal);
+        }
+        if resp.clicked() {
+            wb.actions.push(Action::Run(cmd.into(), None));
         }
     }
 }
@@ -719,6 +777,9 @@ fn group_title(g: &str) -> String {
         "extensions" => crate::i18n::t("Extensões").into(),
         "update" => crate::i18n::t("Atualizações").into(),
         "debug" => crate::i18n::t("Depuração").into(),
+        "ai" => crate::i18n::t("IA").into(),
+        "testing" => crate::i18n::t("Testes").into(),
+        "remote" => crate::i18n::t("Outros computadores").into(),
         other => capitalize(other),
     }
 }

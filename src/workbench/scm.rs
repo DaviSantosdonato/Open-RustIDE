@@ -30,9 +30,9 @@ pub struct ScmState {
     pub busy: Option<String>,
     pub error: Option<String>,
     rx: Option<Receiver<ScmMsg>>,
-    /// The repository of another computer, being looked for; the flag is `no_git`.
+    /// The repository, being looked for; the flag is `no_git`.
     opening: Option<Receiver<(Option<Repository>, bool)>>,
-    /// Files whose text in the last commit is wanted from another computer, and the ones on the way.
+    /// Files whose text in the last commit is wanted, and the ones on the way.
     wanted: Vec<PathBuf>,
     heads: Option<Receiver<Vec<HeadText>>>,
     pending_refresh: bool,
@@ -49,19 +49,27 @@ impl ScmState {
         }
         let gp = settings.string("git.path");
         let folder = folder.to_path_buf();
-        let far = rustide_rpc::ssh::place(&folder).is_some();
         let look = move || {
             let r = Repository::open(&folder, Some(&gp));
             let no_git = r.is_none() && gp.is_empty() && !super::wsl::has_program(&folder, "git");
             (r, no_git)
         };
-        if far {
-            // It may take long to answer, and the window does not wait for it.
-            let (tx, rx) = channel();
-            std::thread::spawn(move || tx.send(look()));
-            self.opening = Some(rx);
-        } else {
-            self.opened(look());
+        // Starting Git takes tens of milliseconds, and much more on another computer: the window
+        // does not wait for it.
+        let (tx, rx) = channel();
+        std::thread::spawn(move || tx.send(look()));
+        self.opening = Some(rx);
+    }
+
+    /// Whether the repository of the folder is still being looked for.
+    pub fn opening(&self) -> bool {
+        self.opening.is_some()
+    }
+
+    /// Waits for the repository, for what needs it right after the folder opens.
+    pub fn wait(&mut self) {
+        if let Some(found) = self.opening.take().and_then(|r| r.recv().ok()) {
+            self.opened(found);
         }
     }
 
@@ -75,8 +83,8 @@ impl ScmState {
         }
     }
 
-    /// Brings what was asked from another computer to the files open.
-    pub fn far_tick(&mut self, docs: &mut std::collections::BTreeMap<u64, Document>) {
+    /// Takes the repository found and brings the texts of the last commit to the files open.
+    pub fn tick(&mut self, docs: &mut std::collections::BTreeMap<u64, Document>) {
         if let Some(found) = self.opening.as_ref().and_then(|r| r.try_recv().ok()) {
             self.opening = None;
             self.opened(found);
@@ -196,17 +204,10 @@ impl ScmState {
         logs
     }
 
-    pub fn load_head(&mut self, path: &Path, doc: &mut Document) {
+    pub fn load_head(&mut self, path: &Path) {
         if let Some(repo) = self.repo() {
-            if path.starts_with(&repo.root) {
-                if rustide_rpc::ssh::place(path).is_some() {
-                    if !self.wanted.iter().any(|p| p == path) {
-                        self.wanted.push(path.into());
-                    }
-                    return;
-                }
-                doc.head_text = head(&repo, path);
-                doc.hunks_version = 0;
+            if path.starts_with(&repo.root) && !self.wanted.iter().any(|p| p == path) {
+                self.wanted.push(path.into());
             }
         }
     }

@@ -180,6 +180,7 @@ impl Chat {
             }
             got.is_none() && !wait
         });
+        self.preparing.append(&mut list);
     }
 
     /// A made-up conversation for screenshots of the interface (`--screenshot ... chat`).
@@ -1042,6 +1043,21 @@ mod tests {
             status,
             changes: Vec::new(),
         }
+    }
+
+    #[test]
+    fn an_image_that_takes_long_is_not_lost() {
+        let mut chat = Chat::new(&eframe::egui::Context::default());
+        let (go, wait) = channel::<()>();
+        chat.attach(move |_| {
+            let _ = wait.recv();
+            vec!["foto.png".into()]
+        });
+        chat.attached(false);
+        assert!(chat.images.is_empty());
+        go.send(()).unwrap();
+        chat.attached(true);
+        assert_eq!(chat.images, [PathBuf::from("foto.png")]);
     }
 
     #[test]

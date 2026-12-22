@@ -26,7 +26,7 @@ O trabalho anda em ciclos curtos: inspecionar, entender, achar o problema, plane
 - Falta medir: busca no projeto inteiro em disco e tempo de abertura a frio (após reiniciar).
 - Comparação com outros editores na mesma máquina e nas mesmas condições, com o método publicado. Nenhuma afirmação de "mais rápido" sem esse número.
 - Árvore de pedaços para tirar o custo linear de desfazer (≈ 120 µs em 10 MB) e o pico da compactação (16 ms).
-- Reduzir o primeiro quadro (≈ 290 ms, atlas de fontes).
+- Primeiro quadro: medido por dentro. O Git saiu do caminho; sem pasta, quase todo o tempo que resta (≈ 400 de 440 ms) é a criação da janela e o driver de vídeo. Baixar disso exige trocar a camada de janela.
 
 ## Ciclo 4 — Edição profissional
 

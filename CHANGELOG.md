@@ -2,6 +2,12 @@
 
 ## v0.4
 
+- **Mais perto do VS Code, tela por tela:** as configurações e os atalhos abrem em uma janela por cima do editor (Esc fecha, **Abrir como aba** volta ao jeito antigo, e `workbench.editor.useModal` desliga), com as **Mais usadas** no começo. Foram refeitas a tela de boas-vindas, a do editor vazio, a paleta de comandos e a lista de extensões.
+- **Personalizar layout,** no alto da janela: esconde as barras ou troca a lateral de lado.
+- A tela de boas-vindas pode deixar de abrir sozinha, pela caixa no pé dela ou por `workbench.startupEditor`.
+- **Abre mais rápido com um projeto:** o Git é lido em segundo plano. Números em `docs/BENCHMARKS.md`.
+- Corrigido: uma imagem que demorava a ser preparada, como uma foto grande, sumia em vez de entrar no chat.
+- Corrigido: links fora da linha do texto nas páginas das extensões.
 - **Pastas de outro computador, por SSH:** **Arquivo > Abrir pasta de outro computador (SSH)...**. O terminal, as tarefas, o Git, os testes, as linguagens, os depuradores e os comandos da IA rodam lá. O editor trabalha em uma cópia e mantém os dois lados iguais: o que mudou nos dois espera a sua escolha, e o que você salva sem conexão vai quando ela voltar. Usa o `ssh` do sistema, com o seu `~/.ssh/config`, chaves e senhas. Testado do Windows para um Ubuntu. Veja `docs/SSH.md`.
 - **Conflitos do Git em três painéis:** a versão atual e a que chega, alinhadas, e o resultado embaixo, que é o próprio editor. Dá para aceitar um lado, os dois ou escrever, ir de um conflito ao outro e concluir, o que salva e prepara o arquivo. Vale para merge, rebase e cherry-pick. `git.mergeEditor` desliga. Veja `docs/CONFLITOS.md`.
 - Um arquivo que ainda tem conflitos marcados pede confirmação antes de ser preparado, e o commit espera todos serem resolvidos. **Preparar todas**, em Alterações em conflito, agora prepara os arquivos dessa lista.

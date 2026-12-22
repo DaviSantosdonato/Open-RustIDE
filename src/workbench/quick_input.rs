@@ -300,7 +300,8 @@ pub fn show(wb: &mut Workbench, ctx: &egui::Context) {
     let pal = wb.pal.clone();
     let screen = ctx.screen_rect();
     let w = 600.0f32.min(screen.width() * 0.62).max(360.0).min(screen.width() - 20.0);
-    let pos = pos2(screen.center().x - w / 2.0, screen.min.y + super::style::TITLEBAR_HEIGHT + 4.0);
+    let pos = pos2(screen.center().x - w / 2.0, screen.min.y + 6.0);
+    let room = (screen.height() * 0.42 - 41.0).clamp(110.0, 440.0);
     let entries = wb.quick_entries(ctx);
     let (up, down, enter, esc) =
         ctx.input(|i| (i.key_pressed(Key::ArrowUp), i.key_pressed(Key::ArrowDown), i.key_pressed(Key::Enter), i.key_pressed(Key::Escape)));
@@ -418,7 +419,7 @@ pub fn show(wb: &mut Workbench, ctx: &egui::Context) {
                 if live.as_ref().is_some_and(|l| l.input) {
                     return;
                 }
-                egui::ScrollArea::vertical().max_height(440.0).show(ui, |ui| {
+                egui::ScrollArea::vertical().max_height(room).show(ui, |ui| {
                     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
                     for (i, Entry { label, detail, hl, action, icon }) in entries.iter().enumerate().take(300) {
                         if *icon == EntryIcon::Separator {

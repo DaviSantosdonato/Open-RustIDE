@@ -48,7 +48,6 @@ pub enum Icon {
     SymModule,
     SymConstant,
     SymHeading,
-    FolderOpened,
     ArrowUp,
     ArrowDown,
     CaseSensitive,
@@ -73,8 +72,6 @@ pub enum Icon {
     Terminal,
     DebugStart,
     Restore,
-    Colors,
-    Keyboard,
 }
 
 /// The Codicon drawn for each UI icon.
@@ -120,7 +117,6 @@ fn codicon(icon: Icon) -> &'static str {
         Icon::SymModule => "symbol-namespace",
         Icon::SymConstant => "symbol-constant",
         Icon::SymHeading => "symbol-string",
-        Icon::FolderOpened => "folder-opened",
         Icon::CaseSensitive => "case-sensitive",
         Icon::PreserveCase => "preserve-case",
         Icon::WholeWord => "whole-word",
@@ -143,8 +139,6 @@ fn codicon(icon: Icon) -> &'static str {
         Icon::Terminal => "terminal",
         Icon::DebugStart => "debug-start",
         Icon::Restore => "screen-normal",
-        Icon::Colors => "symbol-color",
-        Icon::Keyboard => "keyboard",
     }
 }
 
@@ -420,7 +414,7 @@ mod tests {
 
     #[test]
     fn every_ui_icon_has_a_glyph() {
-        for i in (0..=Icon::Keyboard as u8).map(|i| unsafe { std::mem::transmute::<u8, Icon>(i) }) {
+        for i in (0..=Icon::Restore as u8).map(|i| unsafe { std::mem::transmute::<u8, Icon>(i) }) {
             let c = codicon_char(codicon(i)).unwrap_or_else(|| panic!("{i:?} has no Codicon"));
             assert!(rasterize_glyph(CODICON_TTF, c, 16).is_some_and(|g| g.pixels.iter().any(|p| p.a() > 100)), "{i:?} is blank");
         }

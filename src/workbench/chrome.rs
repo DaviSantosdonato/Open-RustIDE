@@ -181,7 +181,7 @@ pub fn title_bar(wb: &mut Workbench, ctx: &egui::Context) {
             });
             // Command center: centred when there is room, otherwise right after the menus.
             let buttons_w = if wb.custom_frame { window_buttons(ui, r, &pal) } else { 0.0 };
-            let right_reserved = 118.0 + buttons_w;
+            let right_reserved = 144.0 + buttons_w;
             let mut cw = 600.0f32.min(r.width() * 0.38);
             let mut cx = r.center().x - cw / 2.0;
             // Room on the left of it for the Back and Forward arrows.
@@ -256,6 +256,7 @@ pub fn title_bar(wb: &mut Workbench, ctx: &egui::Context) {
                     "workbench.action.togglePanel",
                     crate::i18n::t("Mostrar ou esconder painel (Ctrl+J)"),
                 ),
+                ("layout", "workbench.action.customizeLayout", crate::i18n::t("Personalizar layout")),
                 (
                     match (wb.side_bar_right(), wb.sidebar_visible) {
                         (false, true) => "layout-sidebar-left",

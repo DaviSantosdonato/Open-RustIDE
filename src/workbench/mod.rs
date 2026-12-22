@@ -30,6 +30,7 @@ pub mod markdown;
 pub mod marketplace;
 mod media;
 pub mod merge_view;
+pub mod modal;
 mod more;
 pub mod outline;
 pub mod panel;
@@ -218,6 +219,7 @@ pub struct Workbench {
     pub panel_height: f32,
     pub panel_maximized: bool,
     pub quick: Option<quick_input::QuickInput>,
+    pub modal: modal::Modal,
     pub find: editor_view::FindState,
     pub search: sidebar::SearchState,
     pub scm: scm::ScmState,
@@ -484,6 +486,7 @@ impl Workbench {
             ext_sections: [true; 3],
             history_open: true,
             settings_group: String::new(),
+            modal: Default::default(),
             ext_features: false,
             explorer_open_editors: false,
             explorer_outline: false,
@@ -519,7 +522,7 @@ impl Workbench {
         if wb.screenshot.is_some() {
             wb.prepare_screenshot_scene(&scene);
         }
-        if !restored && wb.groups[0].tabs.is_empty() {
+        if !restored && scene != "vazio" && wb.groups[0].tabs.is_empty() && wb.settings.string("workbench.startupEditor") != "none" {
             wb.groups[0].tabs.push(Tab::Welcome);
         }
         wb
@@ -680,6 +683,11 @@ impl Workbench {
                 self.actions.push(Action::Run("merge.goToNextUnhandledConflict".into(), None));
             }
             "configuracoes" => self.show_tab(Tab::Settings, false),
+            "atalhos" => self.show_tab(Tab::Keybindings, false),
+            "vazio" => {
+                self.groups[0].tabs.clear();
+                self.panel_visible = false;
+            }
             "provedor" => {
                 self.panel_visible = false;
                 self.providers.show_example();
@@ -1063,6 +1071,9 @@ impl Workbench {
         self.recent.truncate(12);
         self.folder = Some(folder.clone());
         self.scm.open(&folder, &self.settings);
+        if self.screenshot.is_some() {
+            self.scm.wait();
+        }
         self.debug.load_launch(&folder);
         self.log("Open RustIDE", &format!("Pasta aberta: {}", folder.display()));
     }
@@ -1287,7 +1298,7 @@ impl Workbench {
                         d.ed.block_comment = t.1.clone();
                     }
                 }
-                self.scm.load_head(&path, self.docs.get_mut(&id).unwrap());
+                self.scm.load_head(&path);
                 id
             }
         };
@@ -1352,6 +1363,12 @@ impl Workbench {
     }
 
     pub fn show_tab(&mut self, tab: Tab, preview: bool) {
+        if !self.open_modal(&tab) {
+            self.insert_tab(tab, preview);
+        }
+    }
+
+    pub(crate) fn insert_tab(&mut self, tab: Tab, preview: bool) {
         let preview = preview && self.settings.bool("workbench.editor.enablePreview", true);
         let g = &mut self.groups[self.active_group];
         if let Some(i) = g.tabs.iter().position(|t| *t == tab) {
@@ -1630,7 +1647,7 @@ impl Workbench {
         let text_input =
             ctx.memory(|m| m.focused()).map(|id| Some(id) != Some(editor_view::editor_id()) && Some(id) != Some(panel::terminal_id())).unwrap_or(false);
         match key {
-            "editorTextFocus" | "editorFocus" if self.focus == Focus::Editor && self.quick.is_none() && !text_input && self.dialog.is_none() => t(),
+            "editorTextFocus" | "editorFocus" if self.focus == Focus::Editor && !text_input && !self.covered() => t(),
             "inputFocus" if text_input => t(),
             "terminalFocus" if self.focus == Focus::Terminal => t(),
             "inDebugMode" if self.debug.active() => t(),
@@ -1661,7 +1678,7 @@ impl Workbench {
                 key: name,
             };
             // The terminal keeps most keys (VS Code's commandsToSkipShell lets these through).
-            if self.focus == Focus::Terminal && self.panel_visible && self.panel_view == PanelView::Terminal && self.quick.is_none() {
+            if self.focus == Focus::Terminal && self.panel_visible && self.panel_view == PanelView::Terminal && !self.covered() {
                 let mut seq = self.chord.clone();
                 seq.push(combo.clone());
                 let skip = matches!(
@@ -1755,13 +1772,13 @@ impl Workbench {
         for l in scm_logs {
             self.log("Git", &l);
         }
-        self.scm.far_tick(&mut self.docs);
+        self.scm.tick(&mut self.docs);
         let heads = self.scm.take_head_requests();
         if heads {
             let ids: Vec<u64> = self.docs.keys().copied().collect();
             for id in ids {
                 if let Some(p) = self.docs[&id].path.clone() {
-                    self.scm.load_head(&p, self.docs.get_mut(&id).unwrap());
+                    self.scm.load_head(&p);
                 }
             }
         }
@@ -1969,6 +1986,7 @@ impl eframe::App for Workbench {
             self.main_area(ui);
         });
         more::peek_widget(self, ctx);
+        modal::show(self, ctx);
         quick_input::show(self, ctx);
         chrome::dialogs(self, ctx);
         ssh::show(self, ctx);

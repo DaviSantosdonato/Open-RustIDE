@@ -19,6 +19,7 @@
 
 ## O que já funciona
 
+- **A cara do VS Code:** as medidas e as cores de cada tela vêm do código oficial dele. As configurações e os atalhos abrem em uma janela por cima do editor, e o botão **Personalizar layout** esconde ou muda de lado as barras.
 - **Editor:** vários cursores, seleção que cresce, comentar, ordenar e transformar linhas, snippets, buscar e substituir (mantendo maiúsculas), minimapa, dobra de código, quebra de linha e modo zen.
 - **Projeto:** explorador de arquivos, abas que se arrastam e se fixam, editores lado a lado, comparar arquivos, abrir arquivo ou símbolo pelo nome (Ctrl+P e Ctrl+T), paleta de comandos e busca em todos os arquivos, com substituição.
 - **Linguagens:** erros e avisos, sugestões, ir para a definição ou só espiar, referências, quem chama a função, renomear, formatar ao salvar, organizar importações, cores pelo sentido do código e **Run** ao lado de cada teste, pelo protocolo LSP. Basta ter instalado o servidor da linguagem, como o rust-analyzer.
@@ -36,7 +37,7 @@
 - **Sugestões de código com IA:** Alt+\\ pede, Tab aceita. Também escreve a mensagem do commit.
 - **Rattle:** suporte nativo à linguagem verificada Rattle (`.rt`) e às provas em AnTT (`.antt`), com verificação pelo Bazel. Veja o [exemplo](docs/exemplos/rattle).
 - **Rattle para as IAs:** um servidor MCP embutido. Claude Code, Codex e outros assistentes leem os contratos, conferem as provas e consultam a documentação oficial do Rattle. Para compilar e provar, precisa do Bazel e do Rattle instalados no Linux ou no WSL. [Como ligar](docs/MCP.md).
-- **Do seu jeito:** `settings.json`, `keybindings.json`, `launch.json` e `tasks.json`, perfis, e interface em português ou inglês. O visual segue as medidas e os temas do VS Code (**Dark 2026**, **Light 2026** e **Modern**), e os temas **Open World** continuam na lista.
+- **Do seu jeito:** `settings.json`, `keybindings.json`, `launch.json` e `tasks.json`, perfis, e interface em português ou inglês. Os temas do VS Code vêm junto (**Dark 2026**, **Light 2026** e **Modern**), e os temas **Open World** continuam na lista.
 
 ## Telas
 
@@ -56,7 +57,11 @@
 
 | Extensões | Configurações |
 | --- | --- |
-| ![Página de uma extensão, com logo, nota e descrição](docs/imagens/loja.png) | ![Configurações com o índice ao lado](docs/imagens/configuracoes.png) |
+| ![Página de uma extensão, com logo, nota e descrição](docs/imagens/loja.png) | ![Configurações em uma janela sobre o editor](docs/imagens/configuracoes.png) |
+
+| Paleta de comandos | Atalhos de teclado |
+| --- | --- |
+| ![A paleta de comandos aberta sobre o editor](docs/imagens/paleta.png) | ![Os atalhos em uma janela sobre o editor](docs/imagens/atalhos.png) |
 
 | Tema claro | Boas-vindas |
 | --- | --- |

@@ -227,7 +227,7 @@ impl Workbench {
             let msg: Value = serde_json::from_str(&body).unwrap_or(Value::String(body));
             self.ext_notify("webviewMessage", json!({ "id": id, "msg": msg }));
         }
-        let covered = self.quick.is_some() || self.dialog.is_some() || ctx.memory(|m| m.any_popup_open());
+        let covered = self.covered() || ctx.memory(|m| m.any_popup_open());
         let shown = std::mem::take(&mut self.webviews.shown);
         #[cfg(target_os = "linux")]
         if !shown.is_empty() || self.webviews.panels.iter().any(|w| w.view.is_some()) {

@@ -32,7 +32,7 @@ pub fn show(wb: &mut Workbench, ui: &mut egui::Ui) {
     for (i, (view, label)) in tabs.into_iter().enumerate() {
         let active = i == current;
         let count = if view == PanelView::Problems && problems > 0 { problems.to_string() } else { String::new() };
-        let g = ui.painter().layout_no_wrap(label.into(), style::semibold(style::LABEL_FONT), pal.desc);
+        let g = ui.painter().layout_no_wrap(label.into(), FontId::proportional(style::UI_FONT), pal.desc);
         let extra = if count.is_empty() { 0.0 } else { 12.0 + (count.len() as f32 * 6.0).max(12.0) };
         let r = Rect::from_min_size(pos2(x, tr.min.y), vec2((g.size().x + 32.0 + extra).round(), tr.height()));
         let resp = ui.interact(r, egui::Id::new(("panel-tab", label)), Sense::click());
@@ -175,7 +175,7 @@ fn output_view(wb: &mut Workbench, ui: &mut egui::Ui, title: Rect) {
     // Channel picker in the title bar.
     let picker = Rect::from_min_size(pos2(title.max.x - 330.0, title.min.y + 6.0), vec2(170.0, 22.0));
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(picker).id_salt("output-channel"));
-    egui::ComboBox::from_id_salt("output-channel-box").selected_text(&wb.output_channel).width(160.0).show_ui(&mut child, |ui| {
+    egui::ComboBox::from_id_salt("output-channel-box").icon(style::combo_arrow).selected_text(&wb.output_channel).width(160.0).show_ui(&mut child, |ui| {
         for c in &channels {
             ui.selectable_value(&mut wb.output_channel, c.clone(), c);
         }
@@ -436,6 +436,7 @@ fn terminal_pane(wb: &mut Workbench, ui: &mut egui::Ui, body: Rect, index: usize
             m.set_focus_lock_filter(terminal_id(), egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true })
         });
     }
+    let covered = wb.covered();
     let tab = &mut wb.terminals[index];
     // Scrollback with the wheel.
     if ui.rect_contains_pointer(area) {
@@ -516,7 +517,7 @@ fn terminal_pane(wb: &mut Workbench, ui: &mut egui::Ui, body: Rect, index: usize
         }
     }
     // Keyboard to the shell.
-    if focused && wb.quick.is_none() && wb.dialog.is_none() {
+    if focused && !covered {
         let events = ui.input(|i| i.events.clone());
         let app_cursor = tab.term.screen.lock().unwrap().app_cursor;
         for ev in events {

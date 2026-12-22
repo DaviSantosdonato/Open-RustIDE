@@ -154,6 +154,8 @@ pub struct Palette {
     pub status_debug_fg: Color32,
     pub input_fg: Color32,
     pub input_border: Color32,
+    pub check_bg: Color32,
+    pub check_border: Color32,
     pub placeholder: Color32,
     pub option_bg: Color32,
     pub option_border: Color32,
@@ -373,6 +375,8 @@ impl Palette {
             status_hover_fg: or(&["statusBarItem.hoverForeground", "statusBar.foreground"], fg),
             status_debug_fg: g(&["statusBar.debuggingForeground"], [255, 255, 255, 255], [255, 255, 255, 255]),
             input_fg: or(&["input.foreground"], fg),
+            check_bg: or(&["checkbox.background", "input.background"], editor_bg),
+            check_border: or(&["checkbox.border", "input.border"], card_border),
             input_border: or(&["input.border", "settings.textInputBorder"], card_border),
             placeholder: g(&["input.placeholderForeground"], fg_at(fg, 0.5), fg_at(fg, 0.5)),
             option_bg: g(&["inputOption.activeBackground"], [0x00, 0x7f, 0xd4, 0x66], [0x00, 0x90, 0xf1, 0x33]),
@@ -649,7 +653,8 @@ pub fn button_at(p: &Painter, r: Rect, resp: &eframe::egui::Response, text: &str
     }
     let (icon, text) = split_icon(text);
     let room = if icon.is_some() { 20.0 } else { 0.0 };
-    let mut job = eframe::egui::text::LayoutJob::simple_singleline(text.to_string(), FontId::proportional(UI_FONT), fg);
+    let font = FontId::proportional(if r.height() < 20.0 { SMALL_FONT } else { UI_FONT });
+    let mut job = eframe::egui::text::LayoutJob::simple_singleline(text.to_string(), font, fg);
     job.wrap = eframe::egui::text::TextWrapping::truncate_at_width(r.width() - 8.0 - room);
     let g = p.layout_job(job);
     let x = r.center().x - (g.size().x + room) / 2.0;
@@ -657,6 +662,33 @@ pub fn button_at(p: &Painter, r: Rect, resp: &eframe::egui::Response, text: &str
         super::icons::paint_named(p, Rect::from_center_size(pos2(x + 8.0, r.center().y), vec2(16.0, 16.0)), i, fg);
     }
     p.galley(pos2(x + room, r.center().y - g.size().y / 2.0), g, fg);
+}
+
+/// A check box with the measures and the theme colors of VS Code's.
+pub fn checkbox(ui: &mut eframe::egui::Ui, pal: &Palette, on: &mut bool, label: &str) -> eframe::egui::Response {
+    ui.scope(|ui| {
+        let s = ui.spacing_mut();
+        (s.icon_width, s.icon_width_inner) = (18.0, 12.0);
+        let w = &mut ui.visuals_mut().widgets;
+        for v in [&mut w.inactive, &mut w.hovered, &mut w.active] {
+            v.bg_fill = pal.check_bg;
+            v.bg_stroke = eframe::egui::Stroke::new(1.0_f32, pal.check_border);
+        }
+        ui.checkbox(on, label)
+    })
+    .inner
+}
+
+/// The arrow of a list that opens, in place of egui's triangle.
+pub fn combo_arrow(ui: &eframe::egui::Ui, r: Rect, _: &eframe::egui::style::WidgetVisuals, _: bool, _: eframe::egui::AboveOrBelow) {
+    let at = Rect::from_center_size(r.center(), vec2(16.0, 16.0));
+    super::icons::paint_named(ui.painter(), at, "chevron-down", of(ui.ctx()).icon_fg);
+}
+
+/// Where the small button of a list row goes, at the right of `at`.
+pub fn small_button(p: &Painter, at: Rect, text: &str) -> Rect {
+    let w = p.layout_no_wrap(text.to_string(), FontId::proportional(SMALL_FONT), Color32::WHITE).size().x + 12.0;
+    Rect::from_min_size(pos2(at.max.x - w, at.center().y - 9.0), vec2(w, 18.0))
 }
 
 /// `$(check) Commit` as its icon and its text.

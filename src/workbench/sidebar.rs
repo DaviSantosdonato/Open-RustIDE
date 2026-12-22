@@ -966,6 +966,9 @@ fn search(wb: &mut Workbench, ui: &mut egui::Ui) {
 fn scm(wb: &mut Workbench, ui: &mut egui::Ui) {
     let pal = wb.pal.clone();
     let h = header(ui, &pal, crate::i18n::t("Controle de versão"));
+    if wb.scm.opening() {
+        return;
+    }
     if wb.scm.root.is_none() {
         egui::Frame::NONE.inner_margin(egui::Margin::symmetric(20, 8)).show(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(0.0, 10.0);
@@ -1003,17 +1006,21 @@ fn scm(wb: &mut Workbench, ui: &mut egui::Ui) {
     }
     egui::Frame::NONE.inner_margin(egui::Margin { left: 12, right: 12, top: 2, bottom: 8 }).show(ui, |ui| {
         ui.spacing_mut().item_spacing = vec2(0.0, 8.0);
+        // Cut short of the button inside the field.
         let hint = crate::tf!("Mensagem do commit em {}", "Commit message on {}", wb.scm.status.branch);
+        let mut hint = egui::text::LayoutJob::simple_singleline(hint, FontId::proportional(style::UI_FONT), pal.placeholder);
+        hint.wrap = egui::text::TextWrapping::truncate_at_width(ui.available_width() - 36.0);
+        let hint = ui.fonts(|f| f.layout_job(hint));
         let te = ui.add(
             egui::TextEdit::multiline(&mut wb.scm.message)
-                .hint_text(RichText::new(hint).color(pal.desc))
+                .hint_text(hint)
                 .margin(egui::Margin { left: 7, right: 26, top: 5, bottom: 5 })
                 .desired_rows(1)
                 .desired_width(f32::INFINITY),
         );
         wb.scm.input_focused = te.has_focus();
         // The AI writes the message from the changes.
-        let b = Rect::from_center_size(pos2(te.rect.max.x - 13.0, te.rect.min.y + 13.0), vec2(20.0, 20.0));
+        let b = Rect::from_center_size(pos2(ui.max_rect().max.x - 14.0, te.rect.min.y + 8.0), vec2(20.0, 20.0));
         let tip = crate::i18n::t("Escrever a mensagem com a IA");
         if wb.suggest.writing_commit() {
             egui::Spinner::new().size(12.0).color(pal.desc).paint_at(ui, b.shrink(4.0));
@@ -1265,11 +1272,15 @@ fn debug(wb: &mut Workbench, ui: &mut egui::Ui) {
                     if resp.clicked() {
                         wb.actions.push(Action::Run("workbench.action.debug.start".into(), None));
                     }
-                    egui::ComboBox::from_id_salt("launch-config").selected_text(&names[sel]).width(ui.available_width() - 10.0).show_ui(ui, |ui| {
-                        for (i, n) in names.iter().enumerate() {
-                            ui.selectable_value(&mut wb.debug.selected, i, n);
-                        }
-                    });
+                    egui::ComboBox::from_id_salt("launch-config")
+                        .icon(style::combo_arrow)
+                        .selected_text(&names[sel])
+                        .width(ui.available_width() - 10.0)
+                        .show_ui(ui, |ui| {
+                            for (i, n) in names.iter().enumerate() {
+                                ui.selectable_value(&mut wb.debug.selected, i, n);
+                            }
+                        });
                 });
             } else {
                 if primary_button(ui, &pal, crate::i18n::t("Rodar e depurar")) {
@@ -1511,12 +1522,12 @@ const EXT_ROW_HEIGHT: f32 = 72.0;
 
 /// Draws a row and returns the room at its lower right, for a button.
 fn ext_row(ui: &mut egui::Ui, pal: &Palette, r: Rect, e: ExtRow) -> Rect {
-    let logo = Rect::from_min_size(pos2(r.min.x + 16.0, r.min.y + 15.0), vec2(42.0, 42.0));
+    let logo = Rect::from_min_size(pos2(r.min.x + 16.0, r.min.y + 18.0), vec2(36.0, 36.0));
     super::media::logo(ui.painter(), logo, e.logo);
     if e.dim {
         ui.painter().rect_filled(logo, 0.0, pal.sidebar_bg.gamma_multiply(0.5));
     }
-    let (x, mut right) = (logo.max.x + 12.0, r.max.x - 14.0);
+    let (x, mut right) = (logo.max.x + 16.0, r.max.x - 14.0);
     let small = FontId::proportional(style::SMALL_FONT);
     let mut number = |ui: &egui::Ui, icon: Icon, text: String, color: Color32| {
         let g = ui.painter().layout_no_wrap(text, small.clone(), pal.desc);
@@ -1534,7 +1545,7 @@ fn ext_row(ui: &mut egui::Ui, pal: &Palette, r: Rect, e: ExtRow) -> Rect {
     }
     let fg = if e.dim { pal.desc } else { pal.sidebar_fg };
     row_text(ui, x, r.min.y + 17.0, right, e.name, style::semibold(style::UI_FONT), fg);
-    row_text(ui, x, r.min.y + 36.0, r.max.x - 14.0, e.description, FontId::proportional(style::UI_FONT), if e.dim { pal.desc } else { fg });
+    row_text(ui, x, r.min.y + 36.0, r.max.x - 14.0, e.description, FontId::proportional(style::UI_FONT), pal.desc);
     let mut px = x;
     if e.verified {
         icons::paint(ui.painter(), Rect::from_center_size(pos2(px + 6.0, r.min.y + 56.0), vec2(12.0, 12.0)), Icon::Verified, pal.verified);
@@ -1616,10 +1627,10 @@ fn extensions(wb: &mut Workbench, ui: &mut egui::Ui) {
             let g = ui.interact(gear, egui::Id::new(("ext-gear", &e.id)), Sense::click()).on_hover_text(&tip).named(&tip);
             style::tool_button(ui.painter(), gear, &g, Icon::Gear, &pal);
             if let Some(l) = wb.market.updates.get(&id).cloned() {
-                let b = Rect::from_min_max(pos2(gear.min.x - 84.0, at.min.y), pos2(gear.min.x - 6.0, at.max.y));
                 let busy = wb.market.installing.is_some();
-                let resp = ui.interact(b, egui::Id::new(("ext-update", &e.id)), if busy { Sense::hover() } else { Sense::click() });
                 let label = if busy { crate::i18n::t("Baixando...") } else { crate::i18n::t("Atualizar") };
+                let b = style::small_button(ui.painter(), Rect::from_min_max(at.min, pos2(gear.min.x - 6.0, at.max.y)), label);
+                let resp = ui.interact(b, egui::Id::new(("ext-update", &e.id)), if busy { Sense::hover() } else { Sense::click() });
                 super::a11y::name(&resp, egui::WidgetType::Button, crate::tf!("Atualizar {}", "Update {}", e.display_name));
                 style::button_at(ui.painter(), b, &resp, label, !busy);
                 if resp.clicked() {
@@ -1724,8 +1735,7 @@ fn registry_rows(wb: &mut Workbench, ui: &mut egui::Ui, pal: &Palette, list: &[r
         let at = ext_row(ui, pal, r, row);
         let (label, enabled) = wb.install_state(&l.id);
         // Painted by hand: `ui.put` would move the layout cursor up to the button.
-        let w = if enabled { 62.0 } else { 78.0 };
-        let btn = Rect::from_min_max(pos2(at.max.x - w, at.min.y), at.max);
+        let btn = style::small_button(ui.painter(), at, label);
         if enabled {
             let b = ui.interact(btn, egui::Id::new(("registry-install", &l.id)), Sense::click());
             super::a11y::name(&b, egui::WidgetType::Button, format!("{label} {}", l.display_name));

@@ -191,7 +191,8 @@ fn paragraph(ui: &mut egui::Ui, text: &str, size: f32, color: Color32, heading: 
         return;
     }
     // Text runs share one label, so it wraps as one paragraph; links are controls of their own.
-    ui.horizontal_wrapped(|ui| {
+    let top = egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true);
+    ui.allocate_ui_with_layout(vec2(ui.available_width(), 0.0), top, |ui| {
         ui.spacing_mut().item_spacing = vec2(0.0, 3.0);
         ui.spacing_mut().interact_size.y = 0.0;
         let mut job = egui::text::LayoutJob::default();

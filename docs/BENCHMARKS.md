@@ -90,3 +90,24 @@ Testes que não ajudaram:
 | Renderizador wgpu (DirectX 12) | 469–491 ms; só incluir o wgpu já atrasa a janela em ~270 ms e o executável vai a 18,6 MB |
 
 Ficamos com o OpenGL. Abaixo de ~350 ms exigiria trocar a camada de janela, o que fica para depois.
+
+## Abertura, por dentro (2026-12-22, build de release, Windows 11, v0.4)
+
+Perfil limpo. Cada caso foi aberto 5 vezes (7 com arquivo), depois de uma abertura que só aquece o disco; vale a mediana. As duas versões foram medidas em seguida, na mesma máquina. "Primeiro quadro" é a marca `first_frame_ms`.
+
+| Caso | Git lido antes de mostrar | Git em segundo plano |
+|---|---|---|
+| Sem pasta | 451 ms | 439 ms (sem mudança: a diferença é menor que a variação) |
+| Pasta deste repositório | 540 ms | 474 ms |
+| Pasta e um arquivo de 3 mil linhas | 728 ms | 639 ms |
+| O mesmo, com o arquivo desenhado (`frame2_drawn`) | 763 ms | 645 ms |
+
+Marcas em uma cópia temporária do eframe mostraram onde ficam os ≈ 440 ms sem pasta:
+
+- **≈ 190 ms** para criar a janela e o contexto OpenGL.
+- **≈ 40 ms** para montar e entregar o primeiro quadro, contando o editor, as fontes e as texturas.
+- **≈ 200 ms** parados no `wglMakeCurrent` seguinte, enquanto o driver de vídeo prepara a janela.
+
+Com pasta e arquivo, três chamadas ao Git seguravam a janela por mais ≈ 120 ms: achar o repositório, ler o arquivo do último commit e ler de novo. Agora rodam em outra thread.
+
+Não ajudou: entregar um quadro vazio logo que a janela existe, para o driver se preparar enquanto o projeto é lido. O primeiro quadro foi de 444 para 518 ms.
