@@ -1080,3 +1080,103 @@ fn run_a_test_from_its_line() {
     h.state_mut().terminals.clear();
     h.state_mut().lsp.shutdown_all();
 }
+
+/// The tests below need a real Linux that has Git, Rust, rust-analyzer, lldb-dap and debugpy:
+/// `RUSTIDE_WSL=Ubuntu cargo test --bin open-rustide -- --ignored inside_wsl`.
+fn wsl_project(name: &str) -> (String, std::path::PathBuf) {
+    use rustide_rpc::wsl;
+    let distro = std::env::var("RUSTIDE_WSL").expect("RUSTIDE_WSL names the distribution");
+    let at = wsl::Place { distro: distro.clone(), path: "/".into() };
+    let run = |line: &str| {
+        let line = &line.replace("PASTA", &format!("'/tmp/rustide {name}'"));
+        let o = wsl::wsl(&wsl::args(&at, true, &[], &["sh", "-c", line])).output().unwrap();
+        assert!(o.status.success(), "{line}: {}", String::from_utf8_lossy(&o.stderr));
+        String::from_utf8_lossy(&o.stdout).trim().to_string()
+    };
+    run("rm -rf PASTA; mkdir -p PASTA/src");
+    let folder = wsl::to_windows(&distro, &format!("/tmp/rustide {name}"));
+    let main = folder.join("src").join("main.rs");
+    std::fs::write(folder.join("Cargo.toml"), "[package]\nname = \"contas\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[workspace]\n").unwrap();
+    std::fs::write(folder.join(".gitignore"), "target\nCargo.lock\n").unwrap();
+    std::fs::write(folder.join("a.py"), "x = 41\nx += 1\nprint(x)\n").unwrap();
+    std::fs::write(&main, "fn soma(a: i32) -> i32 {\n    a + 1\n}\n\nfn main() {\n    let total = soma(2);\n    println!(\"{total}\");\n}\n").unwrap();
+    run("cd PASTA && git init -q && git add -A && git -c user.name=t -c user.email=t@example.invalid commit -qm inicio && cargo build -q");
+    (distro, folder)
+}
+
+fn wait_wsl(h: &mut Harness<'static, Workbench>, what: &str, done: &dyn Fn(&Workbench) -> bool) {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(90);
+    while !done(h.state()) {
+        if std::time::Instant::now() > until {
+            let wb = h.state();
+            let screens: Vec<String> = wb.terminals.iter().map(|t| t.term.screen.lock().unwrap().text_between((0, 0), (200, 0))).collect();
+            panic!("timed out: {what}\nconsole {:?}\nproblems {:?}\nterminals {screens:#?}", wb.debug.console, wb.problems);
+        }
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(30));
+    }
+    h.run_steps(2);
+}
+
+#[test]
+#[ignore = "needs a WSL distribution with the tools"]
+fn a_folder_inside_wsl() {
+    let _env = setup("wsl");
+    let (distro, folder) = wsl_project("editor");
+    let main = folder.join("src").join("main.rs");
+    std::fs::write(&main, "fn soma(a: i32) -> i32 {\n    a + 1\n}\n\nfn main() {\n    let total: i32 = soma(\"2\");\n    println!(\"{total}\");\n}\n").unwrap();
+
+    let mut h = harness(&folder);
+    let folder = h.state().folder.clone().unwrap();
+    let main = folder.join("src").join("main.rs");
+    assert_eq!(h.state().wsl_place().unwrap().path, "/tmp/rustide editor");
+    h.get_by_label(&format!("WSL: {distro}"));
+    let list = rustide_rpc::wsl::distros();
+    assert!(list.contains(&distro) && !list.iter().any(|d| d.starts_with("docker-desktop")), "{list:?}");
+    assert!(rustide_rpc::wsl::home(&distro).unwrap().is_dir());
+
+    // Git, and what changed.
+    wait_wsl(&mut h, "the change in Git", &|wb| wb.scm.status.changes.iter().any(|c| c.path == main));
+
+    // The language server says where the mistake is, in the file that is open.
+    h.state_mut().open_path(&main, None, false);
+    wait_wsl(&mut h, "the mistake", &|wb| wb.problems.get(&main).is_some_and(|l| l.iter().any(|d| d.range.start.0 == 5)));
+
+    // A task runs in Linux and its mistake is found too.
+    h.state_mut().start_task(&serde_json::json!({"label": "build", "command": "uname; cargo build", "cwd": folder}));
+    wait_wsl(&mut h, "Linux in the terminal", &|wb| {
+        wb.terminals.iter().any(|t| t.term.screen.lock().unwrap().text_between((0, 0), (200, 0)).lines().any(|l| l.trim() == "Linux"))
+    });
+    wait_wsl(&mut h, "the mistake of the task", &|wb| {
+        wb.diag_sources.get(&main).and_then(|s| s.get("task")).is_some_and(|l| l.iter().any(|d| d.range.start.0 == 5))
+    });
+
+    h.state_mut().terminals.clear();
+    h.state_mut().lsp.shutdown_all();
+}
+
+#[test]
+#[ignore = "needs a WSL distribution with the tools"]
+fn debuggers_inside_wsl() {
+    let _env = setup("wsl-depurar");
+    let (_, folder) = wsl_project("depurar");
+    let mut h = harness(&folder);
+    let folder = h.state().folder.clone().unwrap();
+    let main = folder.join("src").join("main.rs");
+    // The debuggers stop at a line and tell the values.
+    let rust =
+        serde_json::json!({"type": "lldb", "request": "launch", "name": "r", "program": "${workspaceFolder}/target/debug/contas", "cwd": "${workspaceFolder}"});
+    let python = serde_json::json!({"type": "debugpy", "request": "launch", "name": "p", "program": "${workspaceFolder}/a.py", "cwd": "${workspaceFolder}", "console": "internalConsole"});
+    for (config, file, line, name, value) in [(rust, main.clone(), 6, "total", "3"), (python, folder.join("a.py"), 2, "x", "42")] {
+        h.state_mut().toggle_breakpoint(&file, line);
+        h.state_mut().start_debugging(Some(config));
+        wait_wsl(&mut h, "the debugger to stop", &|wb| wb.debug.stopped() && !wb.debug.frames.is_empty());
+        let f = h.state().debug.frames[0].clone();
+        assert_eq!(f.path.as_deref(), Some(file.as_path()), "the place is a file Windows opens");
+        wait_wsl(&mut h, "the values", &|wb| wb.debug.variables.values().flatten().any(|v| v.name == name && v.value == value));
+        h.state_mut().debug.client.as_mut().unwrap().disconnect();
+        wait_wsl(&mut h, "the debugger to end", &|wb| !wb.debug.active());
+    }
+    h.state_mut().terminals.clear();
+    h.state_mut().lsp.shutdown_all();
+}

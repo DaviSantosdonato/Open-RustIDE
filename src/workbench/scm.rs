@@ -17,6 +17,8 @@ pub enum ScmMsg {
 pub struct ScmState {
     pub root: Option<PathBuf>,
     pub git: Option<PathBuf>,
+    /// There is no Git where the folder is.
+    pub no_git: bool,
     pub status: RepoStatus,
     pub log: Vec<Commit>,
     pub branches: Vec<String>,
@@ -42,6 +44,8 @@ impl ScmState {
             self.root = Some(r.root.clone());
             self.git = Some(r.git.clone());
             self.pending_refresh = true;
+        } else {
+            self.no_git = gp.is_empty() && !super::wsl::has_program(folder, "git");
         }
     }
 

@@ -92,6 +92,8 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("workbench.action.closeEditorsInGroup", "Exibir: fechar os editores do grupo"),
     ("workbench.action.closeUnmodifiedEditors", "Exibir: fechar os editores salvos"),
     ("workbench.action.openRecent", "Arquivo: abrir recente..."),
+    ("remote-wsl.openFolder", "WSL: abrir pasta no WSL..."),
+    ("workbench.action.remote.showMenu", "WSL: mostrar as opções da conexão"),
     ("workbench.action.toggleZenMode", "Exibir: modo zen"),
     ("workbench.action.reopenClosedEditor", "Exibir: reabrir editor fechado"),
     ("workbench.action.keepEditor", "Exibir: manter editor aberto"),
@@ -522,13 +524,7 @@ impl Workbench {
             }
             "workbench.action.files.openFolder" => {
                 if let Some(f) = rfd::FileDialog::new().pick_folder() {
-                    self.groups = vec![Group::default()];
-                    self.docs.retain(|_, d| d.is_dirty());
-                    let ids: Vec<u64> = self.docs.keys().copied().collect();
-                    for id in ids {
-                        self.groups[0].tabs.push(Tab::Doc(id));
-                    }
-                    self.open_folder(f);
+                    self.replace_folder(f);
                 }
             }
             "workbench.action.closeFolder" => {
@@ -1182,6 +1178,7 @@ impl Workbench {
                     self.actions.push(Action::Run(cmd, args));
                 }
             }
+            c if self.wsl_command(c, args.as_ref()) => {}
             other if self.is_ext_command(other) => {
                 if let Some(h) = self.ext_host.as_mut() {
                     h.execute(other, args);
@@ -1194,9 +1191,11 @@ impl Workbench {
     fn run_command_line(&self) -> Option<String> {
         let d = self.active_doc_id().and_then(|id| self.docs.get(&id))?;
         let p = d.path.as_ref()?.to_string_lossy().into_owned();
+        let linux = self.wsl_place().is_some();
         Some(match d.language.as_str() {
             "rust" => "cargo run".into(),
-            "rattle" | "antt" => super::rattle::command(Path::new(&p), cfg!(windows))?,
+            "rattle" | "antt" => super::rattle::command(Path::new(&p), cfg!(windows) && !linux)?,
+            "python" if linux => format!("python3 \"{p}\""),
             "python" => format!("python \"{p}\""),
             "javascript" => format!("node \"{p}\""),
             "typescript" => format!("npx tsx \"{p}\""),
@@ -1214,11 +1213,9 @@ impl Workbench {
         match cmd {
             "git.init" => {
                 if let Some(f) = self.folder.clone() {
-                    let git = rustide_rpc::which("git").unwrap_or_else(|| "git".into());
-                    let mut c = std::process::Command::new(git);
-                    c.arg("init").current_dir(&f);
-                    rustide_rpc::no_console_window(&mut c);
-                    let _ = c.output();
+                    if let Err(e) = rustide_git::init(&f) {
+                        self.notify(Severity::Error, &crate::tf!("Não deu para criar o repositório: {e}", "Couldn't create the repository: {e}"));
+                    }
                     self.scm.open(&f, &self.settings);
                 }
             }

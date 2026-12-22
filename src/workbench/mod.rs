@@ -48,6 +48,7 @@ pub mod unicode_input;
 pub mod updates;
 pub mod view_map;
 pub mod webview;
+pub mod wsl;
 
 use document::{detect_indentation, Document};
 use eframe::egui::{self, Color32, Context, Event, Key};
@@ -307,6 +308,8 @@ pub struct Workbench {
     pub zen: bool,
     /// Folders opened before, most recent first.
     pub recent: Vec<PathBuf>,
+    /// What was asked of WSL.
+    pub wsl_rx: Option<std::sync::mpsc::Receiver<wsl::Found>>,
     pub problems: BTreeMap<PathBuf, Vec<rustide_lsp::Diagnostic>>,
     /// Open sections of the Extensions view: installed, popular, search results.
     pub ext_sections: [bool; 3],
@@ -466,6 +469,7 @@ impl Workbench {
             suggest_due: None,
             zen: false,
             recent: recent_folders(),
+            wsl_rx: None,
             problems: BTreeMap::new(),
             ext_sections: [true; 3],
             history_open: true,
@@ -646,6 +650,11 @@ impl Workbench {
             }
             // Waits for the language server's inlay hints before the shot (up to 3 minutes).
             "lsp" => self.shot_wait_lsp = Some(Instant::now()),
+            // The open project's tests, run in the terminal.
+            "terminal" => {
+                self.run_in_terminal("cargo test -q", None);
+                self.shot_wait_lsp = Some(Instant::now());
+            }
             "rattle" => {
                 let ex = here.join("docs").join("exemplos").join("rattle");
                 self.open_folder(ex.clone());
@@ -960,7 +969,19 @@ impl Workbench {
         let exclude = rustide_files::glob::GlobSet::from_map(&self.settings.get("files.exclude"));
         self.tree = Some(FileTree::new(&folder, exclude.clone()));
         if self.screenshot.is_none() {
-            self.watcher = Some(Watcher::start(folder.clone(), exclude, Duration::from_millis(1500)));
+            let (exclude, every) = if rustide_rpc::wsl::place(&folder).is_some() {
+                // Each look at a file inside WSL is slow: what tools make by the thousand is left out.
+                let mut skip = self.settings.get("files.exclude");
+                if let Some(m) = skip.as_object_mut() {
+                    for heavy in ["**/target", "**/node_modules", "**/.git/objects"] {
+                        m.insert(heavy.into(), Value::Bool(true));
+                    }
+                }
+                (rustide_files::glob::GlobSet::from_map(&skip), 4000)
+            } else {
+                (exclude, 1500)
+            };
+            self.watcher = Some(Watcher::start(folder.clone(), exclude, Duration::from_millis(every)));
         }
         self.lsp.set_root(&folder);
         self.recent.retain(|f| *f != folder);
@@ -970,6 +991,17 @@ impl Workbench {
         self.scm.open(&folder, &self.settings);
         self.debug.load_launch(&folder);
         self.log("Open RustIDE", &format!("Pasta aberta: {}", folder.display()));
+    }
+
+    /// Opens a folder in place of the current one; only what was not saved stays open.
+    pub fn replace_folder(&mut self, folder: PathBuf) {
+        self.groups = vec![Group::default()];
+        self.docs.retain(|_, d| d.is_dirty());
+        let ids: Vec<u64> = self.docs.keys().copied().collect();
+        for id in ids {
+            self.groups[0].tabs.push(Tab::Doc(id));
+        }
+        self.open_folder(folder);
     }
 
     pub fn close_folder(&mut self) {
@@ -1005,6 +1037,7 @@ impl Workbench {
             match self.settings.get_for("files.eol", Some(lang)).as_str() {
                 Some("\n") => doc.ed.model.eol = rustide_text::Eol::Lf,
                 Some("\r\n") => doc.ed.model.eol = rustide_text::Eol::CrLf,
+                _ if self.wsl_place().is_some() => doc.ed.model.eol = rustide_text::Eol::Lf,
                 _ => {}
             }
         }
@@ -1640,6 +1673,7 @@ impl Workbench {
         self.lsp_tick();
         self.more_tick();
         self.clone_tick();
+        self.wsl_tick();
         self.run_tick(ctx);
         self.ext_more_tick(ctx);
         for g in &mut self.groups {
@@ -1709,7 +1743,8 @@ fn recent_folders() -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = Vec::new();
     // Before 0.4 only the last folder was kept.
     for f in v["recent"].as_array().into_iter().flatten().chain([&v["folder"]]).filter_map(|f| f.as_str()).map(PathBuf::from) {
-        if !out.contains(&f) && f.is_dir() {
+        // Looking at a folder inside WSL would start its Linux.
+        if !out.contains(&f) && (rustide_rpc::wsl::place(&f).is_some() || f.is_dir()) {
             out.push(f);
         }
     }

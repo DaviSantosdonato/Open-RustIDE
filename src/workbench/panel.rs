@@ -230,9 +230,8 @@ fn debug_console(wb: &mut Workbench, ui: &mut egui::Ui) {
 
 impl Workbench {
     pub fn new_terminal(&mut self, cwd: Option<PathBuf>) {
-        let profile = self.settings.string("terminal.integrated.defaultProfile.windows");
-        let (shell, args) = rustide_terminal::default_shell(&profile);
-        self.new_terminal_with(&shell, &args, &[], cwd);
+        let (shell, args, env) = self.default_terminal(cwd.as_deref());
+        self.new_terminal_with(&shell, &args, &env, cwd);
     }
 
     /// A terminal running `shell`, with variables of its own.
@@ -294,8 +293,10 @@ impl Workbench {
 
     /// Runs a command line in a new terminal (tasks, Run Without Debugging).
     pub fn run_in_terminal(&mut self, command: &str, cwd: Option<PathBuf>) {
+        let at = cwd.as_deref().or(self.folder.as_deref()).and_then(rustide_rpc::wsl::place);
         self.new_terminal(cwd);
         if let Some(t) = self.terminals.last() {
+            let command = at.map_or(command.to_string(), |p| rustide_rpc::wsl::localize(command, &p.distro));
             let line = format!("{command}\r");
             t.term.write(line.as_bytes());
         }

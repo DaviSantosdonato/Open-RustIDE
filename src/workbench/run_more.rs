@@ -161,8 +161,10 @@ struct Task {
 }
 
 /// A task of `tasks.json`, with its variables already filled in.
-fn task_from_json(t: &Value) -> Option<Task> {
-    let os = if cfg!(windows) {
+fn task_from_json(t: &Value, wsl: bool) -> Option<Task> {
+    let os = if wsl {
+        "linux"
+    } else if cfg!(windows) {
         "windows"
     } else if cfg!(target_os = "macos") {
         "osx"
@@ -328,11 +330,12 @@ impl Workbench {
         };
         let file = self.active_doc().and_then(|d| d.path.clone());
         let mut tasks: Vec<Task> = Vec::new();
+        let wsl = self.wsl_place().is_some();
         if let Ok(t) = std::fs::read_to_string(f.join(".vscode").join("tasks.json")) {
             match rustide_config::jsonc::parse(&t) {
                 Ok(v) => {
                     let v = rustide_dap::substitute(&v, &f, file.as_deref());
-                    tasks.extend(v["tasks"].as_array().into_iter().flatten().filter_map(task_from_json));
+                    tasks.extend(v["tasks"].as_array().into_iter().flatten().filter_map(|t| task_from_json(t, wsl)));
                 }
                 Err(e) => self.notify(super::Severity::Error, &crate::tf!("O tasks.json tem um erro: {e}", "tasks.json has an error: {e}")),
             }
@@ -377,6 +380,8 @@ impl Workbench {
         }
         self.run.last_task = Some(t.clone());
         let n = self.terminals.len();
+        // As it is going to appear in the terminal.
+        let command = &rustide_rpc::wsl::place(&cwd).map_or(command.to_string(), |p| rustide_rpc::wsl::localize(command, &p.distro));
         self.run_in_terminal(command, Some(cwd.clone()));
         if self.terminals.len() > n {
             let tab = self.terminals.last_mut().unwrap();
@@ -603,12 +608,16 @@ ValueError: valor errado
 
     #[test]
     fn tasks_expressions_and_search() {
-        let t =
-            task_from_json(&json!({"label": "x", "command": "cc", "args": ["a b.c", "-O2", {"value": "z"}], "group": {"kind": "build", "isDefault": true}}));
+        let t = task_from_json(
+            &json!({"label": "x", "command": "cc", "args": ["a b.c", "-O2", {"value": "z"}], "group": {"kind": "build", "isDefault": true}}),
+            false,
+        );
         let t = t.unwrap();
         assert_eq!((t.command.as_str(), t.build, t.default), ("cc \"a b.c\" -O2 z", true, true));
-        assert_eq!(task_from_json(&json!({"type": "npm", "script": "dev"})).unwrap().command, "npm run dev");
-        assert!(task_from_json(&json!({"label": "vazia"})).is_none());
+        assert_eq!(task_from_json(&json!({"type": "npm", "script": "dev"}), false).unwrap().command, "npm run dev");
+        assert!(task_from_json(&json!({"label": "vazia"}), false).is_none());
+        let own = json!({"command": "x", "windows": {"command": "x.exe"}, "linux": {"command": "./x"}});
+        assert_eq!(task_from_json(&own, true).unwrap().command, "./x");
 
         assert_eq!(expression_at("  x = self.a.bc + 1;", 13).as_deref(), Some("self.a.bc"));
         assert_eq!(expression_at("p->next", 4).as_deref(), Some("p->next"));

@@ -56,6 +56,9 @@ pub fn title_bar(wb: &mut Workbench, ctx: &egui::Context) {
                     ui.separator();
                     run(wb, ui, crate::i18n::t("Abrir arquivo..."), "workbench.action.files.openFile");
                     run(wb, ui, crate::i18n::t("Abrir pasta..."), "workbench.action.files.openFolder");
+                    if cfg!(windows) {
+                        run(wb, ui, crate::i18n::t("Abrir pasta no WSL..."), "remote-wsl.openFolder");
+                    }
                     run(wb, ui, crate::i18n::t("Abrir recente..."), "workbench.action.openRecent");
                     run(wb, ui, crate::i18n::t("Fechar pasta"), "workbench.action.closeFolder");
                     ui.separator();
@@ -563,6 +566,22 @@ pub fn status_bar(wb: &mut Workbench, ctx: &egui::Context) {
             };
             let mut x = r.min.x + 8.0;
 
+            // Where the window is: this computer, or a Linux of WSL.
+            let place = wb.wsl_place();
+            if place.is_some() || cfg!(windows) {
+                let menu = Some("workbench.action.remote.showMenu");
+                let under = ui.painter().add(egui::Shape::Noop);
+                let (from, tip) = (x, crate::i18n::t("Abrir uma pasta do WSL"));
+                match &place {
+                    Some(p) => {
+                        let tip = crate::tf!("Esta pasta fica no {} do WSL", "This folder is in {} on WSL", p.distro);
+                        item(ui, &mut x, false, format!("$(remote) WSL: {}", p.distro), &tip, menu);
+                        let b = Rect::from_min_max(pos2(from + 3.0, r.min.y + 2.0), pos2(x - 3.0, r.min.y + 24.0));
+                        ui.painter().set(under, egui::Shape::rect_filled(b, style::RADIUS_SMALL, pal.status_hover));
+                    }
+                    None => item(ui, &mut x, false, "$(remote)".into(), tip, menu),
+                }
+            }
             // The profile in use, when it is not the default one: its folder is where settings are.
             if let Some(p) = wb.settings.user_file.parent().filter(|p| p.parent().is_some_and(|d| d.ends_with("User/profiles"))).and_then(|p| p.file_name()) {
                 item(

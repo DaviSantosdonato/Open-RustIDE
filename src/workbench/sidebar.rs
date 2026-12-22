@@ -976,7 +976,7 @@ fn scm(wb: &mut Workbench, ui: &mut egui::Ui) {
                 if primary_button(ui, &pal, crate::i18n::t("Clonar um repositório")) {
                     wb.actions.push(Action::Run("git.clone".into(), None));
                 }
-            } else if rustide_rpc::which("git").is_none() {
+            } else if wb.scm.no_git {
                 ui.label(RichText::new(crate::i18n::t("O Git não foi encontrado. Instale o Git ou indique o caminho em \"git.path\".")).color(pal.sidebar_fg));
             } else {
                 ui.label(RichText::new(crate::i18n::t("A pasta aberta não tem repositório Git.")).color(pal.sidebar_fg));
