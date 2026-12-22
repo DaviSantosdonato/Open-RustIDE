@@ -390,8 +390,6 @@ Voltar à versão salva	Revert File
 Voltar ao padrão	Reset to default
 Zoom normal	Reset Zoom
 Breakpoints	Breakpoints
-Buscar	Search
-Controle de versão	Source Control
 Editores abertos	Open Editors
 Estrutura	Outline
 Histórico	History
@@ -429,13 +427,8 @@ Abrir recente...	Open Recent...
 IA	AI
 Abrir pasta no WSL...	Open Folder in WSL...
 WSL: abrir pasta no WSL...	WSL: Open Folder in WSL...
-WSL: mostrar as opções da conexão	WSL: Show Connection Options
-Abrir pasta do Windows...	Open Windows Folder...
-Fechar a conexão com o WSL	Close WSL Connection
-Escolha o que abrir no Linux do WSL	Choose what to open in the Linux of WSL
 Escolha o Linux	Choose the Linux distribution
 O WSL só existe no Windows.	WSL only exists on Windows.
-Abrir uma pasta do WSL	Open a folder in WSL
 Não há Linux instalado no WSL. Para instalar o Ubuntu, rode "wsl --install -d Ubuntu" no terminal e reinicie se for pedido.	No Linux is installed on WSL. To install Ubuntu, run "wsl --install -d Ubuntu" in the terminal and restart if asked.
 Abrir recente	Open Recent
 Nenhuma outra pasta recente	No other recent folders
@@ -963,3 +956,44 @@ Três painéis: voltar só ao texto	Three Panes: Back to Text Only
 Três painéis: concluir o arquivo	Three Panes: Complete the File
 Abrir arquivos com conflito em três painéis: a versão atual, a que chega e o resultado.	Open files with conflicts in three panes: the current version, the incoming one and the result.
 Resolva os arquivos em conflito antes do commit.	Solve the files in conflict before committing.
+A versão de lá é grande demais para mostrar	The other version is too large to show
+Abrir esta pasta	Open This Folder
+Abrir o arquivo de configuração do SSH	Open the SSH Configuration File
+Abrir pasta de outro computador (SSH)...	Open Folder on Another Computer (SSH)...
+Abrir pasta deste computador...	Open Folder on This Computer...
+Abrir uma pasta do WSL ou de outro computador	Open a folder in WSL or on another computer
+Arquivo de configuração do SSH. Vazio: o do seu usuário, ~/.ssh/config.	SSH configuration file. Empty: your user's own, ~/.ssh/config.
+Arquivos maiores que isto, em MB, ficam só no outro computador.	Files larger than this, in MB, stay only on the other computer.
+Conectar de novo	Reconnect
+Confiar e conectar	Trust and Connect
+Digitar o endereço...	Type the Address...
+Endereço do computador, como ana@exemplo.com	Address of the computer, like ana@example.com
+Escolha o computador	Choose the computer
+Escolha onde abrir uma pasta	Choose where to open a folder
+Este computador	This Computer
+Este computador ainda não o conhece. Se você souber a identificação dele, confira se é esta:	This computer doesn't know it yet. If you know its fingerprint, check that it is this one:
+Fechar a conexão	Close Connection
+Fica só na memória, até você fechar a pasta.	Kept only in memory, until you close the folder.
+Frase da sua chave SSH	Passphrase of your SSH key
+Nenhuma pasta de outro computador está aberta	No folder of another computer is open
+Não entendi o endereço. Use usuário@computador, como ana@exemplo.com, ou ana@exemplo.com:2222 com outra porta.	That address isn't clear. Use user@computer, like ana@example.com, or ana@example.com:2222 for another port.
+Não foi aceita. Tente de novo.	Not accepted. Try again.
+Para tentar de novo, use "SSH: conectar de novo"	To try again, use "SSH: Reconnect"
+Pastas de outro computador que não são copiadas para este, pelo nome, além das que as ferramentas enchem (node_modules, target, .venv...).	Folders of another computer that aren't copied to this one, by name, besides those filled by tools (node_modules, target, .venv...).
+Programa ssh a usar. Vazio: o do sistema.	The ssh program to use. Empty: the system's.
+Remoto: mostrar as opções da conexão	Remote: Show Connection Options
+SSH: abrir o arquivo de configuração do SSH	SSH: Open SSH Configuration File
+SSH: abrir pasta de outro computador...	SSH: Open Folder on Another Computer...
+SSH: conectar de novo	SSH: Reconnect
+a identificação dele não foi confirmada, ou não é a mesma da última vez	its fingerprint was not confirmed, or is not the same as last time
+a pasta não existe mais	the folder is not there any more
+a senha ou a chave não foi aceita	the password or the key was not accepted
+ele não recebe conexões SSH nessa porta	it doesn't take SSH connections on that port
+ele não respondeu	it did not answer
+esse endereço não existe	that address does not exist
+Ver a diferença	View the Difference
+Ficar com a minha	Keep Mine
+Ficar com a de lá	Keep Theirs
+Gravar de novo lá	Save It There Again
+Apagar aqui também	Delete Here Too
+Este arquivo fica só no outro computador e abre aqui apenas para ler. Para mudar, use o terminal.	This file stays only on the other computer and opens here just to be read. To change it, use the terminal.

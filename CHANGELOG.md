@@ -2,6 +2,7 @@
 
 ## v0.4
 
+- **Pastas de outro computador, por SSH:** **Arquivo > Abrir pasta de outro computador (SSH)...**. O terminal, as tarefas, o Git, os testes, as linguagens, os depuradores e os comandos da IA rodam lá. O editor trabalha em uma cópia e mantém os dois lados iguais: o que mudou nos dois espera a sua escolha, e o que você salva sem conexão vai quando ela voltar. Usa o `ssh` do sistema, com o seu `~/.ssh/config`, chaves e senhas. Testado do Windows para um Ubuntu. Veja `docs/SSH.md`.
 - **Conflitos do Git em três painéis:** a versão atual e a que chega, alinhadas, e o resultado embaixo, que é o próprio editor. Dá para aceitar um lado, os dois ou escrever, ir de um conflito ao outro e concluir, o que salva e prepara o arquivo. Vale para merge, rebase e cherry-pick. `git.mergeEditor` desliga. Veja `docs/CONFLITOS.md`.
 - Um arquivo que ainda tem conflitos marcados pede confirmação antes de ser preparado, e o commit espera todos serem resolvidos. **Preparar todas**, em Alterações em conflito, agora prepara os arquivos dessa lista.
 - Corrigido: na comparação de arquivos, as cores saíam do lugar em linhas com tabulação.

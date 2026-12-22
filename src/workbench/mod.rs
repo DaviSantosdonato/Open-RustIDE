@@ -42,6 +42,7 @@ pub mod scm;
 pub mod settings_view;
 pub mod sidebar;
 pub mod snippets;
+pub mod ssh;
 pub mod style;
 pub mod testing;
 #[cfg(test)]
@@ -315,6 +316,7 @@ pub struct Workbench {
     pub recent: Vec<PathBuf>,
     /// What was asked of WSL.
     pub wsl_rx: Option<std::sync::mpsc::Receiver<wsl::Found>>,
+    pub ssh: ssh::Remote,
     pub problems: BTreeMap<PathBuf, Vec<rustide_lsp::Diagnostic>>,
     /// Open sections of the Extensions view: installed, popular, search results.
     pub ext_sections: [bool; 3],
@@ -477,6 +479,7 @@ impl Workbench {
             zen: false,
             recent: recent_folders(),
             wsl_rx: None,
+            ssh: ssh::Remote::start(ctx),
             problems: BTreeMap::new(),
             ext_sections: [true; 3],
             history_open: true,
@@ -545,6 +548,10 @@ impl Workbench {
             self.panel_height = 170.0;
             self.actions.push(Action::Run("workbench.action.debug.start".into(), None));
             self.shot_wait_debug = Some(Instant::now());
+            return;
+        }
+        if scene == "ssh" || scene == "ssh-conflito" {
+            self.ssh_scene(scene == "ssh-conflito");
             return;
         }
         if scene == "testes" {
@@ -1027,6 +1034,10 @@ impl Workbench {
 
     pub fn open_folder(&mut self, folder: PathBuf) {
         let folder = std::fs::canonicalize(&folder).map(|p| rustide_git::strip_unc(&p)).unwrap_or(folder);
+        // One of another computer opens when its copy is ready.
+        if !self.ssh_ready(&folder) {
+            return;
+        }
         self.settings.workspace_file = Some(folder.join(".vscode").join("settings.json"));
         self.settings.reload();
         let exclude = rustide_files::glob::GlobSet::from_map(&self.settings.get("files.exclude"));
@@ -1073,6 +1084,7 @@ impl Workbench {
         self.watcher = None;
         self.scm = Default::default();
         self.lsp = Default::default();
+        self.ssh_leave();
     }
 
     pub fn find_doc_by_path(&self, p: &Path) -> Option<u64> {
@@ -1100,7 +1112,7 @@ impl Workbench {
             match self.settings.get_for("files.eol", Some(lang)).as_str() {
                 Some("\n") => doc.ed.model.eol = rustide_text::Eol::Lf,
                 Some("\r\n") => doc.ed.model.eol = rustide_text::Eol::CrLf,
-                _ if self.wsl_place().is_some() => doc.ed.model.eol = rustide_text::Eol::Lf,
+                _ if self.far_place().is_some() => doc.ed.model.eol = rustide_text::Eol::Lf,
                 _ => {}
             }
         }
@@ -1245,7 +1257,14 @@ impl Workbench {
         let id = match self.find_doc_by_path(&path) {
             Some(id) => id,
             None => {
-                let (text, enc) = match std::fs::read(&path) {
+                let mut read = std::fs::read(&path);
+                if read.is_err() && rustide_rpc::ssh::place(&path).is_some() {
+                    read = rustide_rpc::remote::read(&path).map_err(std::io::Error::other);
+                    if read.is_ok() {
+                        self.ssh.only_there.insert(path.clone());
+                    }
+                }
+                let (text, enc) = match read {
                     Ok(bytes) if rustide_files::looks_binary(&bytes) => {
                         self.notify(
                             Severity::Warning,
@@ -1427,13 +1446,20 @@ impl Workbench {
             d.ed.replace_ranges(vec![(len, len, "\n".into())]);
         }
         let path = d.path.clone().unwrap();
+        if self.ssh.only_there.contains(&path) {
+            self.notify(Severity::Warning, crate::i18n::t("Este arquivo fica só no outro computador e abre aqui apenas para ler. Para mudar, use o terminal."));
+            return false;
+        }
         let text = d.ed.model.text_for_save();
         match rustide_files::ops::write_atomic(&path, text.as_bytes()) {
             Ok(()) => {
                 d.ed.model.mark_saved();
                 d.disk_mtime = document::mtime(&path);
                 let lang = d.language.clone();
-                self.lsp.saved(&path, &lang);
+                // In another computer the server only finds the new text once it gets there.
+                if !self.ssh.saved(&path, &lang) {
+                    self.lsp.saved(&path, &lang);
+                }
                 if path.starts_with(snippets::user_dir()) {
                     self.snippet_cache.clear();
                 }
@@ -1702,6 +1728,9 @@ impl Workbench {
             for Change::Changed(p) | Change::Added(p) | Change::Deleted(p) in &changes {
                 self.testing.file_changed(p);
             }
+            if self.folder.as_deref().is_some_and(|f| rustide_rpc::ssh::place(f).is_some()) {
+                self.ssh.poke();
+            }
             for c in &changes {
                 if let Change::Changed(p) = c {
                     if let Some(id) = self.find_doc_by_path(p) {
@@ -1726,6 +1755,7 @@ impl Workbench {
         for l in scm_logs {
             self.log("Git", &l);
         }
+        self.scm.far_tick(&mut self.docs);
         let heads = self.scm.take_head_requests();
         if heads {
             let ids: Vec<u64> = self.docs.keys().copied().collect();
@@ -1741,6 +1771,7 @@ impl Workbench {
         self.clone_tick();
         self.merge_tick();
         self.wsl_tick();
+        self.ssh_tick(ctx);
         self.run_tick(ctx);
         self.testing_tick(ctx);
         self.ext_more_tick(ctx);
@@ -1940,6 +1971,7 @@ impl eframe::App for Workbench {
         more::peek_widget(self, ctx);
         quick_input::show(self, ctx);
         chrome::dialogs(self, ctx);
+        ssh::show(self, ctx);
         chrome::notifications(self, ctx);
         if self.custom_frame {
             chrome::window_edges(self, ctx);
@@ -1998,6 +2030,7 @@ impl Workbench {
             let has = self.active_doc().is_some_and(|d| !d.inlay.is_empty() && (!d.lenses.server.is_empty() || t.elapsed() > Duration::from_secs(20)));
             !has && t.elapsed() < Duration::from_secs(180)
         });
+        let ssh_pending = self.ssh_scene_tick();
         let mut tests_pending = false;
         if let Some(t) = self.shot_wait_tests {
             let c = self.testing.board.count();
@@ -2083,6 +2116,7 @@ impl Workbench {
             && lsp_pending != Some(true)
             && debug_pending != Some(true)
             && !tests_pending
+            && !ssh_pending
             && ext_pending != Some(true)
             && market_pending != Some(true)
             && code_pending != Some(true)

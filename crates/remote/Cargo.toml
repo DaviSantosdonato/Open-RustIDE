@@ -1,0 +1,13 @@
+[package]
+name = "rustide-remote"
+description = "Keeps the folder of another computer, reached by SSH, and its copy here the same, without losing changes of either side."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+rustide-rpc.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+tar = { version = "0.4", default-features = false }
+walkdir.workspace = true

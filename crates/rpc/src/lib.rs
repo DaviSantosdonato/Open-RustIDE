@@ -5,6 +5,8 @@
 //! never blocks on the child.
 #![forbid(unsafe_code)]
 
+pub mod remote;
+pub mod ssh;
 pub mod wsl;
 
 use serde_json::Value;
@@ -61,16 +63,16 @@ pub struct Process {
     stdin: Arc<Mutex<ChildStdin>>,
     pub rx: Receiver<Incoming>,
     pub command: String,
-    /// The WSL distribution it runs in, if any: paths are translated on the way.
-    pub distro: Option<String>,
+    /// The other system it runs in, if any: paths are translated on the way.
+    pub host: Option<remote::Host>,
 }
 
 impl Process {
     pub fn spawn(cmd: &[String], cwd: Option<&Path>) -> std::io::Result<Process> {
         let (prog, args) = cmd.split_first().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "empty command"))?;
-        let inside = cwd.and_then(wsl::place);
+        let inside = cwd.and_then(remote::place);
         let mut c = match &inside {
-            Some(at) => wsl::wsl(&wsl::args(at, true, &[], &cmd.iter().map(String::as_str).collect::<Vec<_>>())),
+            Some(at) => remote::command(at, true, &[], &cmd.iter().map(String::as_str).collect::<Vec<_>>()),
             None => {
                 let mut c = Command::new(resolve_program(prog));
                 c.args(args);
@@ -81,8 +83,8 @@ impl Process {
             }
         };
         c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-        let distro = inside.map(|p| p.distro);
-        let from = distro.clone();
+        let host = inside.map(|p| p.host);
+        let from = host.clone();
         no_console_window(&mut c);
         let mut child = c.spawn()?;
         let stdout = child.stdout.take().unwrap();
@@ -96,7 +98,7 @@ impl Process {
                 match read_message(&mut r) {
                     Ok(Some(mut v)) => {
                         if let Some(d) = &from {
-                            wsl::inbound(&mut v, d);
+                            remote::inbound(&mut v, d);
                         }
                         if tx.send(Incoming::Message(v)).is_err() {
                             break;
@@ -116,14 +118,14 @@ impl Process {
                 }
             }
         })?;
-        Ok(Process { child, stdin, rx, command: cmd.join(" "), distro })
+        Ok(Process { child, stdin, rx, command: cmd.join(" "), host })
     }
 
     pub fn send(&self, v: &Value) -> std::io::Result<()> {
-        let bytes = match &self.distro {
+        let bytes = match &self.host {
             Some(d) => {
                 let mut v = v.clone();
-                wsl::outbound(&mut v, d);
+                remote::outbound(&mut v, d);
                 encode(&v)
             }
             None => encode(v),

@@ -293,10 +293,14 @@ impl Workbench {
 
     /// Runs a command line in a new terminal (tasks, Run Without Debugging).
     pub fn run_in_terminal(&mut self, command: &str, cwd: Option<PathBuf>) {
-        let at = cwd.as_deref().or(self.folder.as_deref()).and_then(rustide_rpc::wsl::place);
+        let dir = cwd.clone().or(self.folder.clone());
+        let at = dir.as_deref().and_then(rustide_rpc::remote::place);
+        if let Some(d) = &dir {
+            rustide_rpc::ssh::settle(d);
+        }
         self.new_terminal(cwd);
         if let Some(t) = self.terminals.last() {
-            let command = at.map_or(command.to_string(), |p| rustide_rpc::wsl::localize(command, &p.distro));
+            let command = at.map_or(command.to_string(), |p| rustide_rpc::remote::localize(command, &p.host));
             let line = format!("{command}\r");
             t.term.write(line.as_bytes());
         }

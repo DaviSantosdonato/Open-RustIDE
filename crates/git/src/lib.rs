@@ -3,7 +3,8 @@
 //! `GIT_OPTIONAL_LOCKS=0`, parsed from the NUL-separated porcelain v1 records.
 #![forbid(unsafe_code)]
 
-use rustide_rpc::wsl;
+use rustide_rpc::remote::{self, Output};
+use rustide_rpc::{ssh, wsl};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -112,24 +113,34 @@ pub fn parse_status(root: &Path, out: &str) -> RepoStatus {
     st
 }
 
-/// Git in a folder; for one inside WSL, the Git of its Linux.
-fn command(git: &Path, dir: &Path, args: &[&str]) -> Command {
-    let env = [("GIT_OPTIONAL_LOCKS", "0"), ("LC_ALL", "C")];
-    if let Some(at) = wsl::place(dir) {
+/// Runs Git in a folder to the end; for one of another system, the Git of there. It never asks
+/// in a terminal: a private address fails instead of waiting forever.
+fn run_git(git: &Path, dir: &Path, args: &[&str], input: &[u8]) -> Result<Output, String> {
+    let env = [("GIT_OPTIONAL_LOCKS", "0"), ("LC_ALL", "C"), ("GIT_TERMINAL_PROMPT", "0")];
+    let r = if let Some(at) = remote::place(dir) {
         let program: Vec<&str> = std::iter::once("git").chain(args.iter().copied()).collect();
-        return wsl::wsl(&wsl::args(&at, false, &env, &program));
+        remote::output(&at, &env, &program, input)
+    } else {
+        let mut c = Command::new(git);
+        c.args(args).current_dir(dir).envs(env);
+        rustide_rpc::no_console_window(&mut c);
+        remote::feed(&mut c, input)
+    };
+    r.map_err(|e| e.to_string())
+}
+
+fn text(o: Output) -> Result<String, String> {
+    if o.code == 0 {
+        Ok(String::from_utf8_lossy(&o.out).into_owned())
+    } else {
+        Err(String::from_utf8_lossy(&o.err).trim().to_string())
     }
-    let mut c = Command::new(git);
-    c.args(args).current_dir(dir).envs(env);
-    rustide_rpc::no_console_window(&mut c);
-    c
 }
 
 /// Makes a repository in the folder.
 pub fn init(dir: &Path) -> Result<(), String> {
     let git = rustide_rpc::which("git").unwrap_or_else(|| "git".into());
-    let out = command(&git, dir, &["init"]).output().map_err(|e| e.to_string())?;
-    out.status.success().then_some(()).ok_or_else(|| String::from_utf8_lossy(&out.stderr).trim().to_string())
+    text(run_git(&git, dir, &["init"], &[])?).map(|_| ())
 }
 
 impl Repository {
@@ -137,16 +148,12 @@ impl Repository {
     pub fn open(dir: &Path, git_path: Option<&str>) -> Option<Repository> {
         let git = match git_path {
             Some(p) if !p.is_empty() => PathBuf::from(p),
-            _ if wsl::place(dir).is_some() => "git".into(),
+            _ if remote::place(dir).is_some() => "git".into(),
             _ => rustide_rpc::which("git")?,
         };
-        let out = command(&git, dir, &["rev-parse", "--show-toplevel"]).output().ok()?;
-        if !out.status.success() {
-            return None;
-        }
-        let root = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        let root = match wsl::place(dir) {
-            Some(at) => wsl::to_windows(&at.distro, &root),
+        let root = text(run_git(&git, dir, &["rev-parse", "--show-toplevel"], &[]).ok()?).ok()?.trim().to_string();
+        let root = match remote::place(dir) {
+            Some(at) => at.host.local(&root),
             None => PathBuf::from(root),
         };
         let root = std::fs::canonicalize(&root).map(|p| strip_unc(&p)).unwrap_or(root);
@@ -154,33 +161,12 @@ impl Repository {
     }
 
     pub fn run(&self, args: &[&str]) -> Result<String, String> {
-        let out = command(&self.git, &self.root, args).output().map_err(|e| e.to_string())?;
-        if out.status.success() {
-            Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-        } else {
-            Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
-        }
+        text(run_git(&self.git, &self.root, args, &[])?)
     }
 
     /// Like `run`, feeding `input` on stdin.
     fn run_stdin(&self, args: &[&str], input: &str) -> Result<String, String> {
-        use std::io::Write;
-        let mut c = command(&self.git, &self.root, args);
-        c.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
-        let mut child = c.spawn().map_err(|e| e.to_string())?;
-        let mut stdin = child.stdin.take().ok_or("sem stdin")?;
-        let data = input.as_bytes().to_vec();
-        // Written from another thread so a large file cannot deadlock against stdout.
-        let writer = std::thread::spawn(move || {
-            let _ = stdin.write_all(&data);
-        });
-        let out = child.wait_with_output().map_err(|e| e.to_string())?;
-        let _ = writer.join();
-        if out.status.success() {
-            Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-        } else {
-            Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
-        }
+        text(run_git(&self.git, &self.root, args, input.as_bytes())?)
     }
 
     /// Who last changed each line (`git blame --line-porcelain`). With `contents`, blames that
@@ -257,7 +243,8 @@ impl Repository {
     /// Discard changes: tracked files are checked out, untracked ones deleted.
     pub fn discard(&self, change: &Change) -> Result<(), String> {
         if change.status == Status::Untracked {
-            return std::fs::remove_file(&change.path).map_err(|e| e.to_string());
+            let _moving = ssh::moving();
+            return std::fs::remove_file(&change.path).map(|_| ssh::removed(&change.path)).map_err(|e| e.to_string());
         }
         let r = self.rel(&change.path);
         self.run(&["checkout", "-q", "--", &r]).map(|_| ())
@@ -291,20 +278,23 @@ impl Repository {
 
     fn state_file(&self, name: &str) -> Option<PathBuf> {
         let p = self.run(&["rev-parse", "--git-path", name]).ok()?;
-        Some(self.root.join(p.trim()))
+        Some(match remote::place(&self.root) {
+            Some(at) if p.starts_with('/') => at.host.local(p.trim()),
+            _ => self.root.join(p.trim()),
+        })
     }
 
     /// What is under way: a `merge`, a `rebase`, a `cherry-pick` or a `revert`.
     pub fn in_progress(&self) -> Option<&'static str> {
         [("rebase-merge", "rebase"), ("rebase-apply", "rebase"), ("MERGE_HEAD", "merge"), ("CHERRY_PICK_HEAD", "cherry-pick"), ("REVERT_HEAD", "revert")]
             .into_iter()
-            .find(|(f, _)| self.state_file(f).is_some_and(|p| p.exists()))
+            .find(|(f, _)| self.state_file(f).is_some_and(|p| remote::exists(&p)))
             .map(|x| x.1)
     }
 
     /// The message git wrote for the commit that ends the merge.
     pub fn merge_message(&self) -> Option<String> {
-        let text = std::fs::read_to_string(self.state_file("MERGE_MSG")?).ok()?;
+        let text = String::from_utf8(remote::read(&self.state_file("MERGE_MSG")?).ok()?).ok()?;
         let lines: Vec<&str> = text.lines().filter(|l| !l.starts_with('#')).collect();
         Some(lines.join("\n").trim().to_string()).filter(|m| !m.is_empty())
     }
@@ -540,15 +530,7 @@ pub fn clone(git: &Path, url: &str, parent: &Path) -> Result<PathBuf, String> {
     if dir.exists() {
         return Err(format!("{} already exists", dir.display()));
     }
-    // Without a terminal to ask in, a private address fails instead of waiting forever.
-    let mut c = command(git, parent, &["-c", "core.askPass=true", "clone", "--recurse-submodules", "--", url, &name]);
-    c.env("GIT_TERMINAL_PROMPT", "0").stdin(std::process::Stdio::null());
-    let out = c.output().map_err(|e| e.to_string())?;
-    if out.status.success() {
-        Ok(dir)
-    } else {
-        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
-    }
+    text(run_git(git, parent, &["-c", "core.askPass=true", "clone", "--recurse-submodules", "--", url, &name], &[])?).map(|_| dir)
 }
 
 pub fn strip_unc(p: &Path) -> PathBuf {

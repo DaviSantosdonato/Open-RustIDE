@@ -1097,10 +1097,9 @@ fn run_a_test_from_its_line() {
 fn wsl_project(name: &str) -> (String, std::path::PathBuf) {
     use rustide_rpc::wsl;
     let distro = std::env::var("RUSTIDE_WSL").expect("RUSTIDE_WSL names the distribution");
-    let at = wsl::Place { distro: distro.clone(), path: "/".into() };
     let run = |line: &str| {
         let line = &line.replace("PASTA", &format!("'/tmp/rustide {name}'"));
-        let o = wsl::wsl(&wsl::args(&at, true, &[], &["sh", "-c", line])).output().unwrap();
+        let o = wsl::wsl(&wsl::args(&distro, "/", true, &[], &["sh", "-c", line])).output().unwrap();
         assert!(o.status.success(), "{line}: {}", String::from_utf8_lossy(&o.stderr));
         String::from_utf8_lossy(&o.stdout).trim().to_string()
     };
@@ -1140,7 +1139,7 @@ fn a_folder_inside_wsl() {
     let mut h = harness(&folder);
     let folder = h.state().folder.clone().unwrap();
     let main = folder.join("src").join("main.rs");
-    assert_eq!(h.state().wsl_place().unwrap().path, "/tmp/rustide editor");
+    assert_eq!(h.state().far_place().unwrap().path, "/tmp/rustide editor");
     h.get_by_label(&format!("WSL: {distro}"));
     let list = rustide_rpc::wsl::distros();
     assert!(list.contains(&distro) && !list.iter().any(|d| d.starts_with("docker-desktop")), "{list:?}");
@@ -1386,9 +1385,8 @@ fn solve_a_merge_in_three_panes() {
 fn three_panes_inside_wsl() {
     let _env = setup("wsl-mesclar");
     let (distro, folder) = wsl_project("mesclar");
-    let at = rustide_rpc::wsl::Place { distro, path: "/".into() };
     let script = "cd '/tmp/rustide mesclar' && git config user.name t && git config user.email t@example.invalid && git checkout -qb outra && echo 'x = 2' > a.py && git commit -qam deles && git checkout -q - && echo 'x = 3' > a.py && git commit -qam nosso; git merge outra; true";
-    assert!(rustide_rpc::wsl::wsl(&rustide_rpc::wsl::args(&at, true, &[], &["sh", "-c", script])).output().unwrap().status.success());
+    assert!(rustide_rpc::wsl::wsl(&rustide_rpc::wsl::args(&distro, "/", true, &[], &["sh", "-c", script])).output().unwrap().status.success());
     let mut h = harness(&folder);
     let file = h.state().folder.clone().unwrap().join("a.py");
     h.state_mut().view = super::View::Scm;
@@ -1402,4 +1400,282 @@ fn three_panes_inside_wsl() {
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "x = 2\n");
     assert_eq!(h.state().scm.message, "Merge branch 'outra'");
     h.state_mut().lsp.shutdown_all();
+}
+
+/// With a real SSH server that has Git, Python and debugpy, and a settings file with a host that
+/// enters by key and another by password:
+/// `RUSTIDE_SSH=teste RUSTIDE_SSH_CONFIG=... RUSTIDE_SSH_SENHA=host:senha cargo test --bin open-rustide -- --ignored by_ssh`.
+fn ssh_far(host: &str, script: &str) -> String {
+    // The thread of the window does not make connections.
+    let (h, s) = (host.to_string(), script.to_string());
+    let o = std::thread::spawn(move || rustide_rpc::ssh::stream(&h, &s, &[]).unwrap()).join().unwrap();
+    assert_eq!(o.code, 0, "{script}: {}", String::from_utf8_lossy(&o.err));
+    String::from_utf8_lossy(&o.out).into_owned()
+}
+
+fn ssh_setup(name: &str) -> (Env, String, String) {
+    let host = std::env::var("RUSTIDE_SSH").expect("RUSTIDE_SSH names the computer");
+    let config = std::env::var("RUSTIDE_SSH_CONFIG").expect("RUSTIDE_SSH_CONFIG is its settings file");
+    let env = setup(name);
+    let own = serde_json::json!({ "update.check": false, "remote.SSH.configFile": config, "lsp.servers": { "python": ["python3", "/tmp/rustide-lsp.py"] } });
+    std::fs::write(env.profile.join("User").join("settings.json"), own.to_string()).unwrap();
+    rustide_rpc::ssh::set_program(None, Some(config.into()));
+    let path = format!("/tmp/rustide {name}");
+    // A small language server of there: complains of the word `ruim` in the file as it is on its disk.
+    let server = r#"
+import sys, json, urllib.parse
+def send(m):
+    b = json.dumps(dict(m, jsonrpc="2.0")).encode()
+    sys.stdout.buffer.write(b"Content-Length: %d\r\n\r\n" % len(b) + b); sys.stdout.flush()
+while True:
+    n = 0
+    while True:
+        l = sys.stdin.buffer.readline()
+        if not l: sys.exit()
+        if l == b"\r\n": break
+        if l.lower().startswith(b"content-length"): n = int(l.split(b":")[1])
+    m = json.loads(sys.stdin.buffer.read(n))
+    if m.get("method") == "initialize": send({"id": m["id"], "result": {"capabilities": {"textDocumentSync": {"openClose": True, "change": 1, "save": True}}}})
+    elif m.get("method") in ("textDocument/didOpen", "textDocument/didSave"):
+        u = m["params"]["textDocument"]["uri"]
+        t = open(urllib.parse.unquote(u[7:])).read()
+        d = [{"range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 1}}, "severity": 1, "message": "palavra ruim"}] if "ruim" in t else []
+        send({"method": "textDocument/publishDiagnostics", "params": {"uri": u, "diagnostics": d}})
+    elif "id" in m and "method" in m: send({"id": m["id"], "result": None})
+"#;
+    ssh_far(&host, &format!("cat >/tmp/rustide-lsp.py <<'FIM'\n{server}\nFIM"));
+    ssh_far(
+        &host,
+        &format!("rm -rf '{path}'; mkdir -p '{path}/testes' && cd '{path}' && printf 'x = 41\\nx += 1\\nprint(x)\\n' >a.py && printf 'import unittest\\nclass Conta(unittest.TestCase):\\n    def test_soma(self):\\n        self.assertEqual(1 + 1, 2)\\n    def test_errada(self):\\n        self.assertEqual(1 + 1, 3)\\n' >testes/test_conta.py && git init -q && git config user.name t && git config user.email t@example.invalid && git add -A && git commit -qm inicio"),
+    );
+    (env, host, path)
+}
+
+fn wait_ssh(h: &mut Harness<'static, Workbench>, what: &str, done: &dyn Fn(&Workbench) -> bool) {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(25);
+    while !done(h.state()) {
+        if std::time::Instant::now() > until {
+            let wb = h.state();
+            let screens: Vec<String> = wb.terminals.iter().map(|t| t.term.screen.lock().unwrap().text_between((0, 0), (200, 0))).collect();
+            let notes: Vec<_> = wb.notifications.iter().map(|n| n.text.clone()).collect();
+            panic!(
+                "timed out: {what}\nconsole {:?}\nproblems {:?}\nnotes {notes:#?}\nterminals {screens:#?}\ngit {:?}",
+                wb.debug.console, wb.problems, wb.scm.error
+            );
+        }
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    h.run_steps(2);
+}
+
+/// Choosing the computer, trusting it, a wrong password and the right one, and the folder.
+#[test]
+#[ignore = "needs an SSH server"]
+fn by_ssh_the_person_connects() {
+    let (env, host, path) = ssh_setup("ssh entrar");
+    let (by_password, password) = std::env::var("RUSTIDE_SSH_SENHA").unwrap().split_once(':').map(|(a, b)| (a.to_string(), b.to_string())).unwrap();
+    // A computer never seen: a settings file that keeps the known ones elsewhere.
+    let config = std::env::var("RUSTIDE_SSH_CONFIG").unwrap();
+    let known = env.profile.join("conhecidos");
+    let text = format!("UserKnownHostsFile \"{}\"\n{}", known.display().to_string().replace('\\', "/"), std::fs::read_to_string(&config).unwrap());
+    std::fs::write(env.profile.join("ssh.txt"), text).unwrap();
+    let own = serde_json::json!({ "update.check": false, "remote.SSH.configFile": env.profile.join("ssh.txt") });
+    std::fs::write(env.profile.join("User").join("settings.json"), own.to_string()).unwrap();
+
+    let mut h = harness(&env.folder);
+    let run = |h: &mut Harness<'static, Workbench>, c: &str| {
+        h.state_mut().actions.push(super::Action::Run(c.into(), None));
+        h.run_steps(3);
+    };
+    run(&mut h, "remote-ssh.openFolder");
+    h.get_by_label_contains(&host);
+    h.get_by_label_contains(&by_password).simulate_click();
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while h.query_by_label("Confiar e conectar").is_none() {
+        assert!(
+            std::time::Instant::now() < until,
+            "no question about the computer: {:?}",
+            h.state().notifications.iter().map(|n| n.text.clone()).collect::<Vec<_>>()
+        );
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    h.run_steps(3);
+    h.get_by_label("Confiar e conectar").simulate_click();
+    for (i, p) in ["errada", &password].into_iter().enumerate() {
+        let field = format!("Senha de {by_password}");
+        while h.query_by_role_and_label(Role::TextInput, &field).is_none() || (i == 1 && h.query_by_label("Não foi aceita. Tente de novo.").is_none()) {
+            assert!(
+                std::time::Instant::now() < until,
+                "no question about the password {i}: {:?} {:?}",
+                h.state().notifications.iter().map(|n| n.text.clone()).collect::<Vec<_>>(),
+                h.state().ssh.question()
+            );
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        h.get_by_role_and_label(Role::TextInput, &field).type_text(p);
+        h.run_steps(2);
+        h.get_by_label("Conectar").simulate_click();
+        h.run_steps(2);
+    }
+    wait_ssh(&mut h, "the folders", &|w| w.quick.is_some());
+    h.state_mut().quick = None;
+    h.state_mut().actions.push(super::Action::Run("remote-ssh.openFolder".into(), Some(serde_json::json!({ "host": by_password, "path": path }))));
+    // The password is not asked again.
+    wait_ssh(&mut h, "the folder", &|w| w.quick.is_some());
+    h.get_by_label_contains("Abrir esta pasta").simulate_click();
+    wait_ssh(&mut h, "the copy", &|w| w.far_place().is_some());
+    h.get_by_label_contains(&format!("SSH: {by_password}"));
+    h.get_by_label("a.py");
+    run(&mut h, "workbench.action.closeFolder");
+    assert!(!rustide_rpc::ssh::connected(&by_password));
+}
+
+/// Git, saving, a terminal, tests, a language server and the debugger, all of there.
+#[test]
+#[ignore = "needs an SSH server"]
+fn by_ssh_everything_runs_there() {
+    let (_env, host, path) = ssh_setup("ssh tudo");
+    let mut h = harness(&_env.folder);
+    h.state_mut().actions.push(super::Action::Run("_ssh.open".into(), Some(serde_json::json!({ "host": host, "path": path }))));
+    wait_ssh(&mut h, "the copy", &|w| w.far_place().is_some());
+    let folder = h.state().folder.clone().unwrap();
+    let a = folder.join("a.py");
+    wait_ssh(&mut h, "the repository", &|w| w.scm.root.is_some());
+
+    // Saved here, it is there; the server of there read it from its own disk.
+    h.state_mut().open_path(&a, None, false);
+    h.run_steps(3);
+    let id = h.state().active_doc_id().unwrap();
+    h.state_mut().docs.get_mut(&id).unwrap().ed.set_text("ruim = 41\nruim += 1\nprint(ruim)\n");
+    assert!(h.state_mut().save_doc(id, false));
+    wait_ssh(&mut h, "the server's complaint", &|w| w.problems.get(&a).is_some_and(|p| p.iter().any(|d| d.message == "palavra ruim")));
+    assert_eq!(ssh_far(&host, &format!("cat '{path}/a.py'")), "ruim = 41\nruim += 1\nprint(ruim)\n");
+    wait_ssh(&mut h, "the change in Git", &|w| w.scm.status.changes.iter().any(|c| c.path == a));
+
+    wait_ssh(&mut h, "what changed, beside the lines", &|w| w.docs[&id].head_text.as_deref() == Some("x = 41\nx += 1\nprint(x)\n"));
+
+    // Changed there by someone else.
+    ssh_far(&host, &format!("cd '{path}' && printf 'oi\\n' >novo.txt"));
+    wait_ssh(&mut h, "the new file", &|w| w.scm.status.changes.iter().any(|c| c.path.ends_with("novo.txt")) && folder.join("novo.txt").is_file());
+
+    // A file of there that is not in the copy opens to be read.
+    let lib = rustide_rpc::ssh::to_local(&host, "/tmp/rustide-lsp.py");
+    h.state_mut().open_path(&lib, None, false);
+    let seen = h.state().active_doc_id().unwrap();
+    assert!(h.state().docs[&seen].ed.model.text().contains("palavra ruim"));
+    assert!(!h.state_mut().save_doc(seen, false) && !lib.exists());
+
+    // A commit made right after saving takes what was saved.
+    h.state_mut().docs.get_mut(&id).unwrap().ed.set_text("x = 41\nx += 1\nprint('deu', x)\n");
+    assert!(h.state_mut().save_doc(id, false));
+    h.state_mut().scm.run_op("commit", |r| r.run(&["commit", "-qam", "daqui"]));
+    wait_ssh(&mut h, "the commit", &|w| w.scm.log.first().is_some_and(|c| c.message == "daqui"));
+    assert!(ssh_far(&host, &format!("cd '{path}' && git show HEAD:a.py")).contains("'deu'"));
+
+    h.state_mut().run_in_terminal(&format!("pwd; python3 \"{}\"", a.display()), None);
+    let shown = |w: &Workbench, t: &str| w.terminals.iter().any(|x| x.term.screen.lock().unwrap().text_between((0, 0), (200, 0)).contains(t));
+    wait_ssh(&mut h, "the terminal", &|w| shown(w, &format!("\n{path}")) && shown(w, "deu 42"));
+
+    h.state_mut().view = super::View::Testing;
+    wait_ssh(&mut h, "the tests", &|w| w.testing.board.items.len() == 2);
+    h.state_mut().actions.push(super::Action::Run("testing.runAll".into(), None));
+    wait_ssh(&mut h, "the results", &|w| {
+        let s: Vec<_> = w.testing.board.items.iter().map(|i| i.result.state).collect();
+        s.contains(&rustide_testing::State::Passed) && s.contains(&rustide_testing::State::Failed)
+    });
+
+    h.state_mut().toggle_breakpoint(&a, 2);
+    h.state_mut().start_debugging(Some(
+        serde_json::json!({"type": "debugpy", "request": "launch", "name": "py", "program": a, "cwd": folder, "console": "internalConsole"}),
+    ));
+    wait_ssh(&mut h, "the breakpoint", &|w| w.debug.stopped() && w.debug.frames.first().is_some_and(|f| f.path.as_ref() == Some(&a)));
+    h.state_mut().debug.client.as_mut().unwrap().disconnect();
+    wait_ssh(&mut h, "the debugger to end", &|w| !w.debug.active());
+
+    // Both sides change: the person chooses, from the card over the editor.
+    h.state_mut().open_path(&a, None, false);
+    ssh_far(&host, &format!("cd '{path}' && printf 'de = 1\\n' >a.py"));
+    h.state_mut().docs.get_mut(&id).unwrap().ed.set_text("daqui = 1\n");
+    assert!(h.state_mut().save_doc(id, false));
+    wait_ssh(&mut h, "the conflict", &|w| w.ssh.conflicts.contains_key(&a));
+    assert_eq!(ssh_far(&host, &format!("cat '{path}/a.py'")), "de = 1\n");
+    h.get_by_label("Ficar com a de lá").simulate_click();
+    wait_ssh(&mut h, "the choice", &|w| w.docs.get(&id).is_some_and(|d| d.ed.model.text() == "de = 1\n"));
+    assert!(h.state().ssh.conflicts.is_empty());
+
+    // Renamed and deleted in the explorer, the same there, whatever the copy is doing at the time.
+    for i in 0..12 {
+        std::thread::sleep(std::time::Duration::from_millis(i * 7));
+        h.state_mut().file_dialog_result("rename", &folder.join("novo.txt"), "outro.txt");
+        h.state().ssh.poke();
+        std::thread::sleep(std::time::Duration::from_millis(i * 11));
+        h.state_mut().file_dialog_result("rename", &folder.join("outro.txt"), "novo.txt");
+        h.state().ssh.poke();
+    }
+    rustide_rpc::ssh::settle(&folder);
+    assert_eq!(ssh_far(&host, &format!("cd '{path}' && ls")), "a.py\nnovo.txt\ntestes\n");
+    h.state_mut().file_dialog_result("delete", &folder.join("novo.txt"), "");
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while ssh_far(&host, &format!("cd '{path}' && ls")).contains("novo.txt") {
+        assert!(
+            std::time::Instant::now() < until,
+            "the file is still there: {:?} {:?}",
+            folder.join("novo.txt").exists(),
+            h.state().notifications.iter().map(|n| n.text.clone()).collect::<Vec<_>>()
+        );
+        h.run_steps(3);
+    }
+}
+
+/// The connection drops: what is saved meanwhile stays here, and goes there when it is back.
+#[test]
+#[ignore = "needs an SSH server"]
+fn by_ssh_the_connection_drops() {
+    let (env, host, path) = ssh_setup("ssh cai");
+    let config = std::env::var("RUSTIDE_SSH_CONFIG").unwrap();
+    let good = std::fs::read_to_string(&config).unwrap();
+    let own = env.profile.join("ssh.txt");
+    std::fs::write(&own, &good).unwrap();
+    let settings = serde_json::json!({ "update.check": false, "remote.SSH.configFile": own });
+    std::fs::write(env.profile.join("User").join("settings.json"), settings.to_string()).unwrap();
+    let mut h = harness(&env.folder);
+    let open = super::Action::Run("_ssh.open".into(), Some(serde_json::json!({ "host": host, "path": path })));
+    h.state_mut().actions.push(open.clone());
+    wait_ssh(&mut h, "the copy", &|w| w.far_place().is_some());
+    let a = h.state().folder.clone().unwrap().join("a.py");
+
+    // Nobody answers at that port, and who was connected is not any more.
+    std::fs::write(&own, good.lines().map(|l| if l.trim().starts_with("Port") { "  Port 9\n".into() } else { format!("{l}\n") }).collect::<String>()).unwrap();
+    let all = std::path::PathBuf::from(&config);
+    let drop_all = || {
+        rustide_rpc::ssh::set_program(None, Some(all.clone()));
+        let h = host.clone();
+        let _ = std::thread::spawn(move || rustide_rpc::ssh::stream(&h, "pkill -u $(id -u) sshd-session", &[])).join();
+        rustide_rpc::ssh::set_program(None, Some(own.clone()));
+    };
+    drop_all();
+    wait_ssh(&mut h, "the fall", &|w| w.ssh.offline.is_some());
+    h.state_mut().open_path(&a, None, false);
+    h.run_steps(3);
+    let id = h.state().active_doc_id().unwrap();
+    h.state_mut().docs.get_mut(&id).unwrap().ed.set_text("sem = 'rede'\n");
+    assert!(h.state_mut().save_doc(id, false));
+    h.run_steps(3);
+    // Closed and opened without a connection: the copy opens as it was.
+    h.state_mut().actions.push(super::Action::Run("workbench.action.closeFolder".into(), None));
+    h.run_steps(3);
+    assert!(h.state().folder.is_none());
+    h.state_mut().actions.push(open);
+    wait_ssh(&mut h, "the copy without a connection", &|w| w.far_place().is_some() && w.ssh.offline.is_some());
+    h.get_by_label_contains(&format!("SSH: {host}"));
+    assert_eq!(std::fs::read_to_string(&a).unwrap(), "sem = 'rede'\n");
+
+    std::fs::write(&own, &good).unwrap();
+    h.state_mut().actions.push(super::Action::Run("remote-ssh.reconnect".into(), None));
+    wait_ssh(&mut h, "the connection back", &|w| w.ssh.offline.is_none() && w.scm.status.changes.iter().any(|c| c.path == a));
+    rustide_rpc::ssh::set_program(None, Some(config.into()));
+    assert_eq!(ssh_far(&host, &format!("cat '{path}/a.py'")), "sem = 'rede'\n");
 }

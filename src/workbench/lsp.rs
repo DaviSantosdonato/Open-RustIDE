@@ -12,7 +12,7 @@ use std::time::Duration;
 #[derive(Default)]
 pub struct LspManager {
     pub clients: HashMap<String, LspClient>,
-    failed: HashSet<String>,
+    pub failed: HashSet<String>,
     root: Option<PathBuf>,
     pub progress: String,
     pub ready: HashSet<String>,
@@ -528,11 +528,14 @@ impl Workbench {
             if let Some(dir) = b.parent() {
                 let _ = std::fs::create_dir_all(dir);
             }
+            let _moving = rustide_rpc::ssh::moving();
             if let Err(e) = std::fs::rename(a, b) {
                 self.notify(super::Severity::Error, &crate::tf!("Não renomeei {}: {e}", "Didn't rename {}: {e}", a.display()));
                 continue;
             }
             n += 1;
+            rustide_rpc::ssh::renamed(a, b);
+            drop(_moving);
             if let Some(id) = self.find_doc_by_path(a) {
                 let lang = self.language_for(b);
                 let d = self.docs.get_mut(&id).unwrap();

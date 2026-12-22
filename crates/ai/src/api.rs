@@ -538,10 +538,14 @@ fn anthropic_body(model: &str, system: &str, messages: &[Value], tools: &Value) 
 }
 
 fn system_prompt(cwd: &Path) -> String {
-    let inside = rustide_rpc::wsl::place(cwd);
+    let inside = rustide_rpc::remote::place(cwd);
     let folder = inside.as_ref().map_or(cwd.display().to_string(), |p| p.path.clone());
-    let shell = if inside.is_some() {
-        "Linux inside WSL, commands run in sh"
+    let shell = if let Some(at) = &inside {
+        if matches!(at.host, rustide_rpc::remote::Host::Ssh(_)) {
+            "another computer reached by SSH, commands run there in sh; to delete or rename files, use a command"
+        } else {
+            "Linux inside WSL, commands run in sh"
+        }
     } else if cfg!(windows) {
         "Windows, commands run in PowerShell"
     } else if cfg!(target_os = "macos") {

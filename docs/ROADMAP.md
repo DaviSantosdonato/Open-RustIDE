@@ -40,7 +40,8 @@ O trabalho anda em ciclos curtos: inspecionar, entender, achar o problema, plane
 - Grupos de editores nos dois sentidos, terminais divididos e perfis: feitos.
 - Menus `editor/title`, símbolos do projeto, tokens semânticos, ícones na margem e segredos no cofre do sistema: feitos. A gravação dos segredos no cofre de verdade só foi testada em memória. A ativação da extensão de Markdown do VS Code não foi confirmada.
 - Pastas do WSL: feitas ([como usar](WSL.md)). Falta rodar as extensões, o Claude Code e o Codex dentro do Linux.
-- Fora do plano por enquanto: desenvolvimento por SSH e em contêineres, e sincronizar configurações por um servidor.
+- Pastas de outro computador, por SSH: feitas ([como usar](SSH.md)). Falta testar com macOS do outro lado, em conexões lentas e com código em duas etapas.
+- Fora do plano por enquanto: desenvolvimento em contêineres e sincronizar configurações por um servidor.
 
 ## IA
 

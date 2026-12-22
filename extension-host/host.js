@@ -929,11 +929,12 @@ const fsApi = {
   createDirectory: (uri) => disk(uri, (p) => fs.promises.mkdir(p, { recursive: true }).then(() => {}), (f) => f.createDirectory(uri)),
   // With the trash asked for (the default of the API is not to), the editor does it.
   delete: (uri, o = {}) =>
-    disk(uri, (p) => (o.useTrash ? request('trash', { path: wirePath(uri) }).then(() => {}) : fs.promises.rm(p, { recursive: Boolean(o.recursive) })), (f) => f.delete(uri, { recursive: Boolean(o.recursive) })),
+    disk(uri, (p) => (o.useTrash ? request('trash', { path: wirePath(uri) }).then(() => {}) : fs.promises.rm(p, { recursive: Boolean(o.recursive) }).then(() => notify('moved', { from: wirePath(uri) }))), (f) => f.delete(uri, { recursive: Boolean(o.recursive) })),
   rename: (a, b, o = {}) =>
     disk(a, async (p) => {
       if (!o.overwrite && fs.existsSync(b.fsPath)) throw FileSystemError.FileExists(b);
       await fs.promises.rename(p, b.fsPath);
+      notify('moved', { from: wirePath(a), to: wirePath(b) });
     }, (f) => f.rename(a, b, { overwrite: Boolean(o.overwrite) })),
   copy: (a, b, o = {}) => disk(a, (p) => fs.promises.cp(p, b.fsPath, { recursive: true, force: Boolean(o.overwrite), errorOnExist: !o.overwrite }), (f) => f.copy(a, b, { overwrite: Boolean(o.overwrite) })),
   isWritableFileSystem: (scheme) => (scheme === 'file' ? true : fsProviders.has(scheme) ? true : undefined),

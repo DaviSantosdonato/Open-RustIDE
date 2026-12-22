@@ -3,7 +3,7 @@
 use crate::find::slashes;
 use crate::read::{real, unique, Reader};
 use crate::{Hit, Kind, Test};
-use rustide_rpc::wsl;
+use rustide_rpc::remote::{self, Host};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -94,14 +94,14 @@ fn escape(s: &str) -> String {
 
 /// The Python of a project: its virtual environment, or the system's.
 pub fn python(dir: &Path) -> String {
-    let inside = wsl::place(dir);
+    let inside = remote::place(dir);
     let exe = if cfg!(windows) && inside.is_none() { "Scripts/python.exe" } else { "bin/python" };
     for d in dir.ancestors().take(4) {
         for v in [".venv", "venv"] {
             let p = d.join(v).join(exe);
             // A link of Linux does not open from Windows; what is beside it does.
-            if p.is_file() || (inside.is_some() && d.join(v).join("pyvenv.cfg").is_file()) {
-                return wsl::place(&p).map_or_else(|| p.to_string_lossy().into_owned(), |x| x.path);
+            if p.is_file() || (inside.is_some() && remote::exists(&d.join(v).join("pyvenv.cfg"))) {
+                return remote::place(&p).map_or_else(|| p.to_string_lossy().into_owned(), |x| x.path);
             }
         }
     }
@@ -110,8 +110,8 @@ pub fn python(dir: &Path) -> String {
 
 /// A program of the project's `node_modules`, as `node` opens it.
 fn node_script(dir: &Path, script: &str) -> Option<String> {
-    let p = dir.ancestors().map(|d| d.join("node_modules").join(script)).find(|p| p.is_file())?;
-    Some(wsl::place(&p).map_or_else(|| p.to_string_lossy().into_owned(), |x| x.path))
+    let p = dir.ancestors().map(|d| d.join("node_modules").join(script)).find(|p| remote::exists(p))?;
+    Some(remote::place(&p).map_or_else(|| p.to_string_lossy().into_owned(), |x| x.path))
 }
 
 fn cargo_flags(dir: &Path, tests: &[&Test]) -> Vec<String> {
@@ -232,8 +232,8 @@ pub fn plan(all: &[Test], pick: &[usize]) -> Vec<Job> {
                         let script = node_script(&dir, "vitest/vitest.mjs").unwrap_or_else(|| "node_modules/vitest/vitest.mjs".into());
                         static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
                         let own = format!(".rustide-testes-{}-{}.json", std::process::id(), N.fetch_add(1, Ordering::Relaxed));
-                        let place = dir.ancestors().map(|d| d.join("node_modules")).find(|d| d.is_dir()).unwrap_or_else(|| dir.clone()).join(own);
-                        let out = wsl::place(&place).map_or_else(|| place.to_string_lossy().into_owned(), |x| x.path);
+                        let place = dir.ancestors().map(|d| d.join("node_modules")).find(|d| remote::exists(d)).unwrap_or_else(|| dir.clone()).join(own);
+                        let out = remote::place(&place).map_or_else(|| place.to_string_lossy().into_owned(), |x| x.path);
                         let base = strs(&[&script, "run", "--reporter=json", &format!("--outputFile={out}")]);
                         job("node", base.into_iter().chain(filter).chain(names).collect(), Some(place));
                     }
@@ -244,7 +244,7 @@ pub fn plan(all: &[Test], pick: &[usize]) -> Vec<Job> {
     jobs
 }
 
-/// Ending `wsl.exe` does not end what runs in Linux: the end of its input tells it to stop.
+/// Ending `wsl.exe` or `ssh` does not end what runs there: the end of its input tells it to stop.
 const GUARD: &str =
     "exec 2>&1 3<&0; \"$@\" </dev/null 3<&- & p=$!; (cat <&3 >/dev/null; kill -s TERM -- -$$) 2>/dev/null & w=$!; wait $p; r=$?; kill $w 2>/dev/null; exit $r";
 
@@ -258,9 +258,9 @@ pub fn run(job: &Job, stop: &AtomicBool, mut tell: impl FnMut(Event)) {
         hits.into_iter().for_each(|h| tell(Event::Hit(h)));
     });
     if let Some(p) = &job.report {
-        if let Ok(t) = std::fs::read_to_string(p) {
-            let _ = std::fs::remove_file(p);
-            reader.line(t.trim()).0.into_iter().for_each(|h| tell(Event::Hit(h)));
+        if let Ok(t) = remote::read(p) {
+            remote::remove(p);
+            reader.line(String::from_utf8_lossy(&t).trim()).0.into_iter().for_each(|h| tell(Event::Hit(h)));
         }
     }
     reader.end().into_iter().for_each(|h| tell(Event::Hit(h)));
@@ -276,11 +276,14 @@ pub fn run(job: &Job, stop: &AtomicBool, mut tell: impl FnMut(Event)) {
 /// Runs the program and gives its lines, errors and all, in the order they were written.
 fn follow(job: &Job, stop: &AtomicBool, each: &mut dyn FnMut(&str)) -> Result<i32, Trouble> {
     let fail = |e: std::io::Error| Trouble::Start(format!("{}: {e}", job.program));
+    rustide_rpc::ssh::settle(&job.dir);
     let env = [("CARGO_TERM_COLOR", "never"), ("NO_COLOR", "1"), ("PYTHONUNBUFFERED", "1"), ("PYTHONIOENCODING", "utf-8")];
     let (pipe, write) = std::io::pipe().map_err(fail)?;
-    let mut c = if let Some(at) = wsl::place(&job.dir) {
-        let program: Vec<&str> = ["setsid", "-w", "sh", "-c", GUARD, "sh", &job.program].into_iter().chain(job.args.iter().map(String::as_str)).collect();
-        let mut c = wsl::wsl(&wsl::args(&at, true, &env, &program));
+    let mut c = if let Some(at) = remote::place(&job.dir) {
+        // By SSH each command already has a session of its own.
+        let own: &[&str] = if matches!(at.host, Host::Ssh(_)) { &[] } else { &["setsid", "-w"] };
+        let program: Vec<&str> = own.iter().copied().chain(["sh", "-c", GUARD, "sh", &job.program]).chain(job.args.iter().map(String::as_str)).collect();
+        let mut c = remote::command(&at, true, &env, &program);
         c.stdin(Stdio::piped());
         c
     } else {

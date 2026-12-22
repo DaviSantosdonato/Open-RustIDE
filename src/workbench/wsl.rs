@@ -3,7 +3,8 @@
 
 use super::quick_input::PickItem;
 use super::{Action, Severity, Workbench};
-use rustide_rpc::wsl::{self, Place};
+use rustide_rpc::remote::{self, Host, Place};
+use rustide_rpc::{ssh, wsl};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver};
@@ -18,9 +19,9 @@ pub enum Found {
 pub type Shell = (String, Vec<String>, Vec<(String, String)>);
 
 impl Workbench {
-    /// Where the open folder is, when it is inside WSL.
-    pub fn wsl_place(&self) -> Option<Place> {
-        self.folder.as_deref().and_then(wsl::place)
+    /// Where the open folder is, when it is inside WSL or in another computer.
+    pub fn far_place(&self) -> Option<Place> {
+        self.folder.as_deref().and_then(remote::place)
     }
 
     pub fn wsl_command(&mut self, cmd: &str, args: Option<&Value>) -> bool {
@@ -30,13 +31,20 @@ impl Workbench {
                 let mut add = |label: &'static str, cmd: &str| {
                     items.push(PickItem { label: crate::i18n::t(label).to_string(), detail: String::new(), action: Action::Run(cmd.into(), None) })
                 };
-                add("Abrir pasta no WSL...", "remote-wsl.openFolder");
-                if self.wsl_place().is_some() {
-                    add("Novo terminal", "workbench.action.terminal.new");
-                    add("Abrir pasta do Windows...", "workbench.action.files.openFolder");
-                    add("Fechar a conexão com o WSL", "workbench.action.closeFolder");
+                add("Abrir pasta de outro computador (SSH)...", "remote-ssh.openFolder");
+                if cfg!(windows) {
+                    add("Abrir pasta no WSL...", "remote-wsl.openFolder");
                 }
-                self.open_picker(crate::i18n::t("Escolha o que abrir no Linux do WSL"), items);
+                if let Some(at) = self.far_place() {
+                    add("Novo terminal", "workbench.action.terminal.new");
+                    add("Abrir pasta deste computador...", "workbench.action.files.openFolder");
+                    if matches!(at.host, Host::Ssh(_)) {
+                        add("Conectar de novo", "remote-ssh.reconnect");
+                    }
+                    add("Fechar a conexão", "workbench.action.closeFolder");
+                }
+                add("Abrir o arquivo de configuração do SSH", "remote-ssh.openConfig");
+                self.open_picker(crate::i18n::t("Escolha onde abrir uma pasta"), items);
             }
             "remote-wsl.openFolder" => {
                 if !cfg!(windows) {
@@ -98,7 +106,7 @@ impl Workbench {
 
     /// The shell a new terminal starts with, in this folder or the open one.
     pub fn default_terminal(&self, cwd: Option<&Path>) -> Shell {
-        if let Some(at) = cwd.or(self.folder.as_deref()).and_then(wsl::place) {
+        if let Some(at) = cwd.or(self.folder.as_deref()).and_then(remote::place) {
             return shell_in(&at);
         }
         let (shell, args) = rustide_terminal::default_shell(&self.settings.string("terminal.integrated.defaultProfile.windows"));
@@ -106,18 +114,25 @@ impl Workbench {
     }
 }
 
-/// The person's own shell, which `wsl.exe` starts as a login one.
+/// The person's own shell there, as a login one.
 fn shell_in(at: &Place) -> Shell {
-    let args = ["-d", &at.distro, "--cd", &at.path].map(String::from).into();
+    let distro = match &at.host {
+        Host::Wsl(d) => d,
+        Host::Ssh(h) => {
+            let l = ssh::shell(h, &at.path);
+            return (l.program.to_string_lossy().into_owned(), l.args, l.env);
+        }
+    };
+    let args = ["-d", distro, "--cd", &at.path].map(String::from).into();
     // The variables of the terminal only cross to Linux when named here.
     let share = ["COLORTERM", "TERM_PROGRAM"].map(String::from).into_iter().chain(std::env::var("WSLENV").ok().filter(|v| !v.is_empty()));
     ("wsl.exe".into(), args, vec![("WSLENV".into(), share.collect::<Vec<_>>().join(":"))])
 }
 
-/// Whether a program is there for this folder: in its Linux, or on this computer.
+/// Whether a program is there for this folder: in its own system, or on this computer.
 pub fn has_program(folder: &Path, program: &str) -> bool {
-    match wsl::place(folder) {
-        Some(at) => wsl::has(&at, program),
+    match remote::place(folder) {
+        Some(at) => remote::has(&at, program),
         None => rustide_rpc::which(program).is_some() || Path::new(program).exists(),
     }
 }
@@ -128,7 +143,7 @@ mod tests {
 
     #[test]
     fn terminals_of_a_wsl_folder_open_in_linux() {
-        let at = Place { distro: "Ubuntu".into(), path: "/home/ana/a b".into() };
+        let at = Place { host: Host::Wsl("Ubuntu".into()), path: "/home/ana/a b".into() };
         let (shell, args, env) = shell_in(&at);
         assert_eq!((shell.as_str(), args.join("|")), ("wsl.exe", "-d|Ubuntu|--cd|/home/ana/a b".to_string()));
         assert!(env[0].1.starts_with("COLORTERM:TERM_PROGRAM"));

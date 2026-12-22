@@ -30,6 +30,10 @@ pub fn timing_mark(label: &str) {
 }
 
 fn main() -> eframe::Result<()> {
+    // Started by `ssh` to ask something in the window that is already open.
+    if let Some(code) = rustide_rpc::ssh::ask::helper() {
+        std::process::exit(code);
+    }
     START.get_or_init(std::time::Instant::now);
     install::exe_path();
     if std::env::args().nth(1).as_deref() == Some("--mcp") {

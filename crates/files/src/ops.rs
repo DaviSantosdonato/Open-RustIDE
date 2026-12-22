@@ -25,6 +25,7 @@ pub fn validate_name(name: &str) -> Result<(), String> {
 }
 
 pub fn apply(op: &FileOp) -> std::io::Result<Option<FileOp>> {
+    let _moving = rustide_rpc::ssh::moving();
     Ok(match op {
         FileOp::CreateFile(p) => {
             if p.exists() {
@@ -45,15 +46,18 @@ pub fn apply(op: &FileOp) -> std::io::Result<Option<FileOp>> {
                 return Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "A file or folder with that name already exists."));
             }
             std::fs::rename(a, b)?;
+            rustide_rpc::ssh::renamed(a, b);
             Some(FileOp::Rename(b.clone(), a.clone()))
         }
         FileOp::Delete(p, _) => {
             if p.is_dir() {
                 std::fs::remove_dir_all(p)?;
+                rustide_rpc::ssh::removed(p);
                 None
             } else {
                 let old = std::fs::read(p).unwrap_or_default();
                 std::fs::remove_file(p)?;
+                rustide_rpc::ssh::removed(p);
                 Some(FileOp::Restore(p.clone(), old))
             }
         }

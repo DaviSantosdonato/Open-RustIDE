@@ -94,7 +94,10 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("workbench.action.closeUnmodifiedEditors", "Exibir: fechar os editores salvos"),
     ("workbench.action.openRecent", "Arquivo: abrir recente..."),
     ("remote-wsl.openFolder", "WSL: abrir pasta no WSL..."),
-    ("workbench.action.remote.showMenu", "WSL: mostrar as opções da conexão"),
+    ("workbench.action.remote.showMenu", "Remoto: mostrar as opções da conexão"),
+    ("remote-ssh.openFolder", "SSH: abrir pasta de outro computador..."),
+    ("remote-ssh.reconnect", "SSH: conectar de novo"),
+    ("remote-ssh.openConfig", "SSH: abrir o arquivo de configuração do SSH"),
     ("workbench.action.toggleZenMode", "Exibir: modo zen"),
     ("workbench.action.reopenClosedEditor", "Exibir: reabrir editor fechado"),
     ("workbench.action.keepEditor", "Exibir: manter editor aberto"),
@@ -396,6 +399,10 @@ impl Workbench {
                     c.set_variable(r, name, value);
                 }
             }
+            return;
+        }
+        if action == "sshAddress" {
+            self.ssh_address(value);
             return;
         }
         if action == "termRename" {
@@ -1200,6 +1207,7 @@ impl Workbench {
                 }
             }
             c if self.wsl_command(c, args.as_ref()) => {}
+            c if self.ssh_command(c, args.as_ref()) => {}
             other if self.is_ext_command(other) => {
                 if let Some(h) = self.ext_host.as_mut() {
                     h.execute(other, args);
@@ -1212,7 +1220,7 @@ impl Workbench {
     fn run_command_line(&self) -> Option<String> {
         let d = self.active_doc_id().and_then(|id| self.docs.get(&id))?;
         let p = d.path.as_ref()?.to_string_lossy().into_owned();
-        let linux = self.wsl_place().is_some();
+        let linux = self.far_place().is_some();
         Some(match d.language.as_str() {
             "rust" => "cargo run".into(),
             "rattle" | "antt" => super::rattle::command(Path::new(&p), cfg!(windows) && !linux)?,

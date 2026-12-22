@@ -32,7 +32,7 @@ O painel usa o programa que o seu projeto já usa. Ele precisa estar instalado.
 | Go | `go test` | `*_test.go` |
 | JavaScript e TypeScript | Vitest, Jest ou `node --test` | `*.test.*`, `*.spec.*`, `__tests__` e `test` |
 
-Em pastas do WSL, os testes rodam no Linux.
+Em pastas do WSL, os testes rodam no Linux. Em pastas abertas por SSH, no outro computador.
 
 ## Limites
 

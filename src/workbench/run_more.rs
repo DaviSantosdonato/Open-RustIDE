@@ -330,7 +330,7 @@ impl Workbench {
         };
         let file = self.active_doc().and_then(|d| d.path.clone());
         let mut tasks: Vec<Task> = Vec::new();
-        let wsl = self.wsl_place().is_some();
+        let wsl = self.far_place().is_some();
         if let Ok(t) = std::fs::read_to_string(f.join(".vscode").join("tasks.json")) {
             match rustide_config::jsonc::parse(&t) {
                 Ok(v) => {
@@ -381,7 +381,7 @@ impl Workbench {
         self.run.last_task = Some(t.clone());
         let n = self.terminals.len();
         // As it is going to appear in the terminal.
-        let command = &rustide_rpc::wsl::place(&cwd).map_or(command.to_string(), |p| rustide_rpc::wsl::localize(command, &p.distro));
+        let command = &rustide_rpc::remote::place(&cwd).map_or(command.to_string(), |p| rustide_rpc::remote::localize(command, &p.host));
         self.run_in_terminal(command, Some(cwd.clone()));
         if self.terminals.len() > n {
             let tab = self.terminals.last_mut().unwrap();

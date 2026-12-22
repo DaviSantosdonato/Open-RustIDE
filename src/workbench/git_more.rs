@@ -355,12 +355,12 @@ impl Workbench {
             "cherryPick" => self.scm.run_op("cherry-pick", move |r| r.cherry_pick(&v)),
             "clone" => {
                 let mut ask = rfd::FileDialog::new().set_title(crate::i18n::t("Onde guardar o repositório"));
-                if let Some(above) = self.wsl_place().and(self.folder.as_deref()).and_then(|f| f.parent()) {
+                if let Some(above) = self.folder.as_deref().filter(|f| rustide_rpc::wsl::place(f).is_some()).and_then(|f| f.parent()) {
                     ask = ask.set_directory(above);
                 }
                 let Some(parent) = ask.pick_folder() else { return };
                 // For a folder inside WSL, the Git there is the one used.
-                let git = rustide_rpc::which("git").or(rustide_rpc::wsl::place(&parent).map(|_| "git".into()));
+                let git = rustide_rpc::which("git").or(rustide_rpc::remote::place(&parent).map(|_| "git".into()));
                 let Some(git) = git else {
                     self.notify(Severity::Error, crate::i18n::t("O Git não foi encontrado. Instale o Git ou indique o caminho em \"git.path\"."));
                     return;

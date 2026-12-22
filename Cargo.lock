@@ -1542,6 +1542,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "filetime"
+version = "0.2.30"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e1255e7a9f1902190d4c10a75f2f7f495d3d3ce13e9ba26e6c48683a0f4dbed7"
+dependencies = [
+ "cfg-if",
+ "libc",
+]
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3269,6 +3279,7 @@ dependencies = [
  "rustide-lsp",
  "rustide-protocol-tests",
  "rustide-rattle",
+ "rustide-remote",
  "rustide-rpc",
  "rustide-syntax",
  "rustide-terminal",
@@ -3940,6 +3951,7 @@ name = "rustide-files"
 version = "0.4.0"
 dependencies = [
  "regex",
+ "rustide-rpc",
  "serde_json",
  "walkdir",
 ]
@@ -3976,6 +3988,17 @@ version = "0.4.0"
 dependencies = [
  "regex",
  "serde_json",
+ "walkdir",
+]
+
+[[package]]
+name = "rustide-remote"
+version = "0.4.0"
+dependencies = [
+ "rustide-rpc",
+ "serde_json",
+ "sha2 0.10.9",
+ "tar",
  "walkdir",
 ]
 
@@ -4671,6 +4694,16 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "tar"
+version = "0.4.47"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "371538b942cd836601a670383ddda29bd103594ebfeec5b0aa66e3de8365287c"
+dependencies = [
+ "filetime",
+ "libc",
 ]
 
 [[package]]

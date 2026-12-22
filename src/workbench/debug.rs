@@ -155,6 +155,7 @@ impl Workbench {
             self.notify(Severity::Info, crate::i18n::t("Nenhuma configuração de depuração. Use 'criar um launch.json' em Rodar e depurar."));
             return;
         };
+        rustide_rpc::ssh::settle(&folder);
         let given = cfg.clone();
         let cfg = rustide_dap::substitute(&cfg, &folder, file.as_deref());
         let ty = cfg["type"].as_str().unwrap_or("").to_string();
@@ -162,7 +163,7 @@ impl Workbench {
         let mut cmd: Vec<String> =
             adapters.get(&ty).and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
         // Linux has no plain `python`.
-        if rustide_rpc::wsl::place(&folder).is_some() && cmd.first().is_some_and(|c| c == "python") {
+        if rustide_rpc::remote::place(&folder).is_some() && cmd.first().is_some_and(|c| c == "python") {
             cmd[0] = "python3".into();
         }
         if ty == "lldb" && !cmd.is_empty() && !super::wsl::has_program(&folder, &cmd[0]) {

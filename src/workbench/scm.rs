@@ -13,6 +13,9 @@ pub enum ScmMsg {
     Done(String, Result<String, String>),
 }
 
+/// A file and its text in the last commit.
+type HeadText = (PathBuf, Option<String>);
+
 #[derive(Default)]
 pub struct ScmState {
     pub root: Option<PathBuf>,
@@ -27,6 +30,11 @@ pub struct ScmState {
     pub busy: Option<String>,
     pub error: Option<String>,
     rx: Option<Receiver<ScmMsg>>,
+    /// The repository of another computer, being looked for; the flag is `no_git`.
+    opening: Option<Receiver<(Option<Repository>, bool)>>,
+    /// Files whose text in the last commit is wanted from another computer, and the ones on the way.
+    wanted: Vec<PathBuf>,
+    heads: Option<Receiver<Vec<HeadText>>>,
     pending_refresh: bool,
     last_refresh: Option<Instant>,
     last_fetch: Option<Instant>,
@@ -40,12 +48,64 @@ impl ScmState {
             return;
         }
         let gp = settings.string("git.path");
-        if let Some(r) = Repository::open(folder, Some(&gp)) {
-            self.root = Some(r.root.clone());
-            self.git = Some(r.git.clone());
-            self.pending_refresh = true;
+        let folder = folder.to_path_buf();
+        let far = rustide_rpc::ssh::place(&folder).is_some();
+        let look = move || {
+            let r = Repository::open(&folder, Some(&gp));
+            let no_git = r.is_none() && gp.is_empty() && !super::wsl::has_program(&folder, "git");
+            (r, no_git)
+        };
+        if far {
+            // It may take long to answer, and the window does not wait for it.
+            let (tx, rx) = channel();
+            std::thread::spawn(move || tx.send(look()));
+            self.opening = Some(rx);
         } else {
-            self.no_git = gp.is_empty() && !super::wsl::has_program(folder, "git");
+            self.opened(look());
+        }
+    }
+
+    fn opened(&mut self, (repo, no_git): (Option<Repository>, bool)) {
+        self.no_git = no_git;
+        if let Some(r) = repo {
+            self.root = Some(r.root);
+            self.git = Some(r.git);
+            self.pending_refresh = true;
+            self.head_reload = true;
+        }
+    }
+
+    /// Brings what was asked from another computer to the files open.
+    pub fn far_tick(&mut self, docs: &mut std::collections::BTreeMap<u64, Document>) {
+        if let Some(found) = self.opening.as_ref().and_then(|r| r.try_recv().ok()) {
+            self.opening = None;
+            self.opened(found);
+        }
+        if let Some(list) = self.heads.as_ref().and_then(|r| r.try_recv().ok()) {
+            self.heads = None;
+            for (path, text) in list {
+                for d in docs.values_mut().filter(|d| d.path.as_ref() == Some(&path)) {
+                    d.head_text = text.clone();
+                    d.hunks_version = 0;
+                }
+            }
+        }
+        if self.heads.is_none() && !self.wanted.is_empty() {
+            let Some(repo) = self.repo() else { return };
+            let paths = std::mem::take(&mut self.wanted);
+            let (tx, rx) = channel();
+            std::thread::spawn(move || {
+                tx.send(
+                    paths
+                        .into_iter()
+                        .map(|p| {
+                            let text = head(&repo, &p);
+                            (p, text)
+                        })
+                        .collect(),
+                )
+            });
+            self.heads = Some(rx);
         }
     }
 
@@ -68,7 +128,10 @@ impl ScmState {
         let l = label.to_string();
         self.busy = Some(label.to_string());
         std::thread::spawn(move || {
+            // What was saved a moment ago is part of it, and what it changes is seen here.
+            rustide_rpc::ssh::settle(&repo.root);
             let r = f(&repo);
+            rustide_rpc::ssh::settle(&repo.root);
             let _ = tx.send(ScmMsg::Done(l, r));
         });
         self.rx = Some(rx);
@@ -133,10 +196,16 @@ impl ScmState {
         logs
     }
 
-    pub fn load_head(&self, path: &Path, doc: &mut Document) {
+    pub fn load_head(&mut self, path: &Path, doc: &mut Document) {
         if let Some(repo) = self.repo() {
             if path.starts_with(&repo.root) {
-                doc.head_text = repo.show_head(path).map(|t| t.replace("\r\n", "\n"));
+                if rustide_rpc::ssh::place(path).is_some() {
+                    if !self.wanted.iter().any(|p| p == path) {
+                        self.wanted.push(path.into());
+                    }
+                    return;
+                }
+                doc.head_text = head(&repo, path);
                 doc.hunks_version = 0;
             }
         }
@@ -154,6 +223,11 @@ impl ScmState {
     pub fn folder_dirty(&self, p: &Path) -> bool {
         self.status.changes.iter().chain(self.status.staged.iter()).any(|c| c.path.starts_with(p))
     }
+}
+
+/// The text of a file in the last commit.
+fn head(repo: &Repository, path: &Path) -> Option<String> {
+    repo.show_head(path).map(|t| t.replace("\r\n", "\n"))
 }
 
 /// Quick diff against HEAD (VS Code `quickDiffModel.ts`).

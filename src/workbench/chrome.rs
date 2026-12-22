@@ -59,6 +59,7 @@ pub fn title_bar(wb: &mut Workbench, ctx: &egui::Context) {
                     if cfg!(windows) {
                         run(wb, ui, crate::i18n::t("Abrir pasta no WSL..."), "remote-wsl.openFolder");
                     }
+                    run(wb, ui, crate::i18n::t("Abrir pasta de outro computador (SSH)..."), "remote-ssh.openFolder");
                     run(wb, ui, crate::i18n::t("Abrir recente..."), "workbench.action.openRecent");
                     run(wb, ui, crate::i18n::t("Fechar pasta"), "workbench.action.closeFolder");
                     ui.separator();
@@ -584,16 +585,16 @@ pub fn status_bar(wb: &mut Workbench, ctx: &egui::Context) {
             };
             let mut x = r.min.x + 8.0;
 
-            // Where the window is: this computer, or a Linux of WSL.
-            let place = wb.wsl_place();
-            if place.is_some() || cfg!(windows) {
+            // Where the window is: this computer, a Linux of WSL or another computer.
+            let place = wb.far_place();
+            {
                 let menu = Some("workbench.action.remote.showMenu");
                 let under = ui.painter().add(egui::Shape::Noop);
-                let (from, tip) = (x, crate::i18n::t("Abrir uma pasta do WSL"));
+                let (from, tip) = (x, crate::i18n::t("Abrir uma pasta do WSL ou de outro computador"));
                 match &place {
                     Some(p) => {
-                        let tip = crate::tf!("Esta pasta fica no {} do WSL", "This folder is in {} on WSL", p.distro);
-                        item(ui, &mut x, false, format!("$(remote) WSL: {}", p.distro), &tip, menu);
+                        let (label, tip) = super::ssh::corner(wb, p);
+                        item(ui, &mut x, false, label, &tip, menu);
                         let b = Rect::from_min_max(pos2(from + 3.0, r.min.y + 2.0), pos2(x - 3.0, r.min.y + 24.0));
                         ui.painter().set(under, egui::Shape::rect_filled(b, style::RADIUS_SMALL, pal.status_hover));
                     }

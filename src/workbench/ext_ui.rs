@@ -532,6 +532,15 @@ impl Workbench {
                     Err(e) => self.notify(Severity::Error, &crate::tf!("Não deu para gravar a configuração {key}: {e}", "Couldn't save setting {key}: {e}")),
                 }
             }
+            // In a folder of another computer, the same is done there.
+            "moved" => {
+                if let Some(from) = p["from"].as_str() {
+                    match p["to"].as_str() {
+                        Some(to) => rustide_rpc::ssh::renamed(Path::new(from), Path::new(to)),
+                        None => rustide_rpc::ssh::removed(Path::new(from)),
+                    }
+                }
+            }
             "trash" => match self.move_to_trash(Path::new(&path)) {
                 Ok(()) => {}
                 Err(e) => {
@@ -554,7 +563,10 @@ impl Workbench {
         let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
         let dir = rustide_config::paths::user_data_dir().join("trash").join(stamp.to_string());
         let name = path.file_name().ok_or("caminho sem nome")?;
+        let moving = rustide_rpc::ssh::moving();
         std::fs::create_dir_all(&dir).and_then(|_| std::fs::rename(path, dir.join(name))).map_err(|e| format!("{}: {e}", path.display()))?;
+        rustide_rpc::ssh::removed(path);
+        drop(moving);
         self.log(crate::i18n::t("Extensões"), &crate::tf!("{} foi para {}", "{} moved to {}", path.display(), dir.display()));
         Ok(())
     }

@@ -26,8 +26,9 @@ fn read(p: &Path) -> Disk {
 }
 
 fn write(p: &Path, d: &Disk) -> std::io::Result<()> {
+    let _moving = rustide_rpc::ssh::moving();
     match d {
-        Disk::Missing => std::fs::remove_file(p),
+        Disk::Missing => std::fs::remove_file(p).inspect(|_| rustide_rpc::ssh::removed(p)),
         Disk::Bytes(b) => {
             if let Some(dir) = p.parent() {
                 std::fs::create_dir_all(dir)?;

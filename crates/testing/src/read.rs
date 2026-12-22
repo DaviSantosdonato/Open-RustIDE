@@ -10,8 +10,8 @@ use std::sync::LazyLock;
 /// A path told by a program, as this system opens it (its folder may be inside WSL).
 pub fn real(dir: &Path, p: &str) -> PathBuf {
     let p = p.strip_prefix("file://").map_or(p, |r| if cfg!(windows) && r.get(2..3) == Some(":") { &r[1..] } else { r });
-    match rustide_rpc::wsl::place(dir) {
-        Some(at) if p.starts_with('/') => rustide_rpc::wsl::to_windows(&at.distro, p),
+    match rustide_rpc::remote::place(dir) {
+        Some(at) if p.starts_with('/') => at.host.local(p),
         _ if cfg!(windows) => dir.join(p.replace('/', "\\")),
         _ => dir.join(p),
     }
