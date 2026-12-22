@@ -25,7 +25,8 @@
 - **Depuração:** breakpoints, parar em exceções, rodar até o cursor, pilha de chamadas, variáveis (também ao passar o mouse) e console, pelo protocolo DAP.
 - **Painel de testes:** acha os testes de Rust, Python, Go e JavaScript, roda todos ou um só e mostra a falha na própria linha. Dá para depurar um teste (Rust e Python) ou pedir para a IA corrigir. [Como usar](docs/TESTES.md).
 - **Tarefas:** rodam no terminal, e os erros que elas mostram vão para Problemas.
-- **Git:** ver, preparar e descartar mudanças, commit, amend, branches, rebase, tags, clonar, pull e push, comparação lado a lado e histórico. Conflitos se resolvem com um clique, no próprio texto.
+- **Git:** ver, preparar e descartar mudanças, commit, amend, branches, rebase, tags, clonar, pull e push, comparação lado a lado e histórico.
+- **Conflitos em três painéis:** a sua versão, a que chega e o resultado. Escolha um lado, os dois ou escreva o seu, e conclua com um clique. [Como usar](docs/CONFLITOS.md).
 - **Terminal integrado,** que se divide em painéis, com busca e escolha do programa. Ctrl+clique abre endereços e `arquivo:linha`.
 - **Pastas do WSL, no Windows:** abra um projeto que fica no Linux do WSL. O terminal, as tarefas, o Git, as linguagens e a depuração rodam lá dentro. As extensões, o Claude Code e o Codex continuam no Windows. [Como usar](docs/WSL.md).
 - **Extensões:** busca e instala do [Open VSX](https://open-vsx.org), com logo, nota, downloads e a página de cada uma. Elas se atualizam sozinhas. Temas, linguagens e boa parte da API do VS Code já funcionam. O código delas roda em Node.js, num processo separado; sem o Node, o resto do editor funciona igual.
@@ -43,6 +44,8 @@
 ![Um arquivo Rust com Run ao lado da função principal e de cada teste](docs/imagens/rodar.png)
 
 ![O painel de testes, com a falha mostrada na linha do código](docs/imagens/testes.png)
+
+![Um conflito do Git em três painéis: a versão atual, a que chega e o resultado](docs/imagens/conflitos.png)
 
 ![Um projeto do WSL aberto, com os testes rodando no terminal do Linux](docs/imagens/wsl.png)
 
@@ -105,6 +108,7 @@ Um workspace Rust em que só o crate da raiz conhece a interface, feita com [egu
 
 - [IA no editor](docs/IA.md): chat, provedores e chaves, sugestões, permissões e o que é enviado
 - [Painel de testes](docs/TESTES.md): atalhos, linguagens e limites
+- [Conflitos do Git](docs/CONFLITOS.md): os três painéis, passo a passo
 - [Pastas do WSL](docs/WSL.md): como preparar o Linux, o que roda nele e o que foi testado
 - [Rattle para as IAs](docs/MCP.md): o servidor MCP, como ligar e o que cada resposta quer dizer
 - [Decisões](docs/DECISOES.md): por que cada coisa é assim

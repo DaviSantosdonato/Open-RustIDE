@@ -74,7 +74,7 @@ fn hunks_at(from: &str, to: &str, (a, b): (usize, usize)) -> Vec<Hunk> {
 }
 
 /// Changes the text of a document as little as it takes, so the cursor and the folds stay.
-fn change_text(d: &mut Document, new: &str) {
+pub fn change_text(d: &mut Document, new: &str) {
     let old = d.ed.model.text();
     let mut a = old.bytes().zip(new.bytes()).take_while(|(x, y)| x == y).count();
     while !old.is_char_boundary(a) || !new.is_char_boundary(a) {
@@ -119,6 +119,9 @@ impl Workbench {
 
     /// Runs the command if it is one of this module's.
     pub fn git_more_command(&mut self, cmd: &str, args: &Option<Value>) -> bool {
+        if self.merge_command(cmd, args) {
+            return true;
+        }
         let name = args.as_ref().and_then(|a| a.as_str()).map(String::from);
         let current = self.scm.status.branch.clone();
         match cmd {
@@ -340,6 +343,10 @@ impl Workbench {
                 let list = self.scm.status.changes.clone();
                 self.scm.run_op("checkout", move |r| list.iter().try_for_each(|c| r.discard(c)).map(|_| String::new()));
             }
+            "stageMarked" => {
+                let p = target.to_path_buf();
+                self.scm.run_op("add", move |r| r.stage(&[p]).map(|_| String::new()));
+            }
             "pushForce" => self.scm.run_op("push --force-with-lease", |r| r.push_force()),
             _ if v.is_empty() => {}
             "renameBranch" => self.scm.run_op("branch -m", move |r| r.rename_branch(&v.replace(' ', "-"))),
@@ -383,8 +390,8 @@ impl Workbench {
 }
 
 /// Colors of the two sides of a conflict: what is here, what is coming.
-const CURRENT: Color32 = Color32::from_rgb(0x40, 0xc8, 0xae);
-const INCOMING: Color32 = Color32::from_rgb(0x40, 0xa6, 0xff);
+pub const CURRENT: Color32 = Color32::from_rgb(0x40, 0xc8, 0xae);
+pub const INCOMING: Color32 = Color32::from_rgb(0x40, 0xa6, 0xff);
 
 /// Tint of a line inside a conflict; stronger on its markers.
 pub fn conflict_tint(list: &[Conflict], line: usize) -> Option<Color32> {

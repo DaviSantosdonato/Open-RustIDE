@@ -2,6 +2,9 @@
 
 ## v0.4
 
+- **Conflitos do Git em três painéis:** a versão atual e a que chega, alinhadas, e o resultado embaixo, que é o próprio editor. Dá para aceitar um lado, os dois ou escrever, ir de um conflito ao outro e concluir, o que salva e prepara o arquivo. Vale para merge, rebase e cherry-pick. `git.mergeEditor` desliga. Veja `docs/CONFLITOS.md`.
+- Um arquivo que ainda tem conflitos marcados pede confirmação antes de ser preparado, e o commit espera todos serem resolvidos. **Preparar todas**, em Alterações em conflito, agora prepara os arquivos dessa lista.
+- Corrigido: na comparação de arquivos, as cores saíam do lugar em linhas com tabulação.
 - **Painel de testes:** acha os testes de Rust, Python (pytest e unittest), Go, Vitest, Jest e `node --test`, roda todos, um grupo ou um só, e mostra o resultado na lista, na margem e na linha que falhou. Depura testes de Rust e Python, e **Corrigir com a IA** manda a falha para o chat. Atalhos com Ctrl+;. Veja `docs/TESTES.md`.
 - **Botão da IA** colorido e com nome, no alto da janela.
 - **Pastas do WSL** (Windows): **Arquivo > Abrir pasta no WSL...** ou o botão no canto da barra de baixo. O terminal, as tarefas, o Git, os servidores de linguagem, os depuradores e os comandos da IA rodam no Linux. As extensões, o Claude Code e o Codex continuam no Windows. Testado com o Ubuntu 26.04, Rust e Python. Veja `docs/WSL.md`.

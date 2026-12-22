@@ -928,3 +928,38 @@ passou	passed
 passaram	passed
 falhou	failed
 falharam	failed
+Aceitar em todos	Accept all
+Aceitar a atual em todos	Accept Current in all
+Aceitar a que chega em todos	Accept Incoming in all
+Atual	Current
+A que chega	Incoming
+Aceita	Accepted
+Aceita, primeiro	Accepted, first
+Aceita, depois	Accepted, second
+Este lado não tem este trecho	This side does not have this part
+Resultado	Result
+Tudo resolvido	All solved
+Falta 1 conflito	1 conflict left
+Ainda falta 1 conflito	1 conflict still to solve
+Concluir	Complete
+Só o texto	Text only
+Próximo conflito	Next conflict
+Conflito anterior	Previous conflict
+Resolver em três painéis	Solve in three panes
+Abra antes um arquivo com conflitos nos três painéis	Open a file with conflicts in the three panes first
+Este arquivo não tem conflitos marcados no texto. Se um lado o apagou, prepare-o para ficar com ele, ou apague-o.	This file has no conflicts marked in its text. If one side deleted it, stage it to keep it, or delete it.
+Conflitos resolvidos. Agora use "Git: continuar o rebase".	Conflicts solved. Now use "Git: Continue Rebase".
+Conflitos resolvidos. Agora é só fazer o commit.	Conflicts solved. Now just commit.
+Arquivo resolvido. Falta 1 arquivo com conflito.	File solved. 1 file with conflicts left.
+O arquivo ainda tem conflitos marcados, e eles iriam para o commit.	The file still has marked conflicts, and they would go into the commit.
+Conflito: resolver em três painéis	Conflict: Solve in Three Panes
+Três painéis: próximo conflito	Three Panes: Next Conflict
+Três painéis: conflito anterior	Three Panes: Previous Conflict
+Três painéis: aceitar ou tirar a atual	Three Panes: Accept or Remove Current
+Três painéis: aceitar ou tirar a que chega	Three Panes: Accept or Remove Incoming
+Três painéis: aceitar a atual em todos	Three Panes: Accept Current in All
+Três painéis: aceitar a que chega em todos	Three Panes: Accept Incoming in All
+Três painéis: voltar só ao texto	Three Panes: Back to Text Only
+Três painéis: concluir o arquivo	Three Panes: Complete the File
+Abrir arquivos com conflito em três painéis: a versão atual, a que chega e o resultado.	Open files with conflicts in three panes: the current version, the incoming one and the result.
+Resolva os arquivos em conflito antes do commit.	Solve the files in conflict before committing.

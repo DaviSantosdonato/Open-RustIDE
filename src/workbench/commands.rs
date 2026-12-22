@@ -264,6 +264,15 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("merge-conflict.accept.all-current", "Conflito: aceitar a atual em todos"),
     ("merge-conflict.accept.all-incoming", "Conflito: aceitar a que chega em todos"),
     ("merge-conflict.next", "Conflito: ir para o próximo"),
+    ("git.openMergeEditor", "Conflito: resolver em três painéis"),
+    ("merge.goToNextUnhandledConflict", "Três painéis: próximo conflito"),
+    ("merge.goToPreviousUnhandledConflict", "Três painéis: conflito anterior"),
+    ("merge.toggleActiveConflictInput1", "Três painéis: aceitar ou tirar a atual"),
+    ("merge.toggleActiveConflictInput2", "Três painéis: aceitar ou tirar a que chega"),
+    ("merge.acceptAllInput1", "Três painéis: aceitar a atual em todos"),
+    ("merge.acceptAllInput2", "Três painéis: aceitar a que chega em todos"),
+    ("merge.openResult", "Três painéis: voltar só ao texto"),
+    ("mergeEditor.acceptMerge", "Três painéis: concluir o arquivo"),
     ("git.stageAll", "Git: preparar todas as alterações"),
     ("git.unstageAll", "Git: tirar todas da preparação"),
     ("git.pull", "Git: pull"),
@@ -1240,6 +1249,10 @@ impl Workbench {
                     self.sidebar_visible = true;
                     return;
                 }
+                if !self.scm.status.merge.is_empty() {
+                    self.notify(Severity::Warning, crate::i18n::t("Resolva os arquivos em conflito antes do commit."));
+                    return;
+                }
                 // Nothing staged: everything goes in, new files too.
                 let all: Vec<PathBuf> =
                     if self.scm.status.staged.is_empty() { self.scm.status.changes.iter().map(|c| c.path.clone()).collect() } else { Vec::new() };
@@ -1252,7 +1265,9 @@ impl Workbench {
                 });
             }
             "git.stage" => {
-                if let Some(p) = path {
+                if let Some(p) = path.clone().filter(|p| self.scm.status.merge.iter().any(|c| c.path == *p)) {
+                    self.stage_solved(vec![p]);
+                } else if let Some(p) = path {
                     self.scm.run_op("add", move |r| r.stage(&[p]).map(|_| String::new()));
                 }
             }
@@ -1260,6 +1275,10 @@ impl Workbench {
                 if let Some(p) = path {
                     self.scm.run_op("reset", move |r| r.unstage(&[p]).map(|_| String::new()));
                 }
+            }
+            "git.stageAll" if args.as_ref().is_some_and(|a| a["merge"] == true) => {
+                let ps = self.scm.status.merge.iter().map(|c| c.path.clone()).collect();
+                self.stage_solved(ps);
             }
             "git.stageAll" => {
                 let ps: Vec<PathBuf> = self.scm.status.changes.iter().map(|c| c.path.clone()).collect();

@@ -66,7 +66,9 @@ pub fn group_ui(wb: &mut Workbench, ui: &mut egui::Ui, gi: usize) {
             let bc = Rect::from_min_size(body.min, vec2(body.width(), style::BREADCRUMBS_HEIGHT));
             breadcrumbs(wb, ui, bc, id);
             body.min.y = bc.max.y;
+            let body = super::merge_view::merge_editor(wb, ui, body, id, gi);
             doc_editor(wb, ui, body, id, gi);
+            super::merge_view::merge_button(wb, ui, body, id, gi);
         }
         Some(Tab::Settings) => super::settings_view::settings_editor(wb, ui, body),
         Some(Tab::Keybindings) => super::settings_view::keybindings_editor(wb, ui, body),
@@ -824,7 +826,9 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
         doc.conflicts = (doc.version(), if text.contains("<<<<<<<") { super::git_more::conflicts(text.split('\n')) } else { Vec::new() });
     }
     for r in first..last {
-        if let Some(c) = super::git_more::conflict_tint(&doc.conflicts.1, view.row(r).line) {
+        let line = view.row(r).line;
+        let solved = doc.merge.as_ref().and_then(|m| m.tint(line));
+        if let Some(c) = super::git_more::conflict_tint(&doc.conflicts.1, line).or(solved) {
             let y = rect.min.y + r as f32 * lh - doc.scroll.y;
             tp.rect_filled(Rect::from_min_size(pos2(lay.text_left, y), vec2(lay.content.max.x - lay.text_left, lh)), 0.0, c);
         }

@@ -1068,7 +1068,10 @@ fn scm(wb: &mut Workbench, ui: &mut egui::Ui) {
                 let tip = if kind == 1 { crate::i18n::t("Tirar todas da preparação") } else { crate::i18n::t("Preparar todas") };
                 let resp = ui.interact(b, egui::Id::new(("stage-all", kind)), Sense::click()).on_hover_text(tip).named(tip);
                 if resp.clicked() {
-                    wb.actions.push(Action::Run(if kind == 1 { "git.unstageAll" } else { "git.stageAll" }.into(), None));
+                    wb.actions.push(Action::Run(
+                        if kind == 1 { "git.unstageAll" } else { "git.stageAll" }.into(),
+                        (kind == 2).then(|| serde_json::json!({"merge": true})),
+                    ));
                 }
                 if ui.rect_contains_pointer(r) || resp.has_focus() {
                     style::tool_button(ui.painter(), b, &resp, if kind == 1 { Icon::Minus } else { Icon::Plus }, &pal);
@@ -1114,7 +1117,10 @@ fn scm(wb: &mut Workbench, ui: &mut egui::Ui) {
                         btn(ui, Icon::Minus, crate::i18n::t("Tirar da preparação"), "git.unstage");
                     } else {
                         btn(ui, Icon::Plus, crate::i18n::t("Preparar"), "git.stage");
-                        btn(ui, Icon::Discard, crate::i18n::t("Descartar alterações"), "git.clean");
+                        // Git has nothing to go back to in a file with conflicts.
+                        if kind == 0 {
+                            btn(ui, Icon::Discard, crate::i18n::t("Descartar alterações"), "git.clean");
+                        }
                     }
                 }
                 // Changed files open as a diff; new and deleted ones have only one side.
@@ -1122,6 +1128,14 @@ fn scm(wb: &mut Workbench, ui: &mut egui::Ui) {
                     match c.status {
                         rustide_git::Status::Untracked | rustide_git::Status::Added => {
                             wb.actions.push(Action::Open { path: c.path.clone(), pos: None, preview: true })
+                        }
+                        rustide_git::Status::Conflict if c.path.exists() => {
+                            let panes = wb.settings.bool("git.mergeEditor", true);
+                            wb.actions.push(if panes {
+                                Action::Run("git.openMergeEditor".into(), Some(serde_json::json!({"path": c.path})))
+                            } else {
+                                Action::Open { path: c.path.clone(), pos: None, preview: false }
+                            })
                         }
                         _ => wb.actions.push(Action::Run("git.openChange".into(), Some(serde_json::json!({"path": c.path, "staged": kind == 1})))),
                     }

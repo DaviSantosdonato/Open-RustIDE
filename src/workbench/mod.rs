@@ -29,6 +29,7 @@ pub mod lsp;
 pub mod markdown;
 pub mod marketplace;
 mod media;
+pub mod merge_view;
 mod more;
 pub mod outline;
 pub mod panel;
@@ -630,6 +631,46 @@ impl Workbench {
                 self.view = View::Scm;
                 self.new_terminal(None);
                 self.actions.push(Action::Run("workbench.action.terminal.focusFind".into(), None));
+            }
+            // The same two branches of a small shop, merged by the real git.
+            "mesclar" => {
+                let dir = std::env::temp_dir().join("open-rustide-mesclar");
+                let _ = std::fs::remove_dir_all(&dir);
+                let _ = std::fs::create_dir_all(&dir);
+                let Some(git) = rustide_rpc::which("git") else { return };
+                let run = |args: &[&str]| {
+                    let who = ["-c", "user.name=Ana", "-c", "user.email=ana@example.invalid", "-c", "core.autocrlf=false", "-c", "commit.gpgsign=false"];
+                    let _ = std::process::Command::new(&git).current_dir(&dir).args(who).args(args).output();
+                };
+                let file = |head: &str, total: &str, frete: &str| {
+                    format!("//! As contas da loja.\n{head}\n/// O total de uma compra.\npub fn total(precos: &[f64], desconto: f64) -> f64 {{\n    let soma: f64 = precos.iter().sum();\n{total}}}\n\n/// O frete, pelo peso em quilos.\npub fn frete(peso: f64) -> f64 {{\n{frete}}}\n\npub fn parcela(total: f64, vezes: u32) -> f64 {{\n    total / vezes as f64\n}}\n")
+                };
+                let save = |text: String| {
+                    let _ = std::fs::write(dir.join("loja.rs"), text);
+                };
+                run(&["init", "-q", "-b", "main"]);
+                save(file("", "    soma - desconto\n", "    peso * 2.5\n"));
+                run(&["add", "."]);
+                run(&["commit", "-qm", "Loja"]);
+                run(&["checkout", "-qb", "promocao"]);
+                save(file(
+                    "\nconst FRETE_GRATIS: f64 = 1.0;\n",
+                    "    let desconto = desconto.clamp(0.0, 100.0);\n    soma - soma * desconto / 100.0\n",
+                    "    if peso <= FRETE_GRATIS {\n        return 0.0;\n    }\n    peso * 2.5\n",
+                ));
+                run(&["commit", "-qam", "Desconto em porcentagem"]);
+                run(&["checkout", "-q", "main"]);
+                save(file("", "    (soma - desconto).max(0.0)\n", "    5.0 + peso * 2.0\n"));
+                run(&["commit", "-qam", "Total nunca negativo"]);
+                run(&["merge", "promocao"]);
+                self.groups[0].tabs.clear();
+                self.open_folder(dir.clone());
+                let file = self.folder.clone().unwrap_or(dir).join("loja.rs");
+                self.view = View::Scm;
+                self.panel_visible = false;
+                self.actions.push(Action::Run("git.openMergeEditor".into(), Some(json!({ "path": file }))));
+                self.actions.push(Action::Run("merge.toggleActiveConflictInput2".into(), None));
+                self.actions.push(Action::Run("merge.goToNextUnhandledConflict".into(), None));
             }
             "configuracoes" => self.show_tab(Tab::Settings, false),
             "provedor" => {
@@ -1698,6 +1739,7 @@ impl Workbench {
         self.lsp_tick();
         self.more_tick();
         self.clone_tick();
+        self.merge_tick();
         self.wsl_tick();
         self.run_tick(ctx);
         self.testing_tick(ctx);

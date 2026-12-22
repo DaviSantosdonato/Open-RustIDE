@@ -283,6 +283,32 @@ impl Repository {
         self.run(&["show", &spec]).ok()
     }
 
+    /// One end of a merge in a file with conflicts: 1 the common ancestor, 2 the version here, 3
+    /// the one coming in. `None` when that end does not have the file.
+    pub fn show_stage(&self, stage: u8, path: &Path) -> Option<String> {
+        self.run(&["show", &format!(":{stage}:{}", self.rel(path))]).ok()
+    }
+
+    fn state_file(&self, name: &str) -> Option<PathBuf> {
+        let p = self.run(&["rev-parse", "--git-path", name]).ok()?;
+        Some(self.root.join(p.trim()))
+    }
+
+    /// What is under way: a `merge`, a `rebase`, a `cherry-pick` or a `revert`.
+    pub fn in_progress(&self) -> Option<&'static str> {
+        [("rebase-merge", "rebase"), ("rebase-apply", "rebase"), ("MERGE_HEAD", "merge"), ("CHERRY_PICK_HEAD", "cherry-pick"), ("REVERT_HEAD", "revert")]
+            .into_iter()
+            .find(|(f, _)| self.state_file(f).is_some_and(|p| p.exists()))
+            .map(|x| x.1)
+    }
+
+    /// The message git wrote for the commit that ends the merge.
+    pub fn merge_message(&self) -> Option<String> {
+        let text = std::fs::read_to_string(self.state_file("MERGE_MSG")?).ok()?;
+        let lines: Vec<&str> = text.lines().filter(|l| !l.starts_with('#')).collect();
+        Some(lines.join("\n").trim().to_string()).filter(|m| !m.is_empty())
+    }
+
     pub fn diff(&self, path: &Path, staged: bool) -> String {
         let r = self.rel(path);
         let mut args = vec!["diff", "--no-color"];
@@ -670,5 +696,41 @@ mod tests {
         assert_eq!(st.changes.len(), 2);
         assert_eq!(st.changes[1].status, Status::Untracked);
         assert_eq!(st.merge.len(), 1);
+    }
+
+    /// The ends of a conflict, what is under way and the message git left, in a merge and a rebase.
+    #[test]
+    fn a_conflict_seen_from_both_ends() {
+        let Some(git) = rustide_rpc::which("git") else { return };
+        let dir = std::env::temp_dir().join(format!("rustide-git-conflito-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let sh = |args: &[&str]| Command::new(&git).args(args).current_dir(&dir).env("GIT_EDITOR", "true").output().unwrap().status.success();
+        sh(&["init", "-q", "-b", "main"]);
+        for (k, v) in [("user.name", "Ana"), ("user.email", "a@x"), ("commit.gpgsign", "false"), ("core.autocrlf", "false")] {
+            sh(&["config", k, v]);
+        }
+        let file = dir.join("a.txt");
+        let save = |t: &str| {
+            std::fs::write(&file, t).unwrap();
+            assert!(sh(&["add", "."]) && sh(&["commit", "-qm", t.trim()]));
+        };
+        save("base\n");
+        sh(&["checkout", "-qb", "outra"]);
+        save("deles\n");
+        sh(&["checkout", "-q", "main"]);
+        save("nosso\n");
+        let r = Repository { root: dir.clone(), git: git.clone() };
+        assert_eq!((r.in_progress(), r.show_stage(1, &file)), (None, None));
+        assert!(!sh(&["merge", "outra"]));
+        assert_eq!([1, 2, 3].map(|n| r.show_stage(n, &file).unwrap()), ["base\n", "nosso\n", "deles\n"]);
+        assert_eq!(r.in_progress(), Some("merge"));
+        assert_eq!(r.merge_message().unwrap().lines().next(), Some("Merge branch 'outra'"));
+        assert!(sh(&["merge", "--abort"]));
+        assert!(!sh(&["rebase", "outra"]));
+        assert_eq!(r.in_progress(), Some("rebase"));
+        assert!(sh(&["rebase", "--abort"]));
+        assert_eq!(r.in_progress(), None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

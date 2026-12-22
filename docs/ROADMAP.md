@@ -32,7 +32,7 @@ O trabalho anda em ciclos curtos: inspecionar, entender, achar o problema, plane
 
 - Quebra de linha e dobra de código: feitas. Falta usar as faixas de dobra do servidor de linguagem e guardar as dobras entre sessões.
 - Editor de diferenças lado a lado, snippets com campos espelhados, ações de código, dicas no código, tokens semânticos, CodeLens, símbolos do projeto e conflitos do Git: feitos.
-- Falta: transformações dentro de snippets, e um editor de conflitos em três painéis.
+- Falta: transformações dentro de snippets.
 
 ## Ciclo 5 — Sintaxe e extensões
 

@@ -78,6 +78,8 @@ pub struct Document {
     pub lenses: super::ext_more::Lenses,
     /// Merge conflicts in the text, for the version they were looked for in.
     pub conflicts: (u64, Vec<super::git_more::Conflict>),
+    /// The three panes over this text, while its conflicts are being solved.
+    pub merge: Option<Box<super::merge_view::Merge>>,
     /// Occurrences of the symbol under the cursor: (version, cursor, char ranges).
     pub highlights: (u64, Position, Vec<(Position, Position)>),
     /// Who last changed each line, for the version it was computed at.
@@ -166,6 +168,7 @@ impl Document {
             semantic: Default::default(),
             lenses: Default::default(),
             conflicts: (u64::MAX, Vec::new()),
+            merge: None,
             blame: (u64::MAX, Vec::new()),
             blame_asked: u64::MAX,
             snippet_fields: Vec::new(),
@@ -514,6 +517,11 @@ impl Document {
             }
         }
         self.ed.normalize();
+    }
+
+    /// The row a line was drawn on, the last time.
+    pub fn first_row(&self, line: usize) -> usize {
+        self.view.1.first_row(line)
     }
 
     pub fn goto(&mut self, p: Position) {

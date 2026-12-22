@@ -104,6 +104,39 @@ impl DiffTab {
     }
 }
 
+/// A line of code with its colors, ready to lay out. Tabs become four spaces.
+pub fn line_job(
+    line: &str,
+    toks: &[rustide_syntax::Token],
+    theme: &rustide_extensions::theme::Theme,
+    pal: &style::Palette,
+    font: &FontId,
+) -> egui::text::LayoutJob {
+    let text = line.replace('\t', "    ");
+    let chars: Vec<char> = text.chars().collect();
+    let mut colors = vec![pal.editor_fg; chars.len()];
+    // The tokens count a tab as one character.
+    let at = |col: usize| line.chars().take(col).map(|c| if c == '\t' { 4 } else { 1 }).sum::<usize>();
+    for t in toks {
+        let c = theme.token_style(t.scope).and_then(|r| r.foreground.map(style::c)).unwrap_or(pal.editor_fg);
+        let (a, b) = (at(t.start), at(t.end));
+        if a < b {
+            colors[a..b].fill(c);
+        }
+    }
+    let mut job = egui::text::LayoutJob::default();
+    let mut i = 0;
+    while i < chars.len() {
+        let mut j = i;
+        while j < chars.len() && colors[j] == colors[i] {
+            j += 1;
+        }
+        job.append(&chars[i..j].iter().collect::<String>(), 0.0, egui::TextFormat::simple(font.clone(), colors[i]));
+        i = j;
+    }
+    job
+}
+
 /// Draws the diff tab `id` into `rect`.
 pub fn diff_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64) {
     let pal = wb.pal.clone();
@@ -206,27 +239,8 @@ pub fn diff_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64) {
                 painter.text(pos2(x0 + num_w + 2.0, y + lh / 2.0), Align2::LEFT_CENTER, sign, font.clone(), pal.desc);
             }
             let (lines, tokens, count) = if side == 0 { (&dt.old, &mut dt.old_tokens, old_n) } else { (&dt.new, &mut dt.new_tokens, new_n) };
-            let text = lines[l].replace('\t', "    ");
             let toks = tokens.tokens(l, count, &|i| lines[i].clone()).to_vec();
-            let mut colors = vec![pal.editor_fg; text.chars().count()];
-            for t in &toks {
-                let c = theme.token_style(t.scope).and_then(|r| r.foreground.map(style::c)).unwrap_or(pal.editor_fg);
-                let (a, b) = (t.start.min(colors.len()), t.end.min(colors.len()));
-                if a < b {
-                    colors[a..b].fill(c);
-                }
-            }
-            let mut job = egui::text::LayoutJob::default();
-            let chars: Vec<char> = text.chars().collect();
-            let mut i = 0;
-            while i < chars.len() {
-                let mut j = i;
-                while j < chars.len() && colors[j] == colors[i] {
-                    j += 1;
-                }
-                job.append(&chars[i..j].iter().collect::<String>(), 0.0, egui::TextFormat::simple(font.clone(), colors[i]));
-                i = j;
-            }
+            let job = line_job(&lines[l], &toks, &theme, &pal, &font);
             let g = ui.fonts(|f| f.layout_job(job));
             let clip = painter.with_clip_rect(Rect::from_min_max(pos2(x0 + num_w + 16.0, y), pos2(x0 + half - 4.0, y + lh)).intersect(body));
             clip.galley(pos2(x0 + num_w + 18.0, y + (lh - g.size().y) / 2.0), g, pal.editor_fg);

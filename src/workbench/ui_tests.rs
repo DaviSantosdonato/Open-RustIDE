@@ -1287,3 +1287,119 @@ fn testing_inside_wsl() {
     }
     h.state_mut().lsp.shutdown_all();
 }
+
+/// A merge with two files in conflict, by the real git: opened from Source Control, solved in the
+/// three panes and committed.
+#[test]
+fn solve_a_merge_in_three_panes() {
+    let Some(git) = rustide_rpc::which("git") else { return };
+    let env = setup("mesclar");
+    let run = |args: &[&str]| {
+        let o = std::process::Command::new(&git).current_dir(&env.folder).args(args).output().unwrap();
+        (o.status.success(), String::from_utf8_lossy(&o.stdout).trim().to_string())
+    };
+    run(&["init", "-q", "-b", "main"]);
+    for (k, v) in [("user.name", "Ana"), ("user.email", "ana@example.invalid"), ("commit.gpgsign", "false"), ("core.autocrlf", "false")] {
+        run(&["config", k, v]);
+    }
+    let a = env.folder.join("a.txt");
+    let b = env.folder.join("b.txt");
+    let save = |x: &str, y: &str| {
+        std::fs::write(&a, format!("um\n{x}\ntres\nquatro\n")).unwrap();
+        std::fs::write(&b, format!("{y}\n")).unwrap();
+        assert!(run(&["add", "."]).0 && run(&["commit", "-qm", x]).0);
+    };
+    save("dois", "b");
+    run(&["checkout", "-qb", "outra"]);
+    save("DOIS deles", "b deles");
+    run(&["checkout", "-q", "main"]);
+    save("dois nosso", "b nosso");
+    assert!(!run(&["merge", "outra"]).0, "the merge stops at the conflicts");
+
+    let mut h = harness(&env.folder);
+    let wait = |h: &mut Harness<'static, Workbench>, what: &str, done: &dyn Fn(&Workbench) -> bool| {
+        let t = std::time::Instant::now();
+        while !done(h.state()) {
+            assert!(t.elapsed().as_secs() < 60, "{what}: {:?}", h.state().scm.error);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            h.step();
+        }
+        h.run_steps(3);
+    };
+    h.state_mut().view = super::View::Scm;
+    wait(&mut h, "the conflicts", &|w| w.scm.status.merge.len() == 2);
+    let row = h.state().scm.status.merge[0].path.display().to_string();
+    h.get_by_label(&row).simulate_click();
+    h.run_steps(4);
+    let id = h.state().active_doc_id().unwrap();
+    assert!(h.state().docs[&id].merge.is_some(), "a file in conflict opens in the three panes");
+    let text = |h: &Harness<'static, Workbench>| h.state().docs[&id].ed.model.text();
+
+    // "Concluir" waits for every conflict.
+    h.get_by_label("Concluir").simulate_click();
+    h.run_steps(4);
+    assert!(h.state().notifications.iter().any(|n| n.text == "Ainda falta 1 conflito"));
+    h.get_by_label("Aceitar a que chega (1)").simulate_click();
+    h.run_steps(4);
+    assert_eq!(text(&h), "um\nDOIS deles\ntres\nquatro\n");
+    h.get_by_label("Aceitar a atual (1)").simulate_click();
+    h.run_steps(4);
+    assert_eq!(text(&h), "um\nDOIS deles\ndois nosso\ntres\nquatro\n");
+    assert_eq!(h.state().docs[&id].merge.as_ref().unwrap().pending(), 0);
+    h.get_by_label("Concluir").simulate_click();
+    wait(&mut h, "the file staged", &|w| w.scm.status.merge.len() == 1 && w.scm.status.staged.len() == 1);
+    assert_eq!(std::fs::read_to_string(&a).unwrap(), "um\nDOIS deles\ndois nosso\ntres\nquatro\n");
+    assert!(!h.state().docs.contains_key(&id), "a file that is done closes");
+
+    // Staging a file that is still marked asks first.
+    let left = h.state().scm.status.merge[0].path.clone();
+    h.state_mut().actions.push(super::Action::Run("git.stage".into(), Some(serde_json::json!({"path": left}))));
+    h.run_steps(3);
+    assert!(matches!(h.state().dialog, Some(super::Dialog::Confirm { .. })));
+    h.state_mut().dialog = None;
+
+    // No commit while a file is in conflict, and the message stays.
+    h.state_mut().actions.push(super::Action::Run("git.commit".into(), None));
+    h.run_steps(3);
+    assert_eq!(h.state().scm.message, "Merge branch 'outra'");
+    assert!(h.state().notifications.iter().any(|n| n.text.contains("antes do commit")));
+
+    // The way in from the text, everything from one side, and the commit with git's message.
+    h.state_mut().open_path(&left, None, false);
+    h.run_steps(4);
+    h.get_by_label("Resolver em três painéis").simulate_click();
+    h.run_steps(4);
+    h.get_by_label("Aceitar a atual em todos").simulate_click();
+    h.run_steps(4);
+    h.get_by_label("Concluir").simulate_click();
+    wait(&mut h, "all staged", &|w| w.scm.status.merge.is_empty());
+    assert_eq!(h.state().scm.message, "Merge branch 'outra'");
+    h.state_mut().actions.push(super::Action::Run("git.commit".into(), None));
+    wait(&mut h, "the commit", &|w| w.scm.log.first().is_some_and(|c| c.message == "Merge branch 'outra'"));
+    assert_eq!(run(&["rev-list", "--parents", "-n1", "HEAD"]).1.split(' ').count(), 3, "a merge has two parents");
+    assert_eq!(run(&["status", "--porcelain"]).1, "");
+}
+
+/// A conflict of a repository inside WSL, solved with the git there.
+#[test]
+#[ignore = "needs a WSL distribution with the tools"]
+fn three_panes_inside_wsl() {
+    let _env = setup("wsl-mesclar");
+    let (distro, folder) = wsl_project("mesclar");
+    let at = rustide_rpc::wsl::Place { distro, path: "/".into() };
+    let script = "cd '/tmp/rustide mesclar' && git config user.name t && git config user.email t@example.invalid && git checkout -qb outra && echo 'x = 2' > a.py && git commit -qam deles && git checkout -q - && echo 'x = 3' > a.py && git commit -qam nosso; git merge outra; true";
+    assert!(rustide_rpc::wsl::wsl(&rustide_rpc::wsl::args(&at, true, &[], &["sh", "-c", script])).output().unwrap().status.success());
+    let mut h = harness(&folder);
+    let file = h.state().folder.clone().unwrap().join("a.py");
+    h.state_mut().view = super::View::Scm;
+    wait_wsl(&mut h, "the conflict", &|w| w.scm.status.merge.len() == 1);
+    h.state_mut().actions.push(super::Action::Run("git.openMergeEditor".into(), Some(serde_json::json!({"path": file}))));
+    h.run_steps(4);
+    h.get_by_label("Aceitar a que chega (1)").simulate_click();
+    h.run_steps(4);
+    h.get_by_label("Concluir").simulate_click();
+    wait_wsl(&mut h, "the file staged", &|w| w.scm.status.merge.is_empty() && !w.scm.status.staged.is_empty());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "x = 2\n");
+    assert_eq!(h.state().scm.message, "Merge branch 'outra'");
+    h.state_mut().lsp.shutdown_all();
+}

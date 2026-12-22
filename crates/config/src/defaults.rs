@@ -92,6 +92,7 @@ pub fn registry() -> Vec<SettingDef> {
         s!("git.enabled", true, "Usar o Git."),
         s!("git.path", null, "Caminho do git."),
         s!("git.blame.editorDecoration.enabled", true, "Mostrar no fim da linha do cursor quem a mudou por último, quando e em qual commit."),
+        s!("git.mergeEditor", true, "Abrir arquivos com conflito em três painéis: a versão atual, a que chega e o resultado."),
         s!("git.autofetch", false, "Buscar atualizações do remoto de tempos em tempos."),
         s!("git.autofetchPeriod", 180, "Segundos entre essas buscas."),
         s!("git.decorations.enabled", true, "Colorir arquivos pelo estado no Git."),

@@ -56,6 +56,11 @@ Logos e READMEs de extensões são baixados do registro em segundo plano, só qu
 - **Sugestões num processo à parte:** sem ferramentas, sem as configurações do projeto e fora da pasta dele. O padrão é só quando a pessoa pede, porque cada sugestão gasta o limite da conta e envia código.
 - **O que uma pasta não decide:** o caminho dos programas de IA e o envio automático de código só são lidos das configurações do usuário.
 
+## Conflitos do Git
+
+- **O resultado dos três painéis é o próprio arquivo aberto,** com as marcas do Git até cada conflito ser resolvido. Assim salvar, desfazer e o servidor de linguagem funcionam como sempre, e um merge deixado no meio continua marcado no disco.
+- **Os painéis de cima mostram as versões que o Git guarda** (`git show :2:` e `:3:`). Se elas não baterem com o arquivo, valem as que estão entre as marcas.
+
 ## Extensões
 
 - **Os comandos ao lado do código (CodeLens) ficam no fim da linha,** e não numa linha a mais acima dela: as linhas do texto não mudam de lugar quando eles chegam.
