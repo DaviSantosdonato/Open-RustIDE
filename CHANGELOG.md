@@ -2,6 +2,7 @@
 
 ## v0.4
 
+- **Logos oficiais dos provedores de IA** na página de provedores, na lista de modelos e no chat.
 - **Editor:** expandir e encolher a seleção, selecionar todas as ocorrências (Ctrl+Shift+L), pular uma, desfazer o último cursor, ir para o colchete que combina, comentar bloco, juntar, ordenar e inverter linhas, apagar repetidas, trocar para maiúsculas, snake_case e outros, dobrar por nível, ir para a última edição. Substituir pode manter as maiúsculas. A sugestão aceita entra em todos os cursores.
 - **Snippets:** o mesmo campo em vários lugares muda junto.
 - **Linguagens:** símbolos do projeto (Ctrl+T), espiar a definição (Alt+F12), quem chama e o que é chamado, formatar a seleção e ao salvar, organizar importações, corrigir tudo e cores pelo sentido do código. `editor.codeLens` mostra **Run** no fim da linha de cada teste, com o rust-analyzer.

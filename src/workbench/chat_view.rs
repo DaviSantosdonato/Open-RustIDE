@@ -666,7 +666,9 @@ fn composer(wb: &mut Workbench, ui: &mut egui::Ui, pal: &Palette) {
                 }
                 let room = ui.available_width() - 28.0;
                 let model = wb.chat.model_label();
-                let m = chip(ui, "chat-sparkle", &model, t("Assistente e modelo"), pal, room * 0.55);
+                let m = chip(ui, "", &model, t("Assistente e modelo"), pal, room * 0.55);
+                let mark = Rect::from_center_size(pos2(m.rect.min.x + 11.0, m.rect.center().y), vec2(15.0, 15.0));
+                providers::logo(ui.painter(), mark, wb.chat.prefs.provider, pal);
                 if m.clicked() {
                     wb.actions.push(Action::Run("chat.selectModel".into(), None));
                 }

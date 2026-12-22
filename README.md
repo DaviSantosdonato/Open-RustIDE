@@ -40,7 +40,7 @@
 
 ![Um arquivo Rust com Run ao lado da função principal e de cada teste](docs/imagens/rodar.png)
 
-![A página de provedores de IA, com um cartão para cada serviço](docs/imagens/provedores.png)
+![A página de provedores de IA, com a logo de cada serviço](docs/imagens/provedores.png)
 
 | Extensões | Configurações |
 | --- | --- |
@@ -105,6 +105,6 @@ Um workspace Rust em que só o crate da raiz conhece a interface, feita com [egu
 
 ## Licença
 
-Código aberto, sob a licença **MIT** ([LICENSE](LICENSE)). Os créditos dos ícones estão em [assets/icons/LICENSES.md](assets/icons/LICENSES.md). A documentação do Rattle que vai junto é da Anthropic, sob a licença Apache 2.0 ([origem](crates/rattle/docs/README.md)).
+Código aberto, sob a licença **MIT** ([LICENSE](LICENSE)). Os créditos dos ícones estão em [assets/icons/LICENSES.md](assets/icons/LICENSES.md). As logos dos serviços de IA são marcas dos seus donos e aparecem só para identificar cada um; o projeto não tem ligação com essas empresas. A documentação do Rattle que vai junto é da Anthropic, sob a licença Apache 2.0 ([origem](crates/rattle/docs/README.md)).
 
 Parte do **Open World — your universe, open source**. A identidade visual vem do [Open Build](https://github.com/OpenWorld-lab/Open-Build).

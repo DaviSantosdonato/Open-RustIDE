@@ -78,6 +78,18 @@ enum EntryIcon {
     /// A title between items; it cannot be chosen.
     Separator,
     Symbol(super::outline::Kind, usize),
+    /// The logo of an AI provider.
+    Provider(rustide_ai::Provider),
+}
+
+/// Rows that choose an AI model carry the logo of who runs it.
+fn provider_icon(a: &Action) -> EntryIcon {
+    match a {
+        Action::Run(c, Some(v)) if c == "chat.setModel" => {
+            v["provider"].as_str().and_then(rustide_ai::Provider::from_id).map_or(EntryIcon::None, EntryIcon::Provider)
+        }
+        _ => EntryIcon::None,
+    }
 }
 
 impl Entry {
@@ -112,7 +124,9 @@ impl Workbench {
             return live_entries(l, &text);
         }
         if let Some(items) = &q.items {
-            return rank(items.iter().map(|i| (i.label.clone(), i.detail.clone(), i.action.clone())).collect(), &text);
+            let mut rows = rank(items.iter().map(|i| (i.label.clone(), i.detail.clone(), i.action.clone())).collect(), &text);
+            rows.iter_mut().for_each(|e| e.icon = provider_icon(&e.action));
+            return rows;
         }
         if let Some(cmd) = text.strip_prefix('>') {
             let mut items: Vec<_> = super::commands::COMMANDS
@@ -456,6 +470,11 @@ pub fn show(wb: &mut Workbench, ctx: &egui::Context) {
                             }
                             EntryIcon::File => {
                                 icons::file_icon(&painter, pos2(r.min.x + 18.0, r.center().y), label, 16.0);
+                                34.0
+                            }
+                            EntryIcon::Provider(p) => {
+                                let b = Rect::from_center_size(pos2(r.min.x + 18.0, r.center().y), vec2(18.0, 18.0));
+                                super::providers::logo(&painter, b, p, &pal);
                                 34.0
                             }
                             EntryIcon::Symbol(kind, depth) => {

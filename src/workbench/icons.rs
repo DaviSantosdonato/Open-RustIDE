@@ -227,6 +227,11 @@ fn draw(p: &Painter, rect: Rect, key: String, tint: Color32, make: impl FnOnce(u
     true
 }
 
+/// Draws an SVG in its own colors. `key` names it among the icons already made.
+pub fn paint_svg(p: &Painter, rect: Rect, key: &str, svg: &[u8]) -> bool {
+    draw(p, rect, key.to_string(), Color32::WHITE, |px| rasterize_svg(svg, px))
+}
+
 pub fn paint(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
     paint_named(p, rect, codicon(icon), color);
 }

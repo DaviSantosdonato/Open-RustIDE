@@ -84,11 +84,56 @@ fn about(p: Provider) -> &'static str {
     }
 }
 
-fn color(id: &str) -> Color32 {
-    const HUES: [[u8; 3]; 8] = [[196, 98, 62], [58, 122, 184], [92, 138, 74], [140, 92, 172], [186, 84, 120], [46, 136, 136], [170, 128, 44], [98, 104, 186]];
-    let n = id.bytes().fold(7usize, |a, b| a.wrapping_mul(31).wrapping_add(b as usize));
-    let [r, g, b] = HUES[n % HUES.len()];
-    Color32::from_rgb(r, g, b)
+/// The brand's own logo, in its own colors (see assets/icons/LICENSES.md).
+fn logo_svg(id: &str) -> Option<&'static [u8]> {
+    macro_rules! svg {
+        ($n:literal) => {
+            include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/icons/providers/", $n, ".svg"))
+        };
+    }
+    Some(match id {
+        "anthropic" => svg!("anthropic"),
+        "cerebras" => svg!("cerebras"),
+        "claude" => svg!("claude"),
+        "codex" => svg!("codex"),
+        "deepinfra" => svg!("deepinfra"),
+        "deepseek" => svg!("deepseek"),
+        "fireworks" => svg!("fireworks"),
+        "gemini" => svg!("gemini"),
+        "groq" => svg!("groq"),
+        "huggingface" => svg!("huggingface"),
+        "lmstudio" => svg!("lmstudio"),
+        "minimax" => svg!("minimax"),
+        "mistral" => svg!("mistral"),
+        "moonshot" => svg!("moonshot"),
+        "novita" => svg!("novita"),
+        "ollama" => svg!("ollama"),
+        "openai" => svg!("openai"),
+        "openrouter" => svg!("openrouter"),
+        "qwen" => svg!("qwen"),
+        "sambanova" => svg!("sambanova"),
+        "together" => svg!("together"),
+        "vercel" => svg!("vercel"),
+        "xai" => svg!("xai"),
+        "zai" => svg!("zai"),
+        _ => return None,
+    })
+}
+
+/// The provider's logo on a tile. The tile does not follow the theme: some brands' colors
+/// would vanish on a dark background and others on a light one.
+pub fn logo(p: &egui::Painter, r: Rect, provider: Provider, pal: &Palette) {
+    let id = provider.id();
+    let round = r.height() * 0.2;
+    let Some(svg) = logo_svg(id) else {
+        p.rect_filled(r, round, pal.surface);
+        icons::paint_named(p, Rect::from_center_size(r.center(), r.size() * 0.5), "globe", pal.fg);
+        return;
+    };
+    // Lime is only readable on black.
+    let tile = if id == "openrouter" { Color32::BLACK } else { Color32::WHITE };
+    p.rect(r, round, tile, Stroke::new(1.0_f32, pal.card_border), StrokeKind::Outside);
+    icons::paint_svg(p, Rect::from_center_size(r.center(), r.size() * 0.68), &format!("provider:{id}"), svg);
 }
 
 impl Workbench {
@@ -302,12 +347,6 @@ fn all(wb: &mut Workbench, ui: &mut egui::Ui, pal: &Palette, w: f32) {
     }
 }
 
-fn monogram(ui: &egui::Ui, r: Rect, p: Provider) {
-    ui.painter().rect_filled(r, style::RADIUS_MEDIUM, color(p.id()));
-    let c = if p.id() == "custom" { "+".into() } else { name_of(p).chars().next().unwrap_or('?').to_string() };
-    ui.painter().text(r.center(), Align2::CENTER_CENTER, c, style::semibold(r.height() * 0.5), Color32::WHITE);
-}
-
 fn card(wb: &Workbench, ui: &mut egui::Ui, pal: &Palette, r: Rect, p: Provider) -> bool {
     let t = crate::i18n::t;
     let resp = ui.interact(r, ui.id().with(("provider", p.id())), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -324,7 +363,7 @@ fn card(wb: &Workbench, ui: &mut egui::Ui, pal: &Palette, r: Rect, p: Provider) 
         Stroke::new(1.0_f32, edge),
         StrokeKind::Inside,
     );
-    monogram(ui, Rect::from_min_size(pos2(r.min.x + 12.0, r.center().y - 18.0), vec2(36.0, 36.0)), p);
+    logo(ui.painter(), Rect::from_min_size(pos2(r.min.x + 12.0, r.center().y - 18.0), vec2(36.0, 36.0)), p, pal);
     let mut right = r.max.x - 10.0;
     if using || ready {
         let c = if using { pal.link } else { pal.git_added };
@@ -356,7 +395,7 @@ fn one(wb: &mut Workbench, ui: &mut egui::Ui, pal: &Palette, p: Provider) {
     back |= resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked();
     ui.add_space(8.0);
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 48.0), Sense::hover());
-    monogram(ui, Rect::from_min_size(r.min, vec2(48.0, 48.0)), p);
+    logo(ui.painter(), Rect::from_min_size(r.min, vec2(48.0, 48.0)), p, pal);
     ui.painter().text(pos2(r.min.x + 62.0, r.min.y + 15.0), Align2::LEFT_CENTER, name_of(p), style::semibold(20.0), pal.fg);
     ui.painter().text(pos2(r.min.x + 62.0, r.min.y + 37.0), Align2::LEFT_CENTER, about(p), FontId::proportional(style::UI_FONT), pal.desc);
     ui.add_space(8.0);
@@ -530,6 +569,16 @@ mod tests {
     fn every_provider_has_a_name_and_a_description() {
         for p in Provider::all() {
             assert!(!name_of(p).is_empty() && !about(p).is_empty(), "{}", p.id());
+        }
+    }
+
+    #[test]
+    fn every_provider_has_a_logo_that_draws() {
+        for p in Provider::all().filter(|p| p.id() != "custom") {
+            let svg = logo_svg(p.id()).unwrap_or_else(|| panic!("no logo for {}", p.id()));
+            let img = icons::rasterize_svg(svg, 48).unwrap_or_else(|| panic!("bad logo of {}", p.id()));
+            let inked = img.pixels.iter().filter(|c| c.a() > 128).count();
+            assert!(inked > 48 * 48 / 12, "{} is almost empty: {inked}", p.id());
         }
     }
 }
