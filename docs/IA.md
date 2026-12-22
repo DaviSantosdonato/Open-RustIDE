@@ -17,7 +17,7 @@ Alguns serviços mostram os modelos mesmo com a chave errada. Nesses, o erro só
 
 ## Chat
 
-Abra com **Ctrl+Alt+I** ou pelo botão no alto da janela. Enter envia, Shift+Enter quebra a linha e Esc volta ao código.
+Abra com **Ctrl+Alt+I** ou pelo botão **IA**, no alto da janela. Enter envia, Shift+Enter quebra a linha e Esc volta ao código.
 
 - **O arquivo aberto vai junto.** Se houver texto selecionado, vai a seleção. Clique no nome, acima da mensagem, para não enviar. Outros arquivos entram com **Chat: enviar este arquivo junto**.
 - **Provedor e modelo:** o botão embaixo da mensagem. Trocar de provedor começa outra conversa.

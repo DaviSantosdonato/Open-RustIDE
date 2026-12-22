@@ -93,7 +93,7 @@ fn welcome(wb: &mut Workbench, ui: &mut egui::Ui, pal: &Palette) {
     let room = ui.available_height();
     ui.add_space((room * 0.28).min(180.0));
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::hover());
-    icons::paint_named(ui.painter(), Rect::from_center_size(r.center(), vec2(32.0, 32.0)), "chat-sparkle", pal.desc);
+    icons::paint_ai(ui.painter(), Rect::from_center_size(r.center(), vec2(40.0, 40.0)));
     egui::Frame::NONE.inner_margin(egui::Margin::symmetric(24, 8)).show(ui, |ui| {
         ui.vertical_centered(|ui| {
             ui.spacing_mut().item_spacing.y = 8.0;

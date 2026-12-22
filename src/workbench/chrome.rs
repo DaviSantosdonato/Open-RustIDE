@@ -179,7 +179,7 @@ pub fn title_bar(wb: &mut Workbench, ctx: &egui::Context) {
             });
             // Command center: centred when there is room, otherwise right after the menus.
             let buttons_w = if wb.custom_frame { window_buttons(ui, r, &pal) } else { 0.0 };
-            let right_reserved = 90.0 + buttons_w;
+            let right_reserved = 118.0 + buttons_w;
             let mut cw = 600.0f32.min(r.width() * 0.38);
             let mut cx = r.center().x - cw / 2.0;
             // Room on the left of it for the Back and Forward arrows.
@@ -227,13 +227,28 @@ pub fn title_bar(wb: &mut Workbench, ctx: &egui::Context) {
                     wb.actions.push(Action::Run("workbench.action.quickOpen".into(), None));
                 }
             }
-            // Layout toggles at the right: the filled icon means the part is showing.
+            // The AI, in colors so it is seen; calmer while its chat is open.
+            let b = Rect::from_center_size(pos2(r.max.x - buttons_w - 32.0, r.center().y.round()), vec2(48.0, 22.0));
+            let tip = crate::i18n::t("Mostrar ou esconder o chat (Ctrl+Alt+I)");
+            let resp = ui.interact(b, egui::Id::new("ai-button"), Sense::click()).on_hover_text(tip).named(tip);
+            let hot = resp.hovered() || resp.has_focus();
+            let fg = if wb.chat.visible {
+                ui.painter().rect_filled(b, 11.0, if hot { pal.cc_hover } else { pal.surface });
+                icons::paint_ai(ui.painter(), Rect::from_center_size(pos2(b.min.x + 16.0, b.center().y), vec2(16.0, 16.0)));
+                pal.fg
+            } else {
+                icons::paint_ai_button(ui.painter(), b.center());
+                if hot {
+                    ui.painter().rect_filled(b, 11.0, egui::Color32::from_white_alpha(28));
+                }
+                egui::Color32::WHITE
+            };
+            ui.painter().text(pos2(b.min.x + 27.0, b.center().y - 1.0), egui::Align2::LEFT_CENTER, crate::i18n::t("IA"), style::semibold(12.0), fg);
+            if resp.clicked() {
+                wb.actions.push(Action::Run("workbench.action.chat.toggle".into(), None));
+            }
+            // Layout toggles beside it: the filled icon means the part is showing.
             for (i, (icon, cmd, tip)) in [
-                (
-                    if wb.chat.visible { "chat-sparkle" } else { "sparkle" },
-                    "workbench.action.chat.toggle",
-                    crate::i18n::t("Mostrar ou esconder o chat (Ctrl+Alt+I)"),
-                ),
                 (
                     if wb.panel_visible { "layout-panel" } else { "layout-panel-off" },
                     "workbench.action.togglePanel",
@@ -253,7 +268,7 @@ pub fn title_bar(wb: &mut Workbench, ctx: &egui::Context) {
             .into_iter()
             .enumerate()
             {
-                let b = Rect::from_center_size(pos2(r.max.x - buttons_w - 19.0 - i as f32 * 26.0, r.center().y.round()), vec2(22.0, 22.0));
+                let b = Rect::from_center_size(pos2(r.max.x - buttons_w - 73.0 - i as f32 * 26.0, r.center().y.round()), vec2(22.0, 22.0));
                 let resp = ui.interact(b, egui::Id::new(("layout", i)), Sense::click()).on_hover_text(tip).named(tip);
                 if resp.hovered() {
                     ui.painter().rect_filled(b, style::RADIUS_SMALL, pal.surface);

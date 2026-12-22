@@ -232,6 +232,18 @@ pub fn paint_svg(p: &Painter, rect: Rect, key: &str, svg: &[u8]) -> bool {
     draw(p, rect, key.to_string(), Color32::WHITE, |px| rasterize_svg(svg, px))
 }
 
+/// The mark of the AI: two sparkles in its own colors.
+pub fn paint_ai(p: &Painter, rect: Rect) {
+    paint_svg(p, rect, "ia", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/icons/own/ia.svg")));
+}
+
+/// The background of the AI button, 48 x 22, with the sparkles at its left.
+pub fn paint_ai_button(p: &Painter, c: Pos2) {
+    // A square drawing with the button in the middle.
+    let rect = Rect::from_center_size(c, vec2(48.0, 48.0));
+    paint_svg(p, rect, "ia-botao", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/icons/own/ia-botao.svg")));
+}
+
 pub fn paint(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
     paint_named(p, rect, codicon(icon), color);
 }
