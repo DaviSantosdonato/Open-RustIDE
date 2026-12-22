@@ -28,6 +28,28 @@ pub struct LanguageContribution {
     pub block_comment: Option<(String, String)>,
 }
 
+/// A TextMate grammar (`contributes.grammars`).
+#[derive(Clone, Debug)]
+pub struct GrammarContribution {
+    pub language: Option<String>,
+    pub scope: String,
+    pub path: PathBuf,
+    /// Scopes of the grammars it adds rules to.
+    pub inject_to: Vec<String>,
+}
+
+/// An entry of `contributes.menus`: a command an extension adds to one of the editor's menus.
+#[derive(Clone, Debug)]
+pub struct MenuContribution {
+    /// The menu: `editor/context`, `explorer/context`, `view/title`, `commandPalette`...
+    pub menu: String,
+    pub command: String,
+    pub when: Option<String>,
+    /// Entries of one group stay together, in the order of the number after `@`.
+    pub group: String,
+    pub order: i64,
+}
+
 #[derive(Clone, Debug)]
 pub struct Extension {
     pub id: String,
@@ -43,7 +65,7 @@ pub struct Extension {
     pub commands: Vec<(String, String)>,
     /// `contributes.keybindings` for this platform: (keys, command, when).
     pub keybindings: Vec<(String, String, Option<String>)>,
-    pub grammars: usize,
+    pub grammars: Vec<GrammarContribution>,
     pub snippets: usize,
     /// Snippet files the extension contributes: (language, file).
     pub snippet_files: Vec<(String, PathBuf)>,
@@ -54,6 +76,7 @@ pub struct Extension {
     pub activation_events: Vec<String>,
     /// `contributes.views` of every container: (view id, name).
     pub views: Vec<(String, String)>,
+    pub menus: Vec<MenuContribution>,
 }
 
 fn nls(v: &Value, nls: &Value) -> String {
@@ -169,7 +192,19 @@ pub fn read_manifest(dir: &Path, builtin: bool) -> Option<Extension> {
                     .collect()
             })
             .unwrap_or_default(),
-        grammars: c["grammars"].as_array().map(|a| a.len()).unwrap_or(0),
+        grammars: c["grammars"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|g| {
+                Some(GrammarContribution {
+                    language: g["language"].as_str().map(String::from),
+                    scope: g["scopeName"].as_str()?.to_string(),
+                    path: dir.join(g["path"].as_str()?),
+                    inject_to: g["injectTo"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect(),
+                })
+            })
+            .collect(),
         snippets: c["snippets"].as_array().map(|a| a.len()).unwrap_or(0),
         snippet_files: c["snippets"]
             .as_array()
@@ -186,6 +221,25 @@ pub fn read_manifest(dir: &Path, builtin: bool) -> Option<Extension> {
             }
         }),
         activation_events: v["activationEvents"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default(),
+        menus: c["menus"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .flat_map(|(menu, list)| list.as_array().into_iter().flatten().map(move |m| (menu, m)))
+            .filter_map(|(menu, m)| {
+                let (group, order) = match m["group"].as_str().unwrap_or("").split_once('@') {
+                    Some((g, n)) => (g, n.parse().unwrap_or(0)),
+                    None => (m["group"].as_str().unwrap_or(""), 0),
+                };
+                Some(MenuContribution {
+                    menu: menu.clone(),
+                    command: m["command"].as_str()?.to_string(),
+                    when: m["when"].as_str().map(String::from),
+                    group: group.to_string(),
+                    order,
+                })
+            })
+            .collect(),
         views: c["views"]
             .as_object()
             .into_iter()
@@ -322,6 +376,37 @@ pub fn default_dirs() -> Vec<(PathBuf, bool)> {
     let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from).unwrap_or_default();
     v.push((home.join(".vscode").join("extensions"), false));
     v
+}
+
+/// Languages and grammars that come with VS Code itself, when it is installed on this computer.
+/// Read in place, never copied; without VS Code the built-in lexers are used.
+pub fn vscode_languages() -> Vec<Extension> {
+    if std::env::var_os("OPEN_RUSTIDE_DATA_DIR").is_some() {
+        return Vec::new();
+    }
+    let mut apps: Vec<PathBuf> = Vec::new();
+    let var = |k: &str| std::env::var_os(k).map(PathBuf::from);
+    if cfg!(target_os = "windows") {
+        apps.extend(var("LOCALAPPDATA").map(|p| p.join("Programs").join("Microsoft VS Code")));
+        apps.extend(var("ProgramFiles").map(|p| p.join("Microsoft VS Code")));
+    } else if cfg!(target_os = "macos") {
+        apps.push("/Applications/Visual Studio Code.app/Contents".into());
+    } else {
+        apps.extend(["/usr/share/code".into(), "/usr/lib/code".into(), "/opt/visual-studio-code".into()]);
+    }
+    for app in apps {
+        // Newer versions keep the program in a folder named after the build.
+        let mut roots = vec![app.clone()];
+        roots.extend(std::fs::read_dir(&app).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()));
+        for r in roots {
+            for dir in [r.join("resources").join("app").join("extensions"), r.join("Resources").join("app").join("extensions"), r.join("extensions")] {
+                if dir.join("javascript").join("package.json").exists() {
+                    return scan(&[(dir, true)]).into_iter().filter(|e| !e.languages.is_empty() || !e.grammars.is_empty()).collect();
+                }
+            }
+        }
+    }
+    Vec::new()
 }
 
 pub mod registry;

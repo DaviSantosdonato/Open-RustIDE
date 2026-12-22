@@ -1,6 +1,5 @@
 A pasta aberta não tem repositório Git.	The open folder has no Git repository.
 A pasta e tudo o que tem dentro serão apagados.	The folder and everything in it will be deleted.
-A quebra de linha ainda não está disponível	Word wrap is not available yet
 Abra um arquivo para ver a estrutura.	Open a file to see its outline.
 Abra um arquivo para ver os commits dele.	Open a file to see its commits.
 Abra uma pasta para depurar.	Open a folder to debug.
@@ -77,7 +76,6 @@ Começar	Start
 Comentar linha	Toggle Line Comment
 Configurações	Settings
 Console de depuração	Debug Console
-Contas	Accounts
 Continuar	Continue
 Continuar (F5)	Continue (F5)
 Controle de versão	Source Control
@@ -407,3 +405,88 @@ seleções	selections
 código rodando	code running
 código não roda	code doesn't run
 Painéis web no Linux precisam de uma sessão X11 e do WebKitGTK 4.1.	Web panels on Linux need an X11 session and WebKitGTK 4.1.
+Breakpoint com condição...	Conditional breakpoint...
+Breakpoint depois de N passagens...	Breakpoint after N hits...
+Ponto de log...	Logpoint...
+INSPEÇÃO	WATCH
+Adicionar expressão	Add expression
+Nenhuma expressão. Use + para inspecionar uma.	No expressions. Use + to watch one.
+indisponível	not available
+Mudar valor	Set value
+Inspecionar	Add to watch
+Expressão para inspecionar	Expression to watch
+Depurar: breakpoint com condição...	Debug: Add Conditional Breakpoint...
+Depurar: breakpoint depois de N passagens...	Debug: Add Hit Count Breakpoint...
+Depurar: ponto de log...	Debug: Add Logpoint...
+Depurar: adicionar expressão para inspecionar...	Debug: Add Watch Expression...
+Depurar: remover todas as expressões inspecionadas	Debug: Remove All Watch Expressions
+Fechar janela	Close Window
+Restaurar janela	Restore Window
+Maximizar janela	Maximize Window
+Minimizar janela	Minimize Window
+Abrir recente...	Open Recent...
+Abrir recente	Open Recent
+Nenhuma outra pasta recente	No other recent folders
+Modo zen	Zen Mode
+Dobrar tudo	Fold All
+Desdobrar tudo	Unfold All
+Dobrar bloco	Fold
+Desdobrar bloco	Unfold
+Dobrar ou desdobrar bloco	Toggle Fold
+Depurando	Debugging
+Fechar aviso	Dismiss Notification
+Mais ações	More Actions
+Fechar os salvos	Close Saved
+Fechar os editores do grupo	Close Editors in Group
+Exibir: fechar os editores salvos	View: Close Saved Editors
+Arquivo: abrir recente...	File: Open Recent...
+Exibir: modo zen	View: Toggle Zen Mode
+Barra de título: a do app (menus e botões da janela numa barra só) ou a do sistema. Vale ao abrir de novo.	Title bar: the app's own (menus and window buttons in one bar) or the system's. Takes effect the next time you open the app.
+Entrada rápida	Quick Input
++ Criar branch...	+ Create new branch...
+Nenhuma referência encontrada	No references found
+Já há grupos de editores demais	Too many editor groups already
+Dividir para baixo	Split Down
+Igualar o tamanho dos editores	Even Editor Sizes
+Dividir editor para baixo	Split Editor Down
+Dividir terminal	Split Terminal
+Exibir: dividir editor para baixo	View: Split Editor Down
+Exibir: ir para o próximo grupo de editores	View: Focus Next Editor Group
+Exibir: ir para o grupo de editores anterior	View: Focus Previous Editor Group
+Exibir: igualar o tamanho dos editores	View: Even Editor Sizes
+Terminal: dividir	Terminal: Split
+Terminal: ir para o painel ao lado	Terminal: Focus Next Pane
+Terminal: ir para o painel anterior	Terminal: Focus Previous Pane
+Clique para cancelar	Click to cancel
+Antes	Before
+Depois	After
+Recortar	Cut
+Copiar	Copy
+Colar	Paste
+Ir para a definição do tipo	Go to Type Definition
+Ir para as implementações	Go to Implementations
+Correção rápida...	Quick Fix...
+o arquivo não é um perfil	the file is not a profile
+Esse nome não serve para um perfil	That name can't be used for a profile
+Padrão	Default
+em uso	in use
+Criar um perfil...	Create a Profile...
+As configurações, os atalhos e os snippets dele vão para a pasta trash dos dados do editor.	Its settings, keybindings and snippets go to the trash folder of the editor's data.
+Perfil	Profile
+Perfis: trocar de perfil...	Profiles: Switch Profile...
+Perfis: criar um perfil...	Profiles: Create Profile...
+Perfis: apagar um perfil...	Profiles: Delete Profile...
+Perfis: exportar o perfil em uso...	Profiles: Export the Active Profile...
+Perfis: importar de um arquivo...	Profiles: Import from a File...
+Escolha o perfil	Select a profile
+Só há o perfil padrão	There is only the default profile
+Escolha o perfil a apagar	Select the profile to delete
+Nome do perfil	Profile name
+Começar com o que está em uso	Start from the one in use
+Começar vazio	Start empty
+Perfis...	Profiles...
+Perfil de configurações	Settings profile
+Habilitar	Enable
+Desabilitar	Disable
+Extensões que não rodam código, pelo identificador. Vale para o perfil em uso.	Extensions that don't run code, by identifier. Applies to the profile in use.
+Desabilitada neste perfil: o código dela não roda.	Disabled in this profile: its code does not run.

@@ -3,7 +3,7 @@
 
 use super::{Action, PanelView, Severity, Workbench};
 use rustide_config::jsonc;
-use rustide_dap::{DapClient, DapEvent, Scope, StackFrame, State, Variable};
+use rustide_dap::{BreakpointOptions, DapClient, DapEvent, Scope, StackFrame, State, Variable};
 use rustide_text::Position;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -13,6 +13,11 @@ use std::path::{Path, PathBuf};
 pub struct DebugState {
     pub client: Option<DapClient>,
     pub breakpoints: BTreeMap<PathBuf, BTreeSet<usize>>,
+    /// Conditions, hit counts and log messages of breakpoints, by file and line.
+    pub bp_options: HashMap<(PathBuf, usize), BreakpointOptions>,
+    /// Watch expressions, in the order they were added, and their last values.
+    pub watches: Vec<String>,
+    pub watch_values: HashMap<String, String>,
     pub verified: HashMap<PathBuf, Vec<(usize, bool)>>,
     pub configs: Vec<Value>,
     pub selected: usize,
@@ -111,6 +116,9 @@ impl Workbench {
             set.insert(line);
         }
         let lines: Vec<usize> = set.iter().copied().collect();
+        if !lines.contains(&line) {
+            self.debug.bp_options.remove(&(path.to_path_buf(), line));
+        }
         if set.is_empty() {
             self.debug.breakpoints.remove(path);
         }
@@ -165,7 +173,10 @@ impl Workbench {
         }
         let bps: BTreeMap<PathBuf, Vec<usize>> = self.debug.breakpoints.iter().map(|(p, s)| (p.clone(), s.iter().copied().collect())).collect();
         match DapClient::start(&cmd, cfg.clone(), &folder, bps) {
-            Ok(c) => {
+            Ok(mut c) => {
+                for ((p, l), o) in &self.debug.bp_options {
+                    c.set_breakpoint_options(p, *l, o.clone());
+                }
                 self.debug.client = Some(c);
                 self.debug.launch_error = None;
                 self.debug.frames.clear();
@@ -205,12 +216,23 @@ impl Workbench {
                     }
                 }
                 self.debug.frames = frames;
+                self.evaluate_watches();
             }
             DapEvent::Scopes { scopes, .. } => self.debug.scopes = scopes,
             DapEvent::Variables { reference, variables } => {
                 self.debug.variables.insert(reference, variables);
             }
-            DapEvent::Evaluate { expression, result } => self.debug.console.push(("repl".into(), format!("> {expression}\n{result}\n"))),
+            DapEvent::Evaluate { expression, result, watch: true } => {
+                self.debug.watch_values.insert(expression, result);
+            }
+            DapEvent::Evaluate { expression, result, watch: false } => self.debug.console.push(("repl".into(), format!("> {expression}\n{result}\n"))),
+            DapEvent::VariableSet { reference, name, value } => {
+                if let Some(v) = self.debug.variables.get_mut(&reference).and_then(|vs| vs.iter_mut().find(|v| v.name == name)) {
+                    v.value = value;
+                }
+                // Other views of the same data (watches) may have changed too.
+                self.evaluate_watches();
+            }
             DapEvent::BreakpointsVerified { path, lines } => {
                 self.debug.verified.insert(path, lines);
             }
@@ -232,11 +254,83 @@ impl Workbench {
         }
     }
 
+    /// Re-evaluates every watch expression in the selected frame (after a stop or a change).
+    pub fn evaluate_watches(&mut self) {
+        let frame = self.debug.frames.get(self.debug.current_frame).map(|f| f.id);
+        if let (Some(c), Some(f)) = (self.debug.client.as_mut(), frame) {
+            for w in &self.debug.watches {
+                c.evaluate_watch(w, Some(f));
+            }
+        }
+    }
+
+    pub fn add_watch(&mut self, expression: &str) {
+        let e = expression.trim();
+        if e.is_empty() || self.debug.watches.iter().any(|w| w == e) {
+            return;
+        }
+        self.debug.watches.push(e.to_string());
+        self.evaluate_watches();
+    }
+
+    pub fn remove_watch(&mut self, expression: &str) {
+        self.debug.watches.retain(|w| w != expression);
+        self.debug.watch_values.remove(expression);
+    }
+
+    /// Sets the condition (`kind` "condition"), hit count ("hit") or log message ("log") of the
+    /// breakpoint at `line`, creating the breakpoint if there is none.
+    pub fn set_breakpoint_option(&mut self, path: &Path, line: usize, kind: &str, value: &str) {
+        if !self.debug.breakpoints.get(path).map(|s| s.contains(&line)).unwrap_or(false) {
+            self.toggle_breakpoint(path, line);
+        }
+        let key = (path.to_path_buf(), line);
+        let mut o = self.debug.bp_options.get(&key).cloned().unwrap_or_default();
+        let v = value.trim().to_string();
+        match kind {
+            "hit" => o.hit_condition = v,
+            "log" => o.log_message = v,
+            _ => o.condition = v,
+        }
+        if let Some(c) = self.debug.client.as_mut() {
+            c.set_breakpoint_options(path, line, o.clone());
+        }
+        if o.is_plain() {
+            self.debug.bp_options.remove(&key);
+        } else {
+            self.debug.bp_options.insert(key, o);
+        }
+    }
+
+    /// Opens the box that edits a breakpoint's condition, hit count or log message.
+    pub fn edit_breakpoint_dialog(&mut self, path: &Path, line: usize, kind: &str) {
+        let o = self.debug.bp_options.get(&(path.to_path_buf(), line)).cloned().unwrap_or_default();
+        let (title, value) = match kind {
+            "hit" => (crate::tf!("Parar depois de quantas passagens (linha {})", "Stop after how many hits (line {})", line + 1), o.hit_condition),
+            "log" => (
+                crate::tf!(
+                    "Mensagem no console em vez de parar (linha {}); use {{x}} para valores",
+                    "Message to log instead of stopping (line {}); use {{x}} for values",
+                    line + 1
+                ),
+                o.log_message,
+            ),
+            _ => (
+                crate::tf!("Parar só quando esta condição for verdadeira (linha {})", "Stop only when this condition is true (line {})", line + 1),
+                o.condition,
+            ),
+        };
+        self.dialog = Some(super::Dialog::Input { title, value, action: format!("debugBp:{kind}:{line}"), target: path.to_path_buf() });
+    }
+
     pub fn select_frame(&mut self, i: usize) {
         self.debug.current_frame = i;
         if let Some(f) = self.debug.frames.get(i).cloned() {
             if let Some(c) = self.debug.client.as_mut() {
                 c.scopes(f.id);
+                for w in &self.debug.watches {
+                    c.evaluate_watch(w, Some(f.id));
+                }
             }
             if let Some(p) = f.path {
                 self.actions.push(Action::Open { path: p, pos: Some(Position::new(f.line, f.column)), preview: false });

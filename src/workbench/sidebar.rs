@@ -121,6 +121,10 @@ fn header_button(ui: &mut egui::Ui, pal: &Palette, r: Rect, slot: usize, icon: I
 }
 
 fn section(ui: &mut egui::Ui, pal: &Palette, title: &str, open: &mut bool) -> Rect {
+    section_header(ui, pal, title, open).rect
+}
+
+fn section_header(ui: &mut egui::Ui, pal: &Palette, title: &str, open: &mut bool) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), style::PANE_HEADER_HEIGHT), Sense::click());
     super::a11y::name(&resp, egui::WidgetType::CollapsingHeader, title);
     if resp.hovered() {
@@ -141,16 +145,23 @@ fn section(ui: &mut egui::Ui, pal: &Palette, title: &str, open: &mut bool) -> Re
     if resp.clicked() {
         *open = !*open;
     }
-    r
+    resp
 }
 
 pub fn show(wb: &mut Workbench, ctx: &egui::Context) {
     let pal = wb.pal.clone();
-    let resp = egui::SidePanel::left("sidebar")
+    let right = wb.side_bar_right();
+    let gap = style::GAP as i8;
+    let resp = if right { egui::SidePanel::right("sidebar-right") } else { egui::SidePanel::left("sidebar") }
         .resizable(true)
         .default_width(wb.sidebar_width.min((ctx.screen_rect().width() * 0.3).max(220.0)))
         .width_range(200.0..=(ctx.screen_rect().width() * 0.5).max(240.0))
-        .frame(egui::Frame::NONE.fill(pal.base).inner_margin(egui::Margin { left: 0, right: style::GAP as i8, top: 0, bottom: style::GAP as i8 }))
+        .frame(egui::Frame::NONE.fill(pal.base).inner_margin(egui::Margin {
+            left: if right { gap } else { 0 },
+            right: if right { 0 } else { gap },
+            top: 0,
+            bottom: gap,
+        }))
         .show_separator_line(false)
         .show(ctx, |ui| {
             let card = ui.max_rect();
@@ -216,7 +227,15 @@ fn explorer(wb: &mut Workbench, ui: &mut egui::Ui) {
                     let mut m = Vec::new();
                     let rows = if t.open { t.rows(&mut m) } else { Vec::new() };
                     missing.extend(m.into_iter().map(|p| (t.id.clone(), p)));
-                    ExtViewRows { id: t.id.clone(), title: t.title.clone(), open: t.open, loaded: t.children.contains_key(""), rows }
+                    ExtViewRows {
+                        id: t.id.clone(),
+                        title: t.title.clone(),
+                        open: t.open,
+                        loaded: t.children.contains_key(""),
+                        rows,
+                        message: t.message.clone(),
+                        description: t.description.clone(),
+                    }
                 })
                 .collect()
         })
@@ -294,6 +313,7 @@ fn explorer(wb: &mut Workbench, ui: &mut egui::Ui) {
     let rows: Vec<(usize, PathBuf, String, bool, bool)> =
         wb.tree.as_ref().unwrap().visible().into_iter().map(|(d, n)| (d, n.path.clone(), n.name.clone(), n.is_dir, n.expanded)).collect();
     let mut toggle: Option<PathBuf> = None;
+    let git_colors = wb.settings.bool("git.decorations.enabled", true);
     let tree_h = (ui.available_height() - reserve).max(row_h * 3.0);
     egui::ScrollArea::vertical().id_salt("tree").max_height(tree_h).auto_shrink([false, false]).show_rows(
         ui,
@@ -332,13 +352,13 @@ fn explorer(wb: &mut Workbench, ui: &mut egui::Ui) {
                 } else {
                     icons::file_icon(ui.painter(), pos2(x + 25.0, r.center().y), &name, 16.0);
                 }
-                let status = wb.scm.status_of(&path);
+                let status = if git_colors { wb.scm.status_of(&path) } else { None };
                 let col = match status {
                     Some(rustide_git::Status::Modified) | Some(rustide_git::Status::Renamed) | Some(rustide_git::Status::TypeChanged) => pal.git_modified,
                     Some(rustide_git::Status::Untracked) => pal.git_untracked,
                     Some(rustide_git::Status::Added) => pal.git_added,
                     Some(rustide_git::Status::Deleted) | Some(rustide_git::Status::Conflict) => pal.git_deleted,
-                    _ if is_dir && wb.scm.folder_dirty(&path) => pal.git_modified.gamma_multiply(0.85),
+                    _ if git_colors && is_dir && wb.scm.folder_dirty(&path) => pal.git_modified.gamma_multiply(0.85),
                     _ => pal.sidebar_fg,
                 };
                 let diag = wb.problems.get(&path).map(|v| v.iter().any(|d| d.severity == rustide_lsp::Severity::Error)).unwrap_or(false);
@@ -346,7 +366,7 @@ fn explorer(wb: &mut Workbench, ui: &mut egui::Ui) {
                 ui.painter().text(pos2(x + 38.0, r.center().y), Align2::LEFT_CENTER, &name, FontId::proportional(style::UI_FONT), col);
                 if let Some(s) = status {
                     ui.painter().text(pos2(r.max.x - 12.0, r.center().y), Align2::RIGHT_CENTER, s.letter(), FontId::proportional(12.0), col);
-                } else if is_dir && wb.scm.folder_dirty(&path) {
+                } else if git_colors && is_dir && wb.scm.folder_dirty(&path) {
                     ui.painter().circle_filled(pos2(r.max.x - 14.0, r.center().y), 3.0, col);
                 }
                 if resp.clicked() {
@@ -432,6 +452,20 @@ fn explorer(wb: &mut Workbench, ui: &mut egui::Ui) {
                         });
                         ui.close_menu();
                     }
+                    let own = |k: &str| match k {
+                        "explorerResourceIsFolder" => Some(is_dir.to_string()),
+                        "filesExplorerFocus" | "explorerViewletVisible" => Some("true".into()),
+                        "resourceScheme" => Some("file".into()),
+                        "resourceFilename" => Some(name.clone()),
+                        "resourcePath" => Some(path.to_string_lossy().into_owned()),
+                        "resourceExtname" => Some(path.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default()),
+                        "resourceLangId" => Some(wb.language_for(&path)),
+                        _ => None,
+                    };
+                    let entries = wb.ext_menu(ui.ctx(), "explorer/context", &own);
+                    if let Some(c) = super::ext_ui::menu_ui(ui, &entries) {
+                        wb.actions.push(Action::Run(c, Some(serde_json::json!([{ "$file": path }]))));
+                    }
                 });
             }
         },
@@ -495,12 +529,26 @@ struct ExtViewRows {
     open: bool,
     loaded: bool,
     rows: Vec<(usize, super::ext_host::TreeNode)>,
+    message: String,
+    description: String,
 }
 
 fn ext_tree_section(wb: &mut Workbench, ui: &mut egui::Ui, v: &ExtViewRows, h: f32) {
     let pal = wb.pal.clone();
     let mut open = v.open;
-    section(ui, &pal, &v.title.to_uppercase(), &mut open);
+    let title = if v.description.is_empty() { v.title.to_uppercase() } else { format!("{}  {}", v.title.to_uppercase(), v.description) };
+    let head = section_header(ui, &pal, &title, &mut open);
+    // What the extension puts in the view's title is in the menu of its header.
+    let view_key = |k: &str| (k == "view").then(|| v.id.clone());
+    head.context_menu(|ui| {
+        let entries = wb.ext_menu(ui.ctx(), "view/title", &view_key);
+        if entries.is_empty() {
+            ui.weak(crate::i18n::t("Nada para mostrar aqui."));
+        }
+        if let Some(c) = super::ext_ui::menu_ui(ui, &entries) {
+            wb.actions.push(Action::Run(c, None));
+        }
+    });
     if open != v.open {
         if let Some(t) = tree_mut(wb, &v.id) {
             t.open = open;
@@ -512,6 +560,9 @@ fn ext_tree_section(wb: &mut Workbench, ui: &mut egui::Ui, v: &ExtViewRows, h: f
     if v.rows.is_empty() {
         empty_note(ui, &pal, if v.loaded { crate::i18n::t("Nada para mostrar aqui.") } else { crate::i18n::t("Carregando…") });
         return;
+    }
+    if !v.message.is_empty() {
+        empty_note(ui, &pal, &v.message);
     }
     let (mut toggle, mut click) = (None, None);
     egui::ScrollArea::vertical().id_salt(("ext-tree", &v.id)).max_height(h).auto_shrink([false, false]).show(ui, |ui| {
@@ -531,7 +582,11 @@ fn ext_tree_section(wb: &mut Workbench, ui: &mut egui::Ui, v: &ExtViewRows, h: f
                     pal.desc,
                 );
             }
-            let tx = x + 18.0;
+            let mut tx = x + 18.0;
+            if let Some(f) = n.file.as_ref().filter(|_| !n.collapsible).and_then(|f| f.file_name()) {
+                icons::file_icon(ui.painter(), pos2(tx + 6.0, r.center().y), &f.to_string_lossy(), 15.0);
+                tx += 18.0;
+            }
             let lg = ui.painter().layout_no_wrap(n.label.clone(), FontId::proportional(style::UI_FONT), pal.sidebar_fg);
             let lw = lg.size().x.min((r.max.x - 10.0 - tx).max(0.0));
             row_text(ui, tx, r.center().y, r.max.x - 10.0, &n.label, FontId::proportional(style::UI_FONT), pal.sidebar_fg);
@@ -546,6 +601,20 @@ fn ext_tree_section(wb: &mut Workbench, ui: &mut egui::Ui, v: &ExtViewRows, h: f
                     click = Some(n.handle.clone());
                 }
             }
+            resp.context_menu(|ui| {
+                let row_key = |k: &str| match k {
+                    "view" => Some(v.id.clone()),
+                    "viewItem" => Some(n.context.clone()),
+                    _ => None,
+                };
+                let entries = wb.ext_menu(ui.ctx(), "view/item/context", &row_key);
+                if entries.is_empty() {
+                    ui.weak(crate::i18n::t("Nada para mostrar aqui."));
+                }
+                if let Some(c) = super::ext_ui::menu_ui(ui, &entries) {
+                    wb.actions.push(Action::Run(c, Some(serde_json::json!([{ "$tree": n.handle }]))));
+                }
+            });
             if !n.tooltip.is_empty() {
                 resp.on_hover_text(&n.tooltip);
             }
@@ -1197,6 +1266,38 @@ fn debug(wb: &mut Workbench, ui: &mut egui::Ui) {
         for s in scopes {
             var_tree(wb, ui, &pal, &s.name, None, s.reference, 0);
         }
+        // Watch expressions.
+        let mut watch_open = true;
+        let wr = section(ui, &pal, crate::i18n::t("INSPEÇÃO"), &mut watch_open);
+        if header_button(ui, &pal, wr, 0, Icon::Plus, crate::i18n::t("Adicionar expressão")) {
+            wb.actions.push(Action::Run("debug.addWatch".into(), None));
+        }
+        if wb.debug.watches.is_empty() {
+            empty_note(ui, &pal, crate::i18n::t("Nenhuma expressão. Use + para inspecionar uma."));
+        }
+        for w in wb.debug.watches.clone() {
+            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), style::LIST_ROW_HEIGHT), Sense::click());
+            let value =
+                wb.debug.watch_values.get(&w).cloned().unwrap_or_else(|| if wb.debug.stopped() { "…".into() } else { crate::i18n::t("indisponível").into() });
+            super::a11y::name(&resp, egui::WidgetType::Button, format!("{w}: {value}"));
+            if resp.hovered() {
+                style::row_fill(ui.painter(), r, pal.list_hover);
+            }
+            var_label(ui, Rect::from_min_max(r.min, pos2(r.max.x - 24.0, r.max.y)), r.min.x + 20.0, &w, &value, &pal);
+            let b = Rect::from_center_size(pos2(r.max.x - 14.0, r.center().y), vec2(18.0, 18.0));
+            let tip = crate::tf!("Remover {}", "Remove {}", w);
+            let rm = ui.interact(b, egui::Id::new(("watch-rm", &w)), Sense::click()).on_hover_text(&tip).named(&tip);
+            if resp.hovered() || rm.has_focus() {
+                icons::paint(ui.painter(), b.shrink(4.0), Icon::Close, pal.desc);
+            }
+            if rm.clicked() {
+                wb.remove_watch(&w);
+            }
+            if resp.double_clicked() {
+                wb.actions.push(Action::Run("debug.addWatch".into(), Some(serde_json::Value::String(w.clone()))));
+                wb.remove_watch(&w);
+            }
+        }
         // Call stack.
         section(ui, &pal, crate::i18n::t("PILHA DE CHAMADAS"), &mut open);
         let frames = wb.debug.frames.clone();
@@ -1231,8 +1332,30 @@ fn debug(wb: &mut Workbench, ui: &mut egui::Ui) {
             let verified = wb.debug.verified.get(&p).map(|v| v.iter().any(|(vl, ok)| *vl == l && *ok)).unwrap_or(!wb.debug.active());
             ui.painter().circle_filled(pos2(r.min.x + 22.0, r.center().y), 4.5, if verified { pal.breakpoint } else { pal.desc });
             let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            ui.painter().text(pos2(r.min.x + 34.0, r.center().y), Align2::LEFT_CENTER, &name, FontId::proportional(style::UI_FONT), pal.sidebar_fg);
-            ui.painter().text(pos2(r.max.x - 8.0, r.center().y), Align2::RIGHT_CENTER, (l + 1).to_string(), FontId::proportional(11.5), pal.desc);
+            let nr = ui.painter().text(pos2(r.min.x + 34.0, r.center().y), Align2::LEFT_CENTER, &name, FontId::proportional(style::UI_FONT), pal.sidebar_fg);
+            let opts = wb.debug.bp_options.get(&(p.clone(), l)).cloned().unwrap_or_default();
+            let detail = [
+                (!opts.condition.is_empty()).then(|| crate::tf!("se {}", "if {}", opts.condition)),
+                (!opts.hit_condition.is_empty()).then(|| crate::tf!("após {}", "after {}", opts.hit_condition)),
+                (!opts.log_message.is_empty()).then(|| crate::tf!("log: {}", "log: {}", opts.log_message)),
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · ");
+            if !detail.is_empty() {
+                row_text(ui, nr.max.x + 8.0, r.center().y, r.max.x - 60.0, &detail, FontId::proportional(11.5), pal.desc);
+            }
+            ui.painter().text(pos2(r.max.x - 32.0, r.center().y), Align2::RIGHT_CENTER, (l + 1).to_string(), FontId::proportional(11.5), pal.desc);
+            let b = Rect::from_center_size(pos2(r.max.x - 14.0, r.center().y), vec2(18.0, 18.0));
+            let tip = crate::tf!("Condição do breakpoint na linha {}", "Breakpoint condition on line {}", l + 1);
+            let ed = ui.interact(b, egui::Id::new(("bp-edit", &p, l)), Sense::click()).on_hover_text(&tip).named(&tip);
+            if resp.hovered() || ed.has_focus() {
+                icons::paint(ui.painter(), b.shrink(4.0), Icon::Gear, pal.desc);
+            }
+            if ed.clicked() {
+                wb.edit_breakpoint_dialog(&p, l, "condition");
+            }
             if resp.clicked() {
                 wb.actions.push(Action::Open { path: p.clone(), pos: Some(Position::new(l, 0)), preview: true });
             }
@@ -1282,16 +1405,38 @@ fn var_tree(wb: &mut Workbench, ui: &mut egui::Ui, pal: &Palette, name: &str, va
         return;
     }
     let vars = wb.debug.variables.get(&reference).cloned().unwrap_or_default();
+    let can_set = wb.debug.client.as_ref().map(|c| c.supports("supportsSetVariable")).unwrap_or(false);
     for v in vars {
         if v.reference > 0 {
             var_tree(wb, ui, pal, &v.name, Some(&v.value), v.reference, depth + 1);
         } else {
-            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), style::LIST_ROW_HEIGHT), Sense::hover());
+            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), style::LIST_ROW_HEIGHT), Sense::click());
+            super::a11y::name(&resp, egui::WidgetType::Button, format!("{}: {}", v.name, v.value));
             if resp.hovered() {
                 style::row_fill(ui.painter(), r, pal.list_hover);
             }
             var_label(ui, r, r.min.x + 8.0 + (depth + 1) as f32 * 12.0 + 16.0, &v.name, &v.value, pal);
-            resp.on_hover_text(format!("{} = {}", v.name, v.value));
+            let tip = if can_set {
+                crate::tf!("{} = {}\nClique duas vezes para mudar o valor", "{} = {}\nDouble-click to change the value", v.name, v.value)
+            } else {
+                format!("{} = {}", v.name, v.value)
+            };
+            let resp = resp.on_hover_text(tip);
+            let edit = resp.double_clicked() || (resp.has_focus() && ui.input(|i| i.key_pressed(egui::Key::F2)));
+            if can_set && edit {
+                wb.actions.push(Action::Run("debug.setVariable".into(), Some(serde_json::json!({"reference": reference, "name": v.name, "value": v.value}))));
+            }
+            resp.context_menu(|ui| {
+                if can_set && ui.button(crate::i18n::t("Mudar valor")).clicked() {
+                    wb.actions
+                        .push(Action::Run("debug.setVariable".into(), Some(serde_json::json!({"reference": reference, "name": v.name, "value": v.value}))));
+                    ui.close_menu();
+                }
+                if ui.button(crate::i18n::t("Inspecionar")).clicked() {
+                    wb.add_watch(&v.name);
+                    ui.close_menu();
+                }
+            });
         }
     }
 }
@@ -1309,11 +1454,12 @@ fn extensions(wb: &mut Workbench, ui: &mut egui::Ui) {
         wb.actions.push(Action::Run("workbench.extensions.action.installVSIX".into(), None));
     }
     egui::Frame::NONE.inner_margin(egui::Margin { left: 12, right: 12, top: 0, bottom: 6 }).show(ui, |ui| {
-        ui.add(
+        let te = ui.add(
             egui::TextEdit::singleline(&mut wb.ext_query)
                 .hint_text(egui::RichText::new(crate::i18n::t("Buscar extensões")).color(pal.desc))
                 .desired_width(f32::INFINITY),
         );
+        super::a11y::text_field(&te, crate::i18n::t("Buscar extensões"), &wb.ext_query);
     });
     let q = wb.ext_query.to_lowercase();
     let list: Vec<rustide_extensions::Extension> = wb

@@ -1,7 +1,7 @@
 //! The DAP client against the scripted adapter: the start sequence, a stop at a breakpoint
 //! with its frame, scope and variable, evaluate, reverse requests, continue to exit.
 
-use rustide_dap::{DapClient, DapEvent, State};
+use rustide_dap::{BreakpointOptions, DapClient, DapEvent, State};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -66,7 +66,30 @@ fn full_session() {
     c.evaluate("x * 2", Some(10));
     let mut ev = Vec::new();
     collect_until(&mut c, &mut ev, |e| matches!(e, DapEvent::Evaluate { .. }));
-    assert!(matches!(ev.last(), Some(DapEvent::Evaluate { expression, result }) if expression == "x * 2" && result == "x * 2 = 84"));
+    assert!(matches!(ev.last(), Some(DapEvent::Evaluate { expression, result, watch: false }) if expression == "x * 2" && result == "x * 2 = 84"));
+
+    // Watch expressions: an answer and an error both come back as watch results.
+    c.evaluate_watch("x", Some(10));
+    let mut ev = Vec::new();
+    collect_until(&mut c, &mut ev, |e| matches!(e, DapEvent::Evaluate { .. }));
+    assert!(matches!(ev.last(), Some(DapEvent::Evaluate { expression, result, watch: true }) if expression == "x" && result == "x = 84"));
+    c.evaluate_watch("nada", Some(10));
+    let mut ev = Vec::new();
+    collect_until(&mut c, &mut ev, |e| matches!(e, DapEvent::Evaluate { .. }));
+    assert!(matches!(ev.last(), Some(DapEvent::Evaluate { result, watch: true, .. }) if result == "nada is not defined"));
+
+    // Changing a variable.
+    assert!(c.supports("supportsSetVariable"));
+    c.set_variable(100, "x", "7");
+    let mut ev = Vec::new();
+    collect_until(&mut c, &mut ev, |e| matches!(e, DapEvent::VariableSet { .. }));
+    assert!(matches!(ev.last(), Some(DapEvent::VariableSet { reference: 100, name, value }) if name == "x" && value == "7"));
+
+    // A condition is sent with the breakpoint (the adapter refuses the condition "invalida").
+    c.set_breakpoint_options(&PathBuf::from("/src/main.rs"), 2, BreakpointOptions { condition: "invalida".into(), ..Default::default() });
+    let mut ev = Vec::new();
+    collect_until(&mut c, &mut ev, |e| matches!(e, DapEvent::BreakpointsVerified { .. }));
+    assert!(matches!(ev.last(), Some(DapEvent::BreakpointsVerified { lines, .. }) if lines == &vec![(2, false), (98, false)]));
 
     c.continue_();
     let mut ev = Vec::new();

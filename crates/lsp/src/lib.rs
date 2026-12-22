@@ -165,7 +165,8 @@ fn code_action(a: &Value) -> CodeAction {
     }
 }
 
-fn signature_help(r: &Value) -> Option<SignatureHelp> {
+/// The signature to show from a server's (or an extension's) `SignatureHelp`.
+pub fn signature_help(r: &Value) -> Option<SignatureHelp> {
     let sigs = r["signatures"].as_array()?;
     let s = sigs.get(r["activeSignature"].as_u64().unwrap_or(0) as usize).or(sigs.first())?;
     let label = s["label"].as_str().unwrap_or("").to_string();
@@ -361,6 +362,8 @@ impl LspClient {
                     "hover": {"contentFormat": ["markdown", "plaintext"]},
                     "completion": {"completionItem": {"snippetSupport": true, "documentationFormat": ["markdown", "plaintext"]}},
                     "definition": {"linkSupport": true},
+                    "typeDefinition": {"linkSupport": true},
+                    "implementation": {"linkSupport": true},
                     "references": {},
                     "formatting": {},
                     "rename": {"prepareSupport": true},
@@ -444,6 +447,10 @@ impl LspClient {
     }
     pub fn definition(&mut self, path: &Path, line: usize, col16: usize) {
         self.request("textDocument/definition", Self::pos(path, line, col16), Pending::Definition);
+    }
+    /// Goes to the type or the implementation of the symbol: `typeDefinition`, `implementation`.
+    pub fn goto(&mut self, what: &str, path: &Path, line: usize, col16: usize) {
+        self.request(&format!("textDocument/{what}"), Self::pos(path, line, col16), Pending::Definition);
     }
     pub fn references(&mut self, path: &Path, line: usize, col16: usize) {
         let mut p = Self::pos(path, line, col16);

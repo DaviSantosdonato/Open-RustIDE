@@ -13,12 +13,15 @@ pub mod diff_view;
 pub mod document;
 pub mod editor_view;
 pub mod ext_host;
+pub mod ext_ui;
 mod file_icons_gen;
 pub mod icons;
+pub mod layout;
 pub mod lsp;
 pub mod marketplace;
 pub mod outline;
 pub mod panel;
+pub mod profiles;
 pub mod quick_input;
 pub mod rattle;
 pub mod scm;
@@ -30,6 +33,7 @@ pub mod style;
 mod ui_tests;
 pub mod unicode_input;
 pub mod updates;
+pub mod view_map;
 pub mod webview;
 
 use document::{detect_indentation, Document};
@@ -58,12 +62,24 @@ pub enum Tab {
     Web(String),
 }
 
-#[derive(Default)]
 pub struct Group {
     pub tabs: Vec<Tab>,
     pub active: usize,
     /// Index of the preview (italic) tab that the next preview open replaces.
     pub preview: Option<usize>,
+    /// Under the group before it, in the same column.
+    pub below: bool,
+    /// Share of the editor area: the width of a column is its first group's.
+    pub width: f32,
+    pub height: f32,
+    /// Scroll and cursors of its file, while another group shows the same one.
+    pub view: Option<layout::SavedView>,
+}
+
+impl Default for Group {
+    fn default() -> Self {
+        Group { tabs: Vec::new(), active: 0, preview: None, below: false, width: 1.0, height: 1.0, view: None }
+    }
 }
 
 impl Group {
@@ -113,6 +129,12 @@ pub struct Notification {
     pub severity: Severity,
     pub text: String,
     pub at: Instant,
+    /// Dismissed with its close button; still in the list of the bell.
+    pub closed: bool,
+    /// Choices an extension offers; the message stays until one is picked or it is closed.
+    pub buttons: Vec<String>,
+    /// The extension's request waiting for that answer.
+    pub reply: Option<serde_json::Value>,
 }
 
 /// Small modal inputs (new file, rename, confirm).
@@ -126,6 +148,13 @@ pub struct TermTab {
     pub term: rustide_terminal::Terminal,
     pub title: String,
     pub scroll_offset: usize,
+    /// Selected text, from where the mouse went down to where it is: (line, column) positions
+    /// that keep pointing at the same text while the terminal scrolls.
+    pub selection: Option<((usize, usize), (usize, usize))>,
+    /// Shown beside the terminal before it (split terminals).
+    pub split: bool,
+    /// The extension terminal this tab is (`window.createTerminal`), by the host's id.
+    pub ext_id: Option<String>,
 }
 
 /// Line comment and block comment (open, close) of a language.
@@ -137,6 +166,9 @@ pub struct Workbench {
     pub theme: Theme,
     pub pal: Palette,
     pub extensions: Vec<Extension>,
+    /// Languages and grammars of the VS Code installed here, read apart after the window opens.
+    pub base_languages: Vec<Extension>,
+    base_rx: Option<std::sync::mpsc::Receiver<Vec<Extension>>>,
     pub folder: Option<PathBuf>,
     pub tree: Option<FileTree>,
     watcher: Option<Watcher>,
@@ -144,6 +176,8 @@ pub struct Workbench {
     next_doc: u64,
     pub groups: Vec<Group>,
     pub active_group: usize,
+    /// The group whose scroll and cursors the documents have now.
+    pub shown_group: usize,
     pub closed: Vec<PathBuf>,
     pub sidebar_visible: bool,
     pub view: View,
@@ -183,6 +217,8 @@ pub struct Workbench {
     pub diffs: std::collections::HashMap<u64, diff_view::DiffTab>,
     pub ext_host: Option<ext_host::ExtHost>,
     pub ext_host_tried: bool,
+    /// Extensions whose code the process was started with.
+    pub ext_running: Vec<String>,
     pub blame_rx: Option<std::sync::mpsc::Receiver<blame::BlameResult>>,
     pub market: marketplace::Market,
     pub updater: updates::Updater,
@@ -237,6 +273,14 @@ pub struct Workbench {
     pub cursor_screen: Option<egui::Pos2>,
     pub symbols_doc: Option<u64>,
     pub symbols_picker_pending: bool,
+    /// The window has no system frame: the title bar draws the buttons and moves the window.
+    pub custom_frame: bool,
+    /// When to ask for suggestions after typing (`editor.quickSuggestionsDelay`).
+    pub suggest_due: Option<(u64, Instant)>,
+    /// Zen mode: only the editor, full screen.
+    pub zen: bool,
+    /// Folders opened before, most recent first.
+    pub recent: Vec<PathBuf>,
     pub problems: BTreeMap<PathBuf, Vec<rustide_lsp::Diagnostic>>,
     pub explorer_open_editors: bool,
     pub explorer_outline: bool,
@@ -283,6 +327,8 @@ impl Workbench {
             theme,
             pal,
             extensions,
+            base_languages: Vec::new(),
+            base_rx: None,
             folder: None,
             tree: None,
             watcher: None,
@@ -290,6 +336,7 @@ impl Workbench {
             next_doc: 1,
             groups: vec![Group::default()],
             active_group: 0,
+            shown_group: 0,
             closed: Vec::new(),
             sidebar_visible: true,
             view: View::Explorer,
@@ -353,6 +400,7 @@ impl Workbench {
             diffs: std::collections::HashMap::new(),
             ext_host: None,
             ext_host_tried: false,
+            ext_running: Vec::new(),
             blame_rx: None,
             market: Default::default(),
             updater: Default::default(),
@@ -370,6 +418,10 @@ impl Workbench {
             signature: None,
             symbols_doc: None,
             symbols_picker_pending: false,
+            custom_frame: false,
+            suggest_due: None,
+            zen: false,
+            recent: recent_folders(),
             problems: BTreeMap::new(),
             explorer_open_editors: true,
             explorer_outline: true,
@@ -380,6 +432,14 @@ impl Workbench {
             file_undo: Vec::new(),
         };
         wb.log("Open RustIDE", &format!("Open RustIDE {} iniciado; {} extensões lidas", env!("CARGO_PKG_VERSION"), wb.extensions.len()));
+        wb.publish_grammars();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let again = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(rustide_extensions::vscode_languages());
+            again.request_repaint();
+        });
+        wb.base_rx = Some(rx);
         for e in wb.settings.errors() {
             wb.notify(Severity::Error, &e);
         }
@@ -448,6 +508,31 @@ impl Workbench {
             }
             "git" => self.view = View::Scm,
             "paleta" => self.open_quick(">"),
+            // Blocks folded, long lines wrapped, more tabs than fit, and the black theme.
+            "dobra" => {
+                self.scene_theme = Some("Open World Meia-noite".into());
+                for f in ["chrome", "commands", "debug", "icons", "lsp", "panel", "quick_input", "sidebar", "style", "document"] {
+                    self.open_path(&here.join("src").join("workbench").join(format!("{f}.rs")), None, false);
+                }
+                self.new_terminal(None);
+                if let Some(d) = self.active_doc() {
+                    d.wrap = Some(true);
+                    let first: Vec<usize> = super::workbench::view_map::all_folds(&d.ed.model, d.ed.options.tab_size).into_iter().take(3).collect();
+                    for l in first {
+                        d.toggle_fold(l);
+                    }
+                }
+            }
+            // Editors split both ways and two terminals side by side.
+            "dividido" => {
+                self.split_group(false);
+                self.open_path(&here.join("extension-host").join("host.js"), Some(Position::new(170, 0)), false);
+                self.split_group(true);
+                self.open_path(&here.join(".github").join("workflows").join("ci.yml"), None, false);
+                self.new_terminal(None);
+                self.split_terminal();
+            }
+            "simbolos" => self.open_quick("@"),
             "configuracoes" => self.show_tab(Tab::Settings, false),
             "claro" => self.scene_theme = Some("Open World Claro".into()),
             "editor" => self.explorer_timeline = true,
@@ -522,9 +607,10 @@ impl Workbench {
 
     pub fn notify(&mut self, severity: Severity, text: &str) {
         self.log("Open RustIDE", text);
-        self.notifications.push(Notification { severity, text: text.to_string(), at: Instant::now() });
+        self.notifications.push(Notification { severity, text: text.to_string(), at: Instant::now(), closed: false, buttons: Vec::new(), reply: None });
         if self.notifications.len() > 50 {
-            self.notifications.remove(0);
+            let old = self.notifications.remove(0);
+            self.answer_message(old.reply, None);
         }
     }
 
@@ -536,6 +622,12 @@ impl Workbench {
 
     pub fn apply_settings(&mut self, ctx: &Context) {
         crate::i18n::set_english(self.settings.string("workbench.language") == "en");
+        self.ext_settings_changed();
+        // Another set of extensions to run: the process starts again with them.
+        let run: Vec<String> = ext_host::runnable(self).into_iter().map(|e| e.id).collect();
+        if self.ext_host_tried && run != self.ext_running {
+            self.restart_ext_host();
+        }
         let theme_name = self.scene_theme.clone().unwrap_or_else(|| self.settings.string("workbench.colorTheme"));
         self.set_theme(&theme_name);
         self.font_size = self.settings.f32("editor.fontSize", 14.0).clamp(6.0, 100.0);
@@ -551,6 +643,11 @@ impl Workbench {
             t.exclude = rustide_files::glob::GlobSet::from_map(&self.settings.get("files.exclude"));
             t.refresh();
         }
+    }
+
+    /// The side bar and the activity bar are on the right (`workbench.sideBar.location`).
+    pub fn side_bar_right(&self) -> bool {
+        self.settings.string("workbench.sideBar.location") == "right"
     }
 
     pub fn apply_editor_options(&mut self, id: u64) {
@@ -572,7 +669,7 @@ impl Workbench {
     }
 
     pub fn theme_labels(&self) -> Vec<(String, Option<(PathBuf, String)>)> {
-        let mut v = vec![("Open World Escuro".to_string(), None), ("Open World Claro".to_string(), None)];
+        let mut v = vec![("Open World Escuro".to_string(), None), ("Open World Claro".to_string(), None), ("Open World Meia-noite".to_string(), None)];
         for e in &self.extensions {
             for t in &e.themes {
                 v.push((t.label.clone(), Some((t.path.clone(), t.ui_theme.clone()))));
@@ -583,6 +680,7 @@ impl Workbench {
 
     pub fn set_theme(&mut self, name: &str) {
         let theme = match name {
+            "Open World Meia-noite" => Theme::default_midnight(),
             "Open World Claro" | "Light 2026" | "Light Modern" | "Default Light Modern" => Theme::default_light(),
             "Open World Escuro" | "Dark 2026" | "Dark Modern" | "Default Dark Modern" | "" => Theme::default_dark(),
             other => match self.theme_labels().into_iter().find(|(l, _)| l == other) {
@@ -598,6 +696,11 @@ impl Workbench {
         };
         self.pal = Palette::from_theme(&theme);
         self.theme = theme;
+        let dark = self.theme.dark;
+        if let Some(h) = self.ext_host.as_mut().filter(|h| h.alive && h.dark != dark) {
+            h.dark = dark;
+            h.notify("theme", serde_json::json!({ "dark": dark }));
+        }
     }
 
     pub fn style_visuals(&self, ctx: &Context) {
@@ -753,6 +856,9 @@ impl Workbench {
             self.watcher = Some(Watcher::start(folder.clone(), exclude, Duration::from_millis(1500)));
         }
         self.lsp.set_root(&folder);
+        self.recent.retain(|f| *f != folder);
+        self.recent.insert(0, folder.clone());
+        self.recent.truncate(12);
         self.folder = Some(folder.clone());
         self.scm.open(&folder, &self.settings);
         self.debug.load_launch(&folder);
@@ -768,7 +874,7 @@ impl Workbench {
     }
 
     pub fn find_doc_by_path(&self, p: &Path) -> Option<u64> {
-        self.docs.iter().find(|(_, d)| d.path.as_deref() == Some(p)).map(|(id, _)| *id)
+        self.docs.iter().find(|(_, d)| d.path.as_deref() == Some(p)).map(|(id, _)| *id).or_else(|| self.doc_by_uri(p.to_str()?))
     }
 
     pub fn active_doc_id(&self) -> Option<u64> {
@@ -786,26 +892,73 @@ impl Workbench {
     pub fn new_doc(&mut self, path: Option<PathBuf>, text: &str, enc: &'static str, lang: &str) -> u64 {
         let id = self.next_doc;
         self.next_doc += 1;
-        let doc = Document::new(id, path, text, enc, lang);
+        let mut doc = Document::new(id, path, text, enc, lang);
+        // A file with no line break yet follows `files.eol`.
+        if !text.contains('\n') {
+            match self.settings.get_for("files.eol", Some(lang)).as_str() {
+                Some("\n") => doc.ed.model.eol = rustide_text::Eol::Lf,
+                Some("\r\n") => doc.ed.model.eol = rustide_text::Eol::CrLf,
+                _ => {}
+            }
+        }
         self.docs.insert(id, doc);
         self.apply_editor_options(id);
         id
     }
 
     pub fn language_for(&self, path: &Path) -> String {
+        let builtin = rustide_files::language_for(path);
+        if builtin != "plaintext" {
+            return builtin.into();
+        }
         let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
-        for e in &self.extensions {
-            for l in &e.languages {
-                if l.filenames.iter().any(|f| f.to_lowercase() == name) || l.extensions.iter().any(|x| name.ends_with(&x.to_lowercase())) {
-                    let builtin = rustide_files::language_for(path);
-                    if builtin != "plaintext" {
-                        return builtin.into();
-                    }
-                    return l.id.clone();
+        let langs = || self.extensions.iter().chain(&self.base_languages).flat_map(|e| &e.languages);
+        langs()
+            .find(|l| l.filenames.iter().any(|f| f.to_lowercase() == name))
+            // `.blade.php` before `.php`: the longest ending wins.
+            .or_else(|| {
+                let end = |l: &rustide_extensions::LanguageContribution| {
+                    l.extensions.iter().filter(|x| !x.is_empty() && name.ends_with(&x.to_lowercase())).map(|x| x.len()).max()
+                };
+                langs().filter_map(|l| Some((end(l)?, l))).max_by_key(|x| x.0).map(|x| x.1)
+            })
+            .map(|l| l.id.clone())
+            .unwrap_or_else(|| builtin.into())
+    }
+
+    /// Hands the TextMate grammars of extensions to the highlighter, over VS Code's own.
+    pub fn publish_grammars(&self) {
+        let list = self.base_languages.iter().chain(&self.extensions).flat_map(|e| &e.grammars).map(|g| rustide_syntax::textmate::Source {
+            language: g.language.clone(),
+            scope: g.scope.clone(),
+            path: g.path.clone(),
+            inject_to: g.inject_to.clone(),
+        });
+        rustide_syntax::set_grammars(list.collect());
+    }
+
+    /// Takes the languages of the installed VS Code when they are read; files opened before
+    /// that as plain text get theirs.
+    fn base_languages_tick(&mut self) {
+        let Some(list) = self.base_rx.as_ref().and_then(|rx| rx.try_recv().ok()) else { return };
+        self.base_rx = None;
+        if list.is_empty() {
+            return;
+        }
+        self.base_languages = list;
+        self.publish_grammars();
+        let plain: Vec<(u64, PathBuf)> = self.docs.iter().filter(|(_, d)| d.language == "plaintext").filter_map(|(i, d)| Some((*i, d.path.clone()?))).collect();
+        for (id, path) in plain {
+            let lang = self.language_for(&path);
+            if lang != "plaintext" {
+                let comments = self.lang_comment_override(&lang);
+                let d = self.docs.get_mut(&id).unwrap();
+                d.set_language(&lang);
+                if let Some((line, block)) = comments {
+                    (d.ed.line_comment, d.ed.block_comment) = (line, block);
                 }
             }
         }
-        rustide_files::language_for(path).into()
     }
 
     /// Opens a file in the active group (VS Code `openEditor`): reuses an open tab, else
@@ -929,7 +1082,7 @@ impl Workbench {
     }
 
     fn lang_comment_override(&self, lang: &str) -> Option<CommentTokens> {
-        for e in &self.extensions {
+        for e in self.extensions.iter().chain(&self.base_languages) {
             for l in &e.languages {
                 if l.id == lang && (l.line_comment.is_some() || l.block_comment.is_some()) {
                     return Some((l.line_comment.clone(), l.block_comment.clone()));
@@ -937,6 +1090,43 @@ impl Workbench {
             }
         }
         None
+    }
+
+    /// Moves a tab before position `at` of a group (dragging tabs).
+    pub fn move_tab(&mut self, from: usize, ti: usize, to: usize, at: usize) {
+        if to >= self.groups.len() || self.groups.get(from).is_none_or(|g| ti >= g.tabs.len()) {
+            return;
+        }
+        let previewed = self.groups[from].preview.and_then(|p| self.groups[from].tabs.get(p).cloned());
+        let shown = self.groups[from].tabs[self.groups[from].active.min(self.groups[from].tabs.len() - 1)].clone();
+        let tab = self.groups[from].tabs.remove(ti);
+        let find = |g: &Group, t: &Tab| g.tabs.iter().position(|x| x == t);
+        if from == to {
+            let g = &mut self.groups[to];
+            let at = if at > ti { at - 1 } else { at }.min(g.tabs.len());
+            g.tabs.insert(at, tab);
+            g.active = find(g, &shown).unwrap_or(0);
+            g.preview = previewed.and_then(|p| find(g, &p));
+            return;
+        }
+        let g = &mut self.groups[from];
+        g.active = find(g, &shown).unwrap_or(ti.min(g.tabs.len().saturating_sub(1)));
+        g.preview = previewed.and_then(|p| find(g, &p));
+        let g = &mut self.groups[to];
+        match find(g, &tab) {
+            // Already open there: just show it.
+            Some(i) => g.active = i,
+            None => {
+                let at = at.min(g.tabs.len());
+                g.preview = g.preview.map(|p| if p >= at { p + 1 } else { p });
+                g.tabs.insert(at, tab);
+                g.active = at;
+            }
+        }
+        self.active_group = to;
+        if self.groups[from].tabs.is_empty() {
+            self.remove_group(from);
+        }
     }
 
     pub fn show_tab(&mut self, tab: Tab, preview: bool) {
@@ -1006,9 +1196,8 @@ impl Workbench {
         if g.active >= ti && g.active > 0 {
             g.active -= 1;
         }
-        if g.tabs.is_empty() && self.groups.len() > 1 {
-            self.groups.remove(gi);
-            self.active_group = self.active_group.min(self.groups.len() - 1);
+        if g.tabs.is_empty() {
+            self.remove_group(gi);
         }
     }
 
@@ -1022,6 +1211,7 @@ impl Workbench {
             let lang = self.language_for(&p);
             if let Some(d) = self.docs.get_mut(&id) {
                 d.path = Some(p);
+                d.uri = None;
                 d.set_language(&lang);
             }
         }
@@ -1078,7 +1268,9 @@ impl Workbench {
         }
         let hot_exit = self.settings.string("files.hotExit") != "off";
         let mut tabs = Vec::new();
+        let mut groups = Vec::new();
         for g in &self.groups {
+            let before = tabs.len();
             for t in &g.tabs {
                 if let Tab::Doc(id) = t {
                     if let Some(d) = self.docs.get(id) {
@@ -1091,10 +1283,15 @@ impl Workbench {
                     }
                 }
             }
+            let active = g.tabs.iter().take(g.active).filter(|t| matches!(t, Tab::Doc(_))).count();
+            groups.push(json!({"tabs": tabs.len() - before, "active": active, "below": g.below, "width": g.width, "height": g.height}));
         }
         let state = json!({
             "folder": self.folder.as_ref().map(|p| p.to_string_lossy().into_owned()),
+            "recent": self.recent.iter().map(|p| p.to_string_lossy().into_owned()).collect::<Vec<_>>(),
             "tabs": tabs,
+            "groups": groups,
+            "activeGroup": self.active_group,
             "sidebarWidth": self.sidebar_width,
             "sidebarVisible": self.sidebar_visible,
             "panelVisible": self.panel_visible,
@@ -1127,7 +1324,31 @@ impl Workbench {
             }
         }
         let mut any = false;
+        // How many tabs each group had; sessions from before groups were saved have one.
+        let mut layout = v["groups"].as_array().cloned().unwrap_or_default().into_iter().filter(|g| g["tabs"].as_u64() > Some(0)).take(layout::MAX_GROUPS);
+        let mut left = u64::MAX;
+        let enter = |wb: &mut Self, g: &Value| -> u64 {
+            let size = |k: &str| g[k].as_f64().filter(|n| *n > 0.0 && n.is_finite()).unwrap_or(1.0) as f32;
+            let at = wb.groups.last_mut().unwrap();
+            (at.below, at.width, at.height) = (g["below"] == true, size("width"), size("height"));
+            at.active = 0;
+            g["tabs"].as_u64().unwrap_or(1)
+        };
+        let mut wanted = Vec::new();
+        if let Some(g) = layout.next() {
+            left = enter(self, &g);
+            wanted.push(g["active"].as_u64().unwrap_or(0) as usize);
+        }
         for t in v["tabs"].as_array().into_iter().flatten() {
+            if left == 0 {
+                if let Some(g) = layout.next() {
+                    self.groups.push(Group::default());
+                    self.active_group = self.groups.len() - 1;
+                    left = enter(self, &g);
+                    wanted.push(g["active"].as_u64().unwrap_or(0) as usize);
+                }
+            }
+            left = left.saturating_sub(1);
             let pos = Position::new(t["line"].as_u64().unwrap_or(0) as usize, t["col"].as_u64().unwrap_or(0) as usize);
             match (t["path"].as_str(), t["backup"].as_str()) {
                 (Some(p), backup) => {
@@ -1150,6 +1371,18 @@ impl Workbench {
                 _ => {}
             }
         }
+        for (g, active) in self.groups.iter_mut().zip(wanted) {
+            g.active = active.min(g.tabs.len().saturating_sub(1));
+        }
+        // A group whose files are gone is not worth keeping.
+        for i in (0..self.groups.len()).rev() {
+            if self.groups[i].tabs.is_empty() {
+                self.remove_group(i);
+            }
+        }
+        self.groups[0].below = false;
+        self.active_group = (v["activeGroup"].as_u64().unwrap_or(0) as usize).min(self.groups.len() - 1);
+        self.shown_group = self.active_group;
         any
     }
 
@@ -1171,8 +1404,8 @@ impl Workbench {
             "isWindows" if cfg!(windows) => t(),
             "isMac" if cfg!(target_os = "macos") => t(),
             "isLinux" if cfg!(target_os = "linux") => t(),
-            "resourceLangId" => self.active_doc_id().and_then(|id| self.docs.get(&id)).map(|d| d.language.clone()),
-            _ => None,
+            "resourceLangId" | "editorLangId" => self.active_doc_id().and_then(|id| self.docs.get(&id)).map(|d| d.language.clone()),
+            _ => self.ext_context_key(key),
         }
     }
 
@@ -1236,6 +1469,12 @@ impl Workbench {
     // ----- background services -------------------------------------------------------------
 
     fn poll_services(&mut self, ctx: &Context) {
+        if let Some((id, _)) = self.suggest_due.filter(|(_, t)| *t <= Instant::now()) {
+            self.suggest_due = None;
+            if self.active_doc_id() == Some(id) {
+                self.request_completion(id);
+            }
+        }
         // File watcher.
         let mut changes: Vec<Change> = Vec::new();
         if let Some(w) = &self.watcher {
@@ -1282,7 +1521,8 @@ impl Workbench {
         }
         // Language servers.
         self.lsp_tick();
-        self.ext_host_tick();
+        self.ext_host_tick(ctx.input(|i| i.focused));
+        self.base_languages_tick();
         self.blame_tick();
         self.market_tick();
         self.update_tick();
@@ -1332,6 +1572,19 @@ impl Workbench {
 }
 
 /// Native save dialog through `rfd`-free fallback: asks with a simple input when no folder.
+/// Folders opened in earlier sessions that still exist, most recent first.
+fn recent_folders() -> Vec<PathBuf> {
+    let v: Value = std::fs::read_to_string(paths::state_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
+    let mut out: Vec<PathBuf> = Vec::new();
+    // Before 0.4 only the last folder was kept.
+    for f in v["recent"].as_array().into_iter().flatten().chain([&v["folder"]]).filter_map(|f| f.as_str()).map(PathBuf::from) {
+        if !out.contains(&f) && f.is_dir() {
+            out.push(f);
+        }
+    }
+    out
+}
+
 fn rfd_like_save_dialog(folder: Option<&Path>, title: String) -> Option<PathBuf> {
     commands::save_file_dialog(folder, &title)
 }
@@ -1362,8 +1615,8 @@ pub fn key_name(k: Key) -> Option<String> {
         Key::Slash => "/",
         Key::Backslash => "\\",
         Key::Backtick => "`",
-        Key::OpenBracket => "[",
-        Key::CloseBracket => "]",
+        Key::OpenBracket | Key::OpenCurlyBracket => "[",
+        Key::CloseBracket | Key::CloseCurlyBracket => "]",
         Key::Quote => "'",
         Key::Num0 => "0",
         Key::Num1 => "1",
@@ -1425,20 +1678,31 @@ impl eframe::App for Workbench {
         self.poll_services(ctx);
         self.process_actions(ctx);
 
-        chrome::title_bar(self, ctx);
-        chrome::status_bar(self, ctx);
-        chrome::activity_bar(self, ctx);
-        if self.sidebar_visible {
-            sidebar::show(self, ctx);
+        if !self.zen {
+            chrome::title_bar(self, ctx);
+            chrome::status_bar(self, ctx);
+            chrome::activity_bar(self, ctx);
+            if self.sidebar_visible {
+                sidebar::show(self, ctx);
+            }
         }
-        egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(self.pal.base).inner_margin(egui::Margin { left: 0, right: style::GAP as i8, top: 0, bottom: style::GAP as i8 }))
-            .show(ctx, |ui| {
-                self.main_area(ui);
-            });
+        let (gap, right_side) = (style::GAP as i8, self.side_bar_right());
+        let bars = !self.zen && (self.sidebar_visible || self.settings.bool("workbench.activityBar.visible", true));
+        let margin = egui::Margin {
+            left: if bars && !right_side { 0 } else { gap },
+            right: if bars && right_side { 0 } else { gap },
+            top: if self.zen { gap } else { 0 },
+            bottom: gap,
+        };
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(self.pal.base).inner_margin(margin)).show(ctx, |ui| {
+            self.main_area(ui);
+        });
         quick_input::show(self, ctx);
         chrome::dialogs(self, ctx);
         chrome::notifications(self, ctx);
+        if self.custom_frame {
+            chrome::window_edges(self, ctx);
+        }
         self.process_actions(ctx);
         self.webview_sync(ctx, frame);
         if self.frame <= 2 {
@@ -1549,7 +1813,8 @@ impl Workbench {
             !ready && t.elapsed() < Duration::from_secs(30)
         });
         let web_pending = self.shot_wait_web.map(|t| {
-            let msg = self.status_message.as_ref().map(|(s, _)| s.clone()).filter(|s| s.starts_with("painel ok"));
+            let items = self.ext_host.as_ref().map(|h| h.status_items.as_slice()).unwrap_or(&[]);
+            let msg = items.iter().map(|s| s.text.clone()).find(|s| s.starts_with("painel ok"));
             let done = msg.is_some();
             if let Some(m) = msg.filter(|_| !self.shot_web_logged) {
                 self.shot_web_logged = true;
@@ -1607,16 +1872,7 @@ impl Workbench {
         };
         let editor_bottom = if panel_h > 0.0 { full.max.y - panel_h - gap } else { full.max.y };
         let editor_rect = egui::Rect::from_min_max(full.min, egui::pos2(full.max.x, editor_bottom));
-        let groups = self.groups.len();
-        let w = (editor_rect.width() - gap * (groups as f32 - 1.0)) / groups as f32;
-        for gi in 0..groups {
-            let r = egui::Rect::from_min_size(egui::pos2(editor_rect.min.x + (w + gap) * gi as f32, editor_rect.min.y), egui::vec2(w, editor_rect.height()));
-            style::card_bg(ui.painter(), r, self.pal.editor_bg);
-            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r).id_salt(("group", gi)));
-            child.set_clip_rect(r);
-            editor_view::group_ui(self, &mut child, gi);
-            style::card_finish(ui.painter(), r, self.pal.base, self.pal.card_border);
-        }
+        self.editor_area(ui, editor_rect);
         if self.panel_visible {
             let pr = egui::Rect::from_min_max(egui::pos2(full.min.x, full.max.y - panel_h), full.max);
             // Splitter: the gap above the panel.

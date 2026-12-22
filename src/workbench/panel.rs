@@ -76,6 +76,9 @@ pub fn show(wb: &mut Workbench, ui: &mut egui::Ui) {
         if action(ui, Icon::Plus, crate::i18n::t("Novo terminal (Ctrl+Shift+`)")) {
             wb.actions.push(Action::Run("workbench.action.terminal.new".into(), None));
         }
+        if action(ui, Icon::Split, crate::i18n::t("Dividir terminal")) {
+            wb.actions.push(Action::Run("workbench.action.terminal.split".into(), None));
+        }
     }
     if (wb.panel_view == PanelView::Output || wb.panel_view == PanelView::DebugConsole) && action(ui, Icon::Trash, crate::i18n::t("Limpar")) {
         if wb.panel_view == PanelView::Output {
@@ -223,12 +226,17 @@ impl Workbench {
     pub fn new_terminal(&mut self, cwd: Option<PathBuf>) {
         let profile = self.settings.string("terminal.integrated.defaultProfile.windows");
         let (shell, args) = rustide_terminal::default_shell(&profile);
+        self.new_terminal_with(&shell, &args, &[], cwd);
+    }
+
+    /// A terminal running `shell`, with variables of its own.
+    pub fn new_terminal_with(&mut self, shell: &str, args: &[String], env: &[(String, String)], cwd: Option<PathBuf>) {
         let cwd = cwd.or_else(|| self.folder.clone()).or_else(|| std::env::current_dir().ok()).unwrap_or_else(|| PathBuf::from("."));
         let scrollback = self.settings.get("terminal.integrated.scrollback").as_u64().unwrap_or(1000) as usize;
-        match rustide_terminal::Terminal::spawn(&shell, &args, &cwd, 100, 20, scrollback) {
+        match rustide_terminal::Terminal::spawn_env(shell, args, env, &cwd, 100, 20, scrollback) {
             Ok(t) => {
                 let title = t.shell_name.clone();
-                self.terminals.push(TermTab { term: t, title, scroll_offset: 0 });
+                self.terminals.push(TermTab { term: t, title, scroll_offset: 0, selection: None, split: false, ext_id: None });
                 self.active_terminal = self.terminals.len() - 1;
                 self.panel_visible = true;
                 self.panel_view = PanelView::Terminal;
@@ -237,6 +245,45 @@ impl Workbench {
             }
             Err(e) => self.notify(super::Severity::Error, &crate::tf!("O terminal não abriu: {e}", "The terminal didn't open: {e}")),
         }
+    }
+
+    /// Opens a terminal beside the active one.
+    pub fn split_terminal(&mut self) {
+        let (at, n) = (self.active_terminal, self.terminals.len());
+        self.new_terminal(None);
+        if n > 0 && self.terminals.len() > n {
+            let mut t = self.terminals.pop().unwrap();
+            t.split = true;
+            self.terminals.insert(at + 1, t);
+            self.active_terminal = at + 1;
+        }
+    }
+
+    /// The terminals side by side with terminal `i`.
+    pub fn terminal_panes(&self, i: usize) -> std::ops::Range<usize> {
+        if i >= self.terminals.len() {
+            return 0..0;
+        }
+        let start = (0..=i).rev().find(|&k| !self.terminals[k].split).unwrap_or(0);
+        let end = (i + 1..self.terminals.len()).find(|&k| !self.terminals[k].split).unwrap_or(self.terminals.len());
+        start..end
+    }
+
+    pub fn remove_terminal(&mut self, i: usize) {
+        if i >= self.terminals.len() {
+            return;
+        }
+        let gone = self.terminals.remove(i);
+        if let (Some(h), Some(id)) = (self.ext_host.as_ref().filter(|h| h.alive), &gone.ext_id) {
+            h.notify("terminalClosed", serde_json::json!({ "id": id }));
+        }
+        if let Some(next) = self.terminals.get_mut(i).filter(|n| n.split && !gone.split) {
+            next.split = false;
+        }
+        if self.active_terminal > i || self.active_terminal >= self.terminals.len() {
+            self.active_terminal = self.active_terminal.saturating_sub(1);
+        }
+        self.terminal_focus_request |= self.focus == Focus::Terminal;
     }
 
     /// Runs a command line in a new terminal (tasks, Run Without Debugging).
@@ -259,7 +306,11 @@ fn terminal_view(wb: &mut Workbench, ui: &mut egui::Ui, body: Rect, title: Rect)
             return;
         }
     }
-    wb.terminals.retain(|t| !t.term.is_exited());
+    for i in (0..wb.terminals.len()).rev() {
+        if wb.terminals[i].term.is_exited() {
+            wb.remove_terminal(i);
+        }
+    }
     if wb.terminals.is_empty() {
         wb.panel_visible = false;
         return;
@@ -274,13 +325,21 @@ fn terminal_view(wb: &mut Workbench, ui: &mut egui::Ui, body: Rect, title: Rect)
             let r = Rect::from_min_size(pos2(lr.min.x, lr.min.y + i as f32 * 22.0), vec2(list_w, 22.0));
             let resp = ui.interact(r, egui::Id::new(("term-tab", i)), Sense::click());
             super::a11y::name(&resp, egui::WidgetType::SelectableLabel, format!("{} {}", crate::i18n::t("Terminal"), i + 1));
+            // Split terminals hang from the first of their group.
+            let panes = wb.terminal_panes(i);
+            if panes.len() > 1 {
+                let x = lr.min.x + 12.0;
+                let y = egui::Rangef::new(if i == panes.start { r.center().y } else { r.min.y }, if i + 1 == panes.end { r.center().y } else { r.max.y });
+                ui.painter().vline(x, y, Stroke::new(1.0_f32, pal.desc));
+            }
+            let indent = if panes.len() > 1 { 8.0 } else { 0.0 };
             if i == wb.active_terminal {
                 style::row_fill(ui.painter(), r, pal.list_active);
             } else if resp.hovered() {
                 style::row_fill(ui.painter(), r, pal.list_hover);
             }
             let t: String = wb.terminals[i].title.chars().take(20).collect();
-            ui.painter().text(pos2(r.min.x + 10.0, r.center().y), Align2::LEFT_CENTER, format!("› {t}"), FontId::proportional(12.5), pal.fg);
+            ui.painter().text(pos2(r.min.x + 10.0 + indent, r.center().y), Align2::LEFT_CENTER, format!("› {t}"), FontId::proportional(12.5), pal.fg);
             if resp.clicked() {
                 wb.active_terminal = i;
                 wb.terminal_focus_request = true;
@@ -288,30 +347,51 @@ fn terminal_view(wb: &mut Workbench, ui: &mut egui::Ui, body: Rect, title: Rect)
         }
     } else {
         let t = wb.terminals[wb.active_terminal].title.clone();
-        ui.painter().text(pos2(title.max.x - 140.0, title.center().y), Align2::RIGHT_CENTER, t, FontId::proportional(12.0), pal.desc);
+        ui.painter().text(pos2(title.max.x - 170.0, title.center().y), Align2::RIGHT_CENTER, t, FontId::proportional(12.0), pal.desc);
     }
-    let area = Rect::from_min_max(pos2(body.min.x + 20.0, body.min.y + 4.0), pos2(body.max.x - list_w - 14.0, body.max.y - 2.0));
+    let whole = Rect::from_min_max(body.min, pos2(body.max.x - list_w, body.max.y));
+    let panes = wb.terminal_panes(wb.active_terminal);
+    let w = whole.width() / panes.len().max(1) as f32;
+    for (k, i) in panes.clone().enumerate() {
+        let r = Rect::from_min_size(pos2(whole.min.x + w * k as f32, whole.min.y), vec2(w, whole.height()));
+        if k > 0 {
+            ui.painter().vline(r.min.x, r.y_range(), Stroke::new(1.0_f32, pal.panel_border));
+        }
+        terminal_pane(wb, ui, r, i, panes.len() > 1);
+    }
+}
+
+/// One terminal: its screen, mouse and, when it is the active one, the keyboard.
+fn terminal_pane(wb: &mut Workbench, ui: &mut egui::Ui, body: Rect, index: usize, beside: bool) {
+    let pal = wb.pal.clone();
+    let active = index == wb.active_terminal;
+    let area = Rect::from_min_max(pos2(body.min.x + if beside { 12.0 } else { 20.0 }, body.min.y + 4.0), pos2(body.max.x - 14.0, body.max.y - 2.0));
     let size = if wb.settings.f32("terminal.integrated.fontSize", 0.0) > 0.0 { wb.settings.f32("terminal.integrated.fontSize", 14.0) } else { wb.font_size };
     let font = FontId::monospace(size);
     let cw = ui.fonts(|f| f.glyph_width(&font, 'M'));
     let lh = (size * 1.2).round().max(8.0);
     let cols = ((area.width() / cw).floor() as u16).max(10);
     let rows = ((area.height() / lh).floor() as u16).max(2);
-    let tab = &mut wb.terminals[wb.active_terminal];
+    let tab = &mut wb.terminals[index];
     tab.term.resize(cols, rows);
-    let resp = ui.interact(area, terminal_id(), Sense::click_and_drag());
-    if resp.clicked() || wb.terminal_focus_request {
+    let id = if active { terminal_id() } else { egui::Id::new(("terminal-pane", index)) };
+    let resp = ui.interact(area, id, Sense::click_and_drag());
+    if !active && (resp.clicked() || resp.drag_started() || resp.secondary_clicked()) {
+        wb.active_terminal = index;
+        wb.terminal_focus_request = true;
+        ui.ctx().request_repaint();
+    } else if active && (resp.clicked() || wb.terminal_focus_request) {
         resp.request_focus();
         wb.focus = Focus::Terminal;
         wb.terminal_focus_request = false;
     }
-    let focused = resp.has_focus();
+    let focused = active && resp.has_focus();
     if focused {
         ui.ctx().memory_mut(|m| {
             m.set_focus_lock_filter(terminal_id(), egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true })
         });
     }
-    let tab = &mut wb.terminals[wb.active_terminal];
+    let tab = &mut wb.terminals[index];
     // Scrollback with the wheel.
     if ui.rect_contains_pointer(area) {
         let d = ui.input(|i| i.smooth_scroll_delta.y);
@@ -319,6 +399,75 @@ fn terminal_view(wb: &mut Workbench, ui: &mut egui::Ui, body: Rect, title: Rect)
             let sb = tab.term.screen.lock().unwrap().scrollback.len();
             let lines = (d / lh).round() as isize;
             tab.scroll_offset = (tab.scroll_offset as isize + lines).clamp(0, sb as isize) as usize;
+        }
+    }
+    // Selecting with the mouse. Word on double click, line on triple.
+    let cell_at = |tab: &super::TermTab, p: egui::Pos2| -> (usize, usize) {
+        let s = tab.term.screen.lock().unwrap();
+        let first = s.total_lines() - s.rows - tab.scroll_offset.min(s.scrollback.len());
+        let row = (((p.y - area.min.y) / lh).floor().max(0.0) as usize).min(s.rows - 1);
+        (s.dropped + first + row, (((p.x - area.min.x) / cw).round().max(0.0) as usize).min(s.cols))
+    };
+    let mut copy: Option<String> = None;
+    if let Some(p) = resp.interact_pointer_pos() {
+        if resp.triple_clicked() {
+            let (l, _) = cell_at(tab, p);
+            tab.selection = Some(((l, 0), (l, cols as usize)));
+        } else if resp.double_clicked() {
+            let (l, _) = cell_at(tab, p);
+            let c = ((p.x - area.min.x) / cw).floor().max(0.0) as usize;
+            let s = tab.term.screen.lock().unwrap();
+            let (a, b) = word_at(s.line_at(l - s.dropped), c);
+            drop(s);
+            tab.selection = Some(((l, a), (l, b)));
+        } else if resp.drag_started_by(egui::PointerButton::Primary) {
+            // From where the button went down, not where the drag was noticed.
+            let from = ui.input(|i| i.pointer.press_origin()).unwrap_or(p);
+            tab.selection = Some((cell_at(tab, from), cell_at(tab, p)));
+        } else if resp.dragged_by(egui::PointerButton::Primary) {
+            // Past an edge the text scrolls along.
+            let max = tab.term.screen.lock().unwrap().scrollback.len();
+            if p.y < area.min.y {
+                tab.scroll_offset = (tab.scroll_offset + 1).min(max);
+            } else if p.y > area.max.y {
+                tab.scroll_offset = tab.scroll_offset.saturating_sub(1);
+            }
+            let to = cell_at(tab, p);
+            if let Some(s) = &mut tab.selection {
+                s.1 = to;
+            }
+        } else if resp.clicked_by(egui::PointerButton::Primary) && !ui.input(|i| i.modifiers.command) {
+            tab.selection = None;
+        }
+    }
+    let selected = |tab: &super::TermTab| {
+        let (a, b) = tab.selection.filter(|(a, b)| a != b)?;
+        Some(tab.term.screen.lock().unwrap().text_between(a, b)).filter(|t| !t.is_empty())
+    };
+    // The right button copies the selection, or pastes when there is none (as in Windows Terminal).
+    if resp.secondary_clicked() {
+        copy = selected(tab);
+        if copy.is_none() {
+            resp.request_focus();
+            wb.focus = Focus::Terminal;
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestPaste);
+        }
+    }
+    // Ctrl over an address or a `file:line` underlines it; a click opens it.
+    let mut link: Option<(usize, usize, usize)> = None;
+    let mut open_link: Option<String> = None;
+    if let Some(p) = resp.hover_pos().filter(|_| ui.input(|i| i.modifiers.command)) {
+        let (l, _) = cell_at(tab, p);
+        let c = ((p.x - area.min.x) / cw).floor().max(0.0) as usize;
+        let s = tab.term.screen.lock().unwrap();
+        let (a, b, text) = token_at(s.line_at(l - s.dropped), c);
+        drop(s);
+        if link_target(&text, wb.folder.as_deref()).is_some() {
+            link = Some((l, a, b));
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            if resp.clicked_by(egui::PointerButton::Primary) {
+                open_link = Some(text);
+            }
         }
     }
     // Keyboard to the shell.
@@ -332,7 +481,12 @@ fn terminal_view(wb: &mut Workbench, ui: &mut egui::Ui, body: Rect, title: Rect)
                     tab.scroll_offset = 0;
                 }
                 Event::Paste(t) => tab.term.paste(&t),
-                Event::Copy => tab.term.write(&[3]),
+                // Ctrl+C copies what is selected; with nothing selected it interrupts, as always.
+                Event::Copy => match selected(tab) {
+                    Some(t) => copy = Some(t),
+                    None if !ui.input(|i| i.modifiers.shift) => tab.term.write(&[3]),
+                    None => {}
+                },
                 Event::Cut => tab.term.write(&[0x18]),
                 Event::Key { key, pressed: true, modifiers: m, .. } => {
                     use rustide_terminal::Key as K;
@@ -369,7 +523,13 @@ fn terminal_view(wb: &mut Workbench, ui: &mut egui::Ui, body: Rect, title: Rect)
             }
         }
     }
+    if let Some(t) = copy {
+        ui.ctx().copy_text(t);
+        tab.selection = None;
+    }
     // Draw the screen.
+    let blink = wb.settings.bool("terminal.integrated.cursorBlinking", false);
+    let blink_on = !blink || (wb.last_activity.elapsed().as_millis() / style::CURSOR_BLINK_MS).is_multiple_of(2);
     let screen = tab.term.screen.lock().unwrap();
     let total = screen.total_lines();
     let first = total - screen.rows - tab.scroll_offset.min(screen.scrollback.len());
@@ -381,6 +541,12 @@ fn terminal_view(wb: &mut Workbench, ui: &mut egui::Ui, body: Rect, title: Rect)
         }
         let line = screen.line_at(li);
         let y = area.min.y + r as f32 * lh;
+        let abs = screen.dropped + li;
+        let mark = tab.selection.map(|(a, b)| if a <= b { (a, b) } else { (b, a) }).filter(|(a, b)| a != b && (a.0..=b.0).contains(&abs)).map(|(a, b)| {
+            let from = if abs == a.0 { a.1 } else { 0 };
+            let to = if abs == b.0 { b.1 } else { line.len() };
+            Rect::from_min_max(pos2(area.min.x + from as f32 * cw, y), pos2(area.min.x + to as f32 * cw, y + lh))
+        });
         let mut job = egui::text::LayoutJob::default();
         let mut c = 0;
         while c < line.len() {
@@ -423,6 +589,13 @@ fn terminal_view(wb: &mut Workbench, ui: &mut egui::Ui, body: Rect, title: Rect)
             c = j;
         }
         let g = ui.fonts(|f| f.layout_job(job));
+        // Over the cell backgrounds, under the text.
+        if let Some(m) = mark {
+            painter.rect_filled(m, 2.0, pal.selection);
+        }
+        if let Some((_, a, b)) = link.filter(|l| l.0 == abs) {
+            painter.hline(area.min.x + a as f32 * cw..=area.min.x + b as f32 * cw, y + lh - 1.0, Stroke::new(1.0_f32, pal.list_highlight));
+        }
         painter.galley(pos2(area.min.x, y + (lh - g.size().y) / 2.0), g, pal.terminal_fg);
     }
     // Cursor.
@@ -430,9 +603,104 @@ fn terminal_view(wb: &mut Workbench, ui: &mut egui::Ui, body: Rect, title: Rect)
         let (cr, cc) = screen.cursor;
         let r = Rect::from_min_size(pos2(area.min.x + cc as f32 * cw, area.min.y + cr as f32 * lh), vec2(cw, lh));
         if focused {
-            painter.rect_filled(r, 0.0, pal.terminal_fg.gamma_multiply(0.8));
+            if blink_on {
+                painter.rect_filled(r, 1.0, pal.terminal_fg.gamma_multiply(0.8));
+            }
         } else {
             painter.rect_stroke(r, 0.0, Stroke::new(1.0_f32, pal.terminal_fg.gamma_multiply(0.6)), egui::StrokeKind::Inside);
         }
+    }
+    drop(screen);
+    if let Some(Some(target)) = open_link.map(|t| link_target(&t, wb.folder.as_deref())) {
+        match target {
+            Link::Web(url) => ui.ctx().open_url(egui::OpenUrl::new_tab(url)),
+            Link::File(path, pos) => wb.actions.push(Action::Open { path, pos, preview: false }),
+        }
+    }
+}
+
+/// The run of cells around `c` for which `keep` holds, as (start, end, text).
+fn run_at(line: &[rustide_terminal::Cell], c: usize, keep: impl Fn(char) -> bool) -> (usize, usize, String) {
+    if !line.get(c).is_some_and(|x| keep(x.ch)) {
+        return (c.min(line.len()), (c + 1).min(line.len()), String::new());
+    }
+    let a = line[..c].iter().rposition(|x| !keep(x.ch)).map(|i| i + 1).unwrap_or(0);
+    let b = line[c..].iter().position(|x| !keep(x.ch)).map(|i| c + i).unwrap_or(line.len());
+    (a, b, line[a..b].iter().map(|x| x.ch).collect())
+}
+
+fn word_at(line: &[rustide_terminal::Cell], c: usize) -> (usize, usize) {
+    let (a, b, _) = run_at(line, c, |ch| ch.is_alphanumeric() || "_-./\\:~".contains(ch));
+    (a, b)
+}
+
+/// What may be an address or a path at `c`, without the punctuation around it.
+fn token_at(line: &[rustide_terminal::Cell], c: usize) -> (usize, usize, String) {
+    let (a, mut b, mut t) = run_at(line, c, |ch| !ch.is_whitespace() && ch != '\0' && !"\"'`()[]{}<>|,;".contains(ch));
+    while t.ends_with(['.', ':', '!', '?']) {
+        t.pop();
+        b -= 1;
+    }
+    (a, b, t)
+}
+
+#[derive(Debug, PartialEq)]
+enum Link {
+    Web(String),
+    File(PathBuf, Option<Position>),
+}
+
+/// An `http(s)` address, or a file that exists, with `:line[:column]` after it.
+fn link_target(text: &str, folder: Option<&std::path::Path>) -> Option<Link> {
+    if text.starts_with("https://") || text.starts_with("http://") {
+        return Some(Link::Web(text.into()));
+    }
+    let mut path = text;
+    let mut nums: Vec<usize> = Vec::new();
+    while nums.len() < 2 {
+        let Some((p, n)) = path.rsplit_once(':').and_then(|(p, n)| Some((p, n.parse::<usize>().ok()?))) else { break };
+        nums.insert(0, n);
+        path = p;
+    }
+    if path.is_empty() || (nums.is_empty() && !path.contains(['.', '/', '\\'])) {
+        return None;
+    }
+    // No network paths: only looking at one would contact the server it names.
+    if path.starts_with("\\\\") || path.starts_with("//") {
+        return None;
+    }
+    let full = match folder {
+        Some(f) => f.join(path),
+        None => PathBuf::from(path),
+    };
+    let pos = nums.first().map(|l| Position::new(l.saturating_sub(1), nums.get(1).copied().unwrap_or(1).saturating_sub(1)));
+    full.is_file().then_some(Link::File(full, pos))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cells(s: &str) -> Vec<rustide_terminal::Cell> {
+        s.chars().map(|ch| rustide_terminal::Cell { ch, ..Default::default() }).collect()
+    }
+
+    #[test]
+    fn links_in_the_terminal() {
+        let l = cells("  --> src/main.rs:12:5 (veja https://exemplo.org/a?b=1).");
+        assert_eq!(token_at(&l, 8).2, "src/main.rs:12:5");
+        assert_eq!(token_at(&l, 35).2, "https://exemplo.org/a?b=1");
+        assert_eq!(token_at(&l, 0).2, "");
+        let (a, b) = word_at(&l, 8);
+        assert_eq!((a, b), (6, 22));
+
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        assert_eq!(link_target("https://exemplo.org", None), Some(Link::Web("https://exemplo.org".into())));
+        assert_eq!(link_target("src/main.rs:12:5", Some(root)), Some(Link::File(root.join("src/main.rs"), Some(Position::new(11, 4)))));
+        assert_eq!(link_target("src/main.rs", Some(root)), Some(Link::File(root.join("src/main.rs"), None)));
+        assert_eq!(link_target("src/nao_existe.rs:3", Some(root)), None);
+        assert_eq!(link_target("//servidor/pasta/a.txt", Some(root)), None);
+        assert_eq!(link_target("file:///C:/x", Some(root)), None);
+        assert_eq!(link_target("12:30", Some(root)), None);
     }
 }

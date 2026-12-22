@@ -16,6 +16,9 @@ pub const SKIP_SHELL: &[&str] = &[
     "workbench.action.togglePanel",
     "workbench.action.terminal.toggleTerminal",
     "workbench.action.terminal.new",
+    "workbench.action.terminal.split",
+    "workbench.action.terminal.focusPreviousPane",
+    "workbench.action.terminal.focusNextPane",
     "workbench.action.toggleSidebarVisibility",
     "workbench.view.explorer",
     "workbench.view.search",
@@ -56,6 +59,9 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("workbench.action.closeActiveEditor", "Exibir: fechar editor"),
     ("workbench.action.closeAllEditors", "Exibir: fechar todos os editores"),
     ("workbench.action.closeEditorsInGroup", "Exibir: fechar os editores do grupo"),
+    ("workbench.action.closeUnmodifiedEditors", "Exibir: fechar os editores salvos"),
+    ("workbench.action.openRecent", "Arquivo: abrir recente..."),
+    ("workbench.action.toggleZenMode", "Exibir: modo zen"),
     ("workbench.action.reopenClosedEditor", "Exibir: reabrir editor fechado"),
     ("workbench.action.keepEditor", "Exibir: manter editor aberto"),
     ("workbench.action.nextEditor", "Exibir: próximo editor"),
@@ -63,6 +69,10 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("workbench.action.navigateForward", "Ir: avançar"),
     ("workbench.action.previousEditor", "Exibir: editor anterior"),
     ("workbench.action.splitEditor", "Exibir: dividir editor"),
+    ("workbench.action.splitEditorDown", "Exibir: dividir editor para baixo"),
+    ("workbench.action.focusNextGroup", "Exibir: ir para o próximo grupo de editores"),
+    ("workbench.action.focusPreviousGroup", "Exibir: ir para o grupo de editores anterior"),
+    ("workbench.action.evenEditorWidths", "Exibir: igualar o tamanho dos editores"),
     ("workbench.action.toggleSidebarVisibility", "Exibir: barra lateral"),
     ("workbench.action.togglePanel", "Exibir: painel"),
     ("workbench.view.explorer", "Exibir: explorador"),
@@ -88,7 +98,17 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("editor.action.indentationToggle", "Trocar indentação (espaços ou tabs)"),
     ("editor.action.toggleWordWrap", "Exibir: quebra de linha"),
     ("editor.action.toggleMinimap", "Exibir: minimapa"),
+    ("editor.fold", "Dobrar bloco"),
+    ("editor.unfold", "Desdobrar bloco"),
+    ("editor.toggleFold", "Dobrar ou desdobrar bloco"),
+    ("editor.foldAll", "Dobrar tudo"),
+    ("editor.unfoldAll", "Desdobrar tudo"),
     ("undo", "Desfazer"),
+    ("editor.action.clipboardCutAction", "Recortar"),
+    ("editor.action.clipboardCopyAction", "Copiar"),
+    ("editor.action.clipboardPasteAction", "Colar"),
+    ("editor.action.goToTypeDefinition", "Ir para a definição do tipo"),
+    ("editor.action.goToImplementation", "Ir para as implementações"),
     ("redo", "Refazer"),
     ("actions.find", "Localizar"),
     ("editor.action.startFindReplaceAction", "Substituir"),
@@ -119,6 +139,9 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("editor.action.marker.next", "Ir para o próximo problema"),
     ("editor.action.marker.prev", "Ir para o problema anterior"),
     ("workbench.action.terminal.new", "Terminal: novo terminal"),
+    ("workbench.action.terminal.split", "Terminal: dividir"),
+    ("workbench.action.terminal.focusNextPane", "Terminal: ir para o painel ao lado"),
+    ("workbench.action.terminal.focusPreviousPane", "Terminal: ir para o painel anterior"),
     ("workbench.action.terminal.toggleTerminal", "Exibir: terminal"),
     ("workbench.action.terminal.kill", "Terminal: fechar o terminal ativo"),
     ("workbench.action.terminal.clear", "Terminal: limpar"),
@@ -133,6 +156,11 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("workbench.action.debug.stepInto", "Depurar: entrar"),
     ("workbench.action.debug.stepOut", "Depurar: sair"),
     ("editor.debug.action.toggleBreakpoint", "Depurar: ligar ou desligar breakpoint"),
+    ("editor.debug.action.conditionalBreakpoint", "Depurar: breakpoint com condição..."),
+    ("editor.debug.action.hitBreakpoint", "Depurar: breakpoint depois de N passagens..."),
+    ("editor.debug.action.addLogPoint", "Depurar: ponto de log..."),
+    ("debug.addWatch", "Depurar: adicionar expressão para inspecionar..."),
+    ("debug.removeAllWatches", "Depurar: remover todas as expressões inspecionadas"),
     ("debug.addConfiguration", "Depurar: adicionar configuração..."),
     ("git.init", "Git: criar repositório"),
     ("git.refresh", "Git: atualizar"),
@@ -156,7 +184,15 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("explorer.newFile", "Arquivo: novo arquivo..."),
     ("explorer.newFolder", "Arquivo: nova pasta..."),
     ("workbench.action.quit", "Arquivo: sair"),
+    ("workbench.profiles.actions.switchProfile", "Perfis: trocar de perfil..."),
+    ("workbench.profiles.actions.createProfile", "Perfis: criar um perfil..."),
+    ("workbench.profiles.actions.deleteProfile", "Perfis: apagar um perfil..."),
+    ("workbench.profiles.actions.exportProfile", "Perfis: exportar o perfil em uso..."),
+    ("workbench.profiles.actions.importProfile", "Perfis: importar de um arquivo..."),
 ];
+
+/// Extension of an exported profile.
+pub const PROFILE_EXT: &str = "code-profile";
 
 pub fn save_file_dialog(folder: Option<&Path>, name: &str) -> Option<PathBuf> {
     let mut d = rfd::FileDialog::new().set_file_name(name);
@@ -210,14 +246,36 @@ impl Workbench {
             self.install_update();
             return;
         }
-        if let Some(id) = action.strip_prefix("extInput:") {
-            if let (Some(h), Ok(id)) = (&self.ext_host, serde_json::from_str::<Value>(id)) {
-                h.reply(&id, Value::String(value.to_string()));
-            }
+        if action == "deleteProfile" {
+            self.delete_profile(target);
+            return;
+        }
+        if let Some(how) = action.strip_prefix("newProfile:") {
+            self.new_profile(value, how == "copy");
             return;
         }
         if action == "lspRename" {
             self.do_rename(value);
+            return;
+        }
+        if action == "debugAddWatch" {
+            self.add_watch(value);
+            return;
+        }
+        if let Some(rest) = action.strip_prefix("debugBp:") {
+            if let Some((kind, line)) = rest.split_once(':') {
+                if let Ok(line) = line.parse() {
+                    self.set_breakpoint_option(target, line, kind, value);
+                }
+            }
+            return;
+        }
+        if let Some(rest) = action.strip_prefix("debugSetVar:") {
+            if let Some((reference, name)) = rest.split_once(':') {
+                if let (Ok(r), Some(c)) = (reference.parse(), self.debug.client.as_mut()) {
+                    c.set_variable(r, name, value);
+                }
+            }
             return;
         }
         if action == "gitStash" {
@@ -277,8 +335,66 @@ impl Workbench {
             "workbench.action.quickOpen" => self.open_quick(""),
             "workbench.action.gotoLine" => self.open_quick(":"),
             "workbench.action.gotoSymbol" => {
-                self.symbols_picker_pending = true;
-                self.lsp_request("symbols", None);
+                let lang = self.active_doc_id().and_then(|id| self.docs.get(&id)).map(|d| d.language.clone());
+                if lang.is_some_and(|l| self.lsp.status_for(&l).is_some()) {
+                    // The list opens now with what is known and grows when the server answers.
+                    self.lsp_request("symbols", None);
+                } else if self.outline_items().is_empty() {
+                    // Maybe an extension knows this language's symbols.
+                    self.symbols_picker_pending = true;
+                    self.lsp_request("symbols", None);
+                    return;
+                }
+                self.open_quick("@");
+            }
+            "workbench.action.openRecent" => {
+                let items: Vec<PickItem> = self
+                    .recent
+                    .iter()
+                    .filter(|f| Some(*f) != self.folder.as_ref())
+                    .map(|f| PickItem {
+                        label: f.file_name().unwrap_or(f.as_os_str()).to_string_lossy().into_owned(),
+                        detail: f.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
+                        action: Action::Open { path: f.clone(), pos: None, preview: false },
+                    })
+                    .collect();
+                if items.is_empty() {
+                    self.status(crate::i18n::t("Nenhuma outra pasta recente"));
+                } else {
+                    self.open_picker(crate::i18n::t("Abrir recente"), items);
+                }
+            }
+            "workbench.action.toggleZenMode" => {
+                self.zen = !self.zen;
+                ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Fullscreen(self.zen));
+                if self.zen {
+                    let key = self.keybindings.label_for(cmd).unwrap_or_default();
+                    self.notify(Severity::Info, &crate::tf!("Modo zen. {key} para sair.", "Zen mode. {key} to leave."));
+                    self.editor_focus_request = true;
+                }
+            }
+            "_rustide.moveTab" => {
+                let n: Vec<usize> = args.iter().filter_map(|a| a.as_array()).flatten().filter_map(|v| v.as_u64().map(|v| v as usize)).collect();
+                if let [from, ti, to, at] = n[..] {
+                    self.move_tab(from, ti, to, at);
+                    self.editor_focus_request = true;
+                }
+            }
+            "_rustide.splitWithTab" => {
+                let n: Vec<usize> = args.iter().filter_map(|a| a.as_array()).flatten().filter_map(|v| v.as_u64().map(|v| v as usize)).collect();
+                if let [from, ti, to, side] = n[..] {
+                    use super::layout::Side;
+                    self.split_with_tab(from, ti, to, [Side::Left, Side::Right, Side::Top, Side::Bottom][side.min(3)]);
+                    self.editor_focus_request = true;
+                }
+            }
+            "_rustide.goto" => {
+                let at = |i: usize| args.as_ref().and_then(|a| a[i].as_u64()).unwrap_or(0) as usize;
+                let pos = rustide_text::Position::new(at(0), at(1));
+                if let Some(d) = self.active_doc() {
+                    d.goto(pos);
+                }
+                self.editor_focus_request = true;
             }
             "workbench.action.files.newUntitledFile" => {
                 let id = self.new_doc(None, "", "UTF-8", "plaintext");
@@ -309,7 +425,7 @@ impl Workbench {
             }
             "workbench.action.closeFolder" => {
                 self.close_folder();
-                self.groups = vec![Group { tabs: vec![Tab::Welcome], active: 0, preview: None }];
+                self.groups = vec![Group { tabs: vec![Tab::Welcome], ..Default::default() }];
                 self.docs.retain(|_, d| d.is_dirty());
             }
             "workbench.action.files.save" => {
@@ -366,6 +482,19 @@ impl Workbench {
                     }
                 }
             }
+            "workbench.action.closeUnmodifiedEditors" => {
+                let g = self.active_group;
+                for t in (0..self.groups[g].tabs.len()).rev() {
+                    let dirty = matches!(&self.groups[g].tabs[t], Tab::Doc(id) if self.docs.get(id).is_some_and(|d| d.is_dirty()));
+                    if !dirty {
+                        self.close_tab(g, t, false);
+                        // Closing the last tab closes the group.
+                        if self.groups.get(g).is_none_or(|g| g.tabs.is_empty()) {
+                            break;
+                        }
+                    }
+                }
+            }
             "workbench.action.closeOtherEditors" => {
                 let (g, keep) = args
                     .as_ref()
@@ -393,14 +522,26 @@ impl Workbench {
                 }
                 self.editor_focus_request = true;
             }
-            "workbench.action.splitEditor" => {
-                if let Some(tab) = self.groups[self.active_group].active_tab().cloned() {
-                    if self.groups.len() < 3 {
-                        self.groups.insert(self.active_group + 1, Group { tabs: vec![tab], active: 0, preview: None });
-                        self.active_group += 1;
-                    }
+            "workbench.action.splitEditor" => self.split_group(false),
+            "workbench.action.splitEditorDown" => self.split_group(true),
+            "workbench.action.focusNextGroup" | "workbench.action.focusPreviousGroup" => {
+                let n = self.groups.len();
+                self.active_group = (self.active_group + if cmd.ends_with("NextGroup") { 1 } else { n - 1 }) % n;
+                self.focus = Focus::Editor;
+                self.editor_focus_request = true;
+            }
+            "workbench.action.focusFirstEditorGroup" | "workbench.action.focusSecondEditorGroup" | "workbench.action.focusThirdEditorGroup" => {
+                let i = ["First", "Second", "Third"].iter().position(|n| cmd.contains(n)).unwrap_or(0);
+                if i < self.groups.len() {
+                    self.active_group = i;
+                    self.focus = Focus::Editor;
+                    self.editor_focus_request = true;
+                } else if i == self.groups.len() {
+                    self.active_group = i - 1;
+                    self.split_group(false);
                 }
             }
+            "workbench.action.evenEditorWidths" => self.groups.iter_mut().for_each(|g| (g.width, g.height) = (1.0, 1.0)),
             "workbench.action.toggleSidebarVisibility" => self.sidebar_visible = !self.sidebar_visible,
             "workbench.action.togglePanel" => self.panel_visible = !self.panel_visible,
             "workbench.view.explorer" | "workbench.view.search" | "workbench.view.scm" | "workbench.view.debug" | "workbench.view.extensions" => {
@@ -485,7 +626,11 @@ impl Workbench {
                     .into_iter()
                     .map(|(l, _)| PickItem { label: l.clone(), detail: String::new(), action: Action::Run("rustide.setTheme".into(), Some(Value::String(l))) })
                     .collect();
+                let current = self.theme_labels().iter().position(|(l, _)| *l == self.theme.name).unwrap_or(0);
                 self.open_picker(crate::i18n::t("Escolha o tema de cor"), items);
+                if let Some(q) = &mut self.quick {
+                    q.selected = current;
+                }
             }
             "rustide.setTheme" => {
                 if let Some(Value::String(t)) = args {
@@ -495,12 +640,19 @@ impl Workbench {
             }
             "workbench.action.openWelcome" => self.show_tab(Tab::Welcome, false),
             "workbench.action.editor.changeLanguageMode" => {
-                let items = LANGUAGES
-                    .iter()
-                    .map(|l| PickItem {
-                        label: super::document::language_name(l),
-                        detail: format!("({l})"),
-                        action: Action::Run("rustide.setLanguage".into(), Some(Value::String(l.to_string()))),
+                let mut known: Vec<(String, String)> = LANGUAGES.iter().map(|l| (super::document::language_name(l), l.to_string())).collect();
+                for l in self.extensions.iter().chain(&self.base_languages).flat_map(|e| &e.languages) {
+                    if !known.iter().any(|k| k.1 == l.id) {
+                        known.push((l.aliases.first().unwrap_or(&l.id).clone(), l.id.clone()));
+                    }
+                }
+                known.sort_by_key(|k| k.0.to_lowercase());
+                let items = known
+                    .into_iter()
+                    .map(|(label, id)| PickItem {
+                        label,
+                        detail: format!("({id})"),
+                        action: Action::Run("rustide.setLanguage".into(), Some(Value::String(id))),
                     })
                     .collect();
                 self.open_picker(crate::i18n::t("Escolha a linguagem"), items);
@@ -536,7 +688,27 @@ impl Workbench {
                 let v = self.settings.bool("editor.minimap.enabled", true);
                 let _ = self.settings.set_user("editor.minimap.enabled", Value::Bool(!v));
             }
-            "editor.action.toggleWordWrap" => self.status(crate::i18n::t("A quebra de linha ainda não está disponível")),
+            "editor.action.toggleWordWrap" => {
+                let on = |v: Value| v.as_str().is_some_and(|v| v != "off");
+                let default = on(self.settings.get_for("editor.wordWrap", self.active_doc_id().and_then(|id| self.docs.get(&id)).map(|d| d.language.as_str())));
+                if let Some(d) = self.active_doc() {
+                    d.wrap = Some(!d.wrap.unwrap_or(default));
+                    d.reveal = true;
+                }
+            }
+            "editor.fold" => self.with_doc(|d| d.fold_around(d.ed.primary().head.line)),
+            "editor.unfold" => self.with_doc(|d| {
+                let line = d.ed.primary().head.line;
+                d.folds.remove(&line);
+            }),
+            "editor.toggleFold" => self.with_doc(|d| {
+                let line = d.ed.primary().head.line;
+                if d.folds.remove(&line).is_none() {
+                    d.fold_around(line);
+                }
+            }),
+            "editor.foldAll" => self.with_doc(|d| d.fold_all()),
+            "editor.unfoldAll" => self.with_doc(|d| d.folds.clear()),
             "undo" => self.with_doc(|d| d.ed.undo()),
             "redo" => self.with_doc(|d| d.ed.redo()),
             "actions.find" | "editor.action.startFindReplaceAction" => {
@@ -594,6 +766,23 @@ impl Workbench {
                 }
             }
             "editor.action.revealDefinition" => self.lsp_request("definition", None),
+            "editor.action.goToTypeDefinition" => self.lsp_request("typeDefinition", None),
+            "editor.action.goToImplementation" => self.lsp_request("implementation", None),
+            "editor.action.clipboardCopyAction" => {
+                if let Some(t) = self.active_doc().map(|d| d.ed.copy_text()) {
+                    ctx.copy_text(t);
+                }
+            }
+            "editor.action.clipboardCutAction" => {
+                let mut cut = String::new();
+                self.with_doc(|d| cut = d.ed.cut());
+                ctx.copy_text(cut);
+            }
+            "editor.action.clipboardPasteAction" => {
+                if let Ok(t) = arboard::Clipboard::new().and_then(|mut c| c.get_text()) {
+                    self.with_doc(|d| d.ed.paste(&t));
+                }
+            }
             "editor.action.goToReferences" => self.lsp_request("references", None),
             "editor.action.formatDocument" => self.lsp_request("format", None),
             "editor.action.quickFix" => self.request_code_actions(),
@@ -659,12 +848,18 @@ impl Workbench {
                 }
             }
             "workbench.action.terminal.kill" => {
-                if self.active_terminal < self.terminals.len() {
-                    self.terminals.remove(self.active_terminal);
-                    self.active_terminal = self.active_terminal.saturating_sub(1);
-                    if self.terminals.is_empty() {
-                        self.panel_visible = false;
-                    }
+                self.remove_terminal(self.active_terminal);
+                if self.terminals.is_empty() {
+                    self.panel_visible = false;
+                }
+            }
+            "workbench.action.terminal.split" => self.split_terminal(),
+            "workbench.action.terminal.focusNextPane" | "workbench.action.terminal.focusPreviousPane" => {
+                let r = self.terminal_panes(self.active_terminal);
+                if !r.is_empty() {
+                    let step = if cmd.ends_with("NextPane") { 1 } else { r.len() - 1 };
+                    self.active_terminal = r.start + (self.active_terminal - r.start + step) % r.len();
+                    self.terminal_focus_request = true;
                 }
             }
             "workbench.action.tasks.runTask" | "workbench.action.tasks.build" => self.run_task(cmd.ends_with("build")),
@@ -724,6 +919,50 @@ impl Workbench {
                     }
                 }
             }
+            "editor.debug.action.conditionalBreakpoint" | "editor.debug.action.hitBreakpoint" | "editor.debug.action.addLogPoint" => {
+                let kind = if cmd.ends_with("hitBreakpoint") {
+                    "hit"
+                } else if cmd.ends_with("LogPoint") {
+                    "log"
+                } else {
+                    "condition"
+                };
+                let (path, line) = match &args {
+                    Some(a) if a["path"].is_string() => (a["path"].as_str().map(PathBuf::from), a["line"].as_u64().map(|l| l as usize)),
+                    _ => (self.active_doc().and_then(|d| d.path.clone()), self.active_doc().map(|d| d.ed.primary().head.line)),
+                };
+                match (path, line) {
+                    (Some(p), Some(l)) => self.edit_breakpoint_dialog(&p, l, kind),
+                    _ => self.status(crate::i18n::t("Salve o arquivo para marcar breakpoints")),
+                }
+            }
+            "debug.addWatch" => {
+                self.dialog = Some(super::Dialog::Input {
+                    title: crate::i18n::t("Expressão para inspecionar").into(),
+                    value: args.as_ref().and_then(|a| a.as_str()).unwrap_or("").to_string(),
+                    action: "debugAddWatch".into(),
+                    target: PathBuf::new(),
+                });
+            }
+            "debug.removeAllWatches" => {
+                self.debug.watches.clear();
+                self.debug.watch_values.clear();
+            }
+            "debug.removeWatch" => {
+                if let Some(w) = args.as_ref().and_then(|a| a.as_str()) {
+                    self.remove_watch(w);
+                }
+            }
+            "debug.setVariable" => {
+                if let Some(a) = &args {
+                    self.dialog = Some(super::Dialog::Input {
+                        title: crate::tf!("Novo valor de {}", "New value of {}", a["name"].as_str().unwrap_or("")),
+                        value: a["value"].as_str().unwrap_or("").to_string(),
+                        action: format!("debugSetVar:{}:{}", a["reference"].as_i64().unwrap_or(0), a["name"].as_str().unwrap_or("")),
+                        target: PathBuf::new(),
+                    });
+                }
+            }
             "debug.addConfiguration" => {
                 if let Some(f) = self.folder.clone() {
                     let p = f.join(".vscode").join("launch.json");
@@ -768,9 +1007,52 @@ impl Workbench {
                     self.uninstall_extension(&id);
                 }
             }
-            "_extHost.reply" => {
-                if let (Some(h), Some(a)) = (&self.ext_host, &args) {
-                    h.reply(&a["id"], a["value"].clone());
+            "workbench.profiles.actions.switchProfile" => match &args {
+                Some(a) => self.switch_profile(a["name"].as_str()),
+                None => self.pick_profile(crate::i18n::t("Escolha o perfil"), cmd, true),
+            },
+            "workbench.profiles.actions.deleteProfile" => match args.as_ref().and_then(|a| a["name"].as_str()) {
+                Some(name) => self.ask_delete_profile(name),
+                None if rustide_config::paths::profiles().is_empty() => self.status(crate::i18n::t("Só há o perfil padrão")),
+                None => self.pick_profile(crate::i18n::t("Escolha o perfil a apagar"), cmd, false),
+            },
+            "workbench.profiles.actions.createProfile" => match args.as_ref().and_then(|a| a["from"].as_str()) {
+                Some(from) => {
+                    self.dialog = Some(super::Dialog::Input {
+                        title: crate::i18n::t("Nome do perfil").into(),
+                        value: String::new(),
+                        action: format!("newProfile:{from}"),
+                        target: PathBuf::new(),
+                    })
+                }
+                None => {
+                    let item = |label: &'static str, from: &str| PickItem {
+                        label: crate::i18n::t(label).into(),
+                        detail: String::new(),
+                        action: Action::Run(cmd.into(), Some(serde_json::json!({ "from": from }))),
+                    };
+                    self.open_picker(crate::i18n::t("Criar um perfil..."), vec![item("Começar com o que está em uso", "copy"), item("Começar vazio", "empty")]);
+                }
+            },
+            "workbench.profiles.actions.exportProfile" => self.profile_file_dialog(true),
+            "workbench.profiles.actions.importProfile" => self.profile_file_dialog(false),
+            "_extHost.openUrl" => {
+                if let Some(url) = args.as_ref().and_then(|a| a.as_str()) {
+                    ctx.open_url(eframe::egui::OpenUrl::new_tab(url));
+                }
+            }
+            c if c.starts_with("_extHost.cancel:") => {
+                if let Some(h) = &self.ext_host {
+                    h.notify("cancelProgress", serde_json::json!({ "id": &c["_extHost.cancel:".len()..] }));
+                }
+            }
+            // A click on an item extensions put in the status bar.
+            c if c.starts_with("_extHost.status:") => {
+                let id = &c["_extHost.status:".len()..];
+                let item = self.ext_host.as_ref().and_then(|h| h.status_items.iter().find(|s| s.id == id).cloned());
+                if let Some((s, cmd)) = item.and_then(|s| s.command.clone().map(|c| (s, c))) {
+                    let args = s.args.as_array().filter(|a| !a.is_empty()).map(|_| s.args.clone());
+                    self.actions.push(Action::Run(cmd, args));
                 }
             }
             other if self.is_ext_command(other) => {
@@ -904,7 +1186,10 @@ impl Workbench {
                     .iter()
                     .map(|b| PickItem { label: b.clone(), detail: String::new(), action: Action::Run("git.checkoutTo".into(), Some(Value::String(b.clone()))) })
                     .collect();
-                items.insert(0, PickItem { label: "+ Create new branch...".into(), detail: String::new(), action: Action::Run("git.branch".into(), None) });
+                items.insert(
+                    0,
+                    PickItem { label: crate::i18n::t("+ Criar branch...").into(), detail: String::new(), action: Action::Run("git.branch".into(), None) },
+                );
                 self.open_picker(crate::i18n::t("Escolha o branch ou tag"), items);
             }
             "git.checkoutTo" => {

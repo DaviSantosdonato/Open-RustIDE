@@ -69,26 +69,137 @@ pub struct Binding {
 
 /// Evaluates a `when` clause: `a && b`, `a || b`, `!a`, `key == value`, `key != value`.
 pub fn eval_when(expr: &str, ctx: &dyn Fn(&str) -> Option<String>) -> bool {
-    expr.split("||").any(|conj| {
-        conj.split("&&").all(|term| {
-            let t = term.trim();
-            if t.is_empty() {
-                return true;
+    let toks = when_tokens(expr);
+    let mut p = When { toks: &toks, at: 0, ctx };
+    toks.is_empty() || p.any()
+}
+
+/// Splits a `when` clause: operators, parentheses, `/patterns/` and words (quotes removed).
+fn when_tokens(expr: &str) -> Vec<String> {
+    let c: Vec<char> = expr.chars().collect();
+    let mut out: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < c.len() {
+        let two: String = c[i..(i + 2).min(c.len())].iter().collect();
+        if c[i].is_whitespace() {
+            i += 1;
+        } else if ["&&", "||", "==", "!=", "=~", "<=", ">="].contains(&two.as_str()) {
+            i += if c.get(i + 2) == Some(&'=') { 3 } else { 2 };
+            out.push(two);
+        } else if "()!<>".contains(c[i]) {
+            out.push(c[i].to_string());
+            i += 1;
+        } else if c[i] == '\'' || (c[i] == '/' && out.last().is_some_and(|t| t == "=~")) {
+            let q = c[i];
+            let mut word = String::from(if q == '/' { "/" } else { "'" });
+            i += 1;
+            while i < c.len() && c[i] != q {
+                if q == '/' && c[i] == '\\' && i + 1 < c.len() {
+                    word.push(c[i]);
+                    i += 1;
+                }
+                word.push(c[i]);
+                i += 1;
             }
-            if let Some((a, b)) = t.split_once("!=") {
-                return ctx(a.trim()).unwrap_or_default() != b.trim().trim_matches('\'');
+            i += 1;
+            // Pattern flags; only `i` matters here.
+            while q == '/' && i < c.len() && c[i].is_ascii_lowercase() {
+                if c[i] == 'i' {
+                    word.insert_str(1, "(?i)");
+                }
+                i += 1;
             }
-            if let Some((a, b)) = t.split_once("==") {
-                return ctx(a.trim()).unwrap_or_default() == b.trim().trim_matches('\'');
+            out.push(word);
+        } else {
+            let from = i;
+            while i < c.len() && !c[i].is_whitespace() && !"()!<>=&|".contains(c[i]) {
+                i += 1;
             }
-            if let Some(n) = t.strip_prefix('!') {
-                let v = ctx(n.trim());
-                return v.is_none() || v.as_deref() == Some("false");
+            i = i.max(from + 1);
+            out.push(c[from..i].iter().collect());
+        }
+    }
+    out
+}
+
+struct When<'a> {
+    toks: &'a [String],
+    at: usize,
+    ctx: &'a dyn Fn(&str) -> Option<String>,
+}
+
+impl When<'_> {
+    fn eat(&mut self, t: &str) -> bool {
+        let yes = self.toks.get(self.at).is_some_and(|x| x == t);
+        self.at += yes as usize;
+        yes
+    }
+
+    fn next(&mut self) -> String {
+        self.at += 1;
+        self.toks.get(self.at - 1).cloned().unwrap_or_default()
+    }
+
+    fn any(&mut self) -> bool {
+        let mut v = self.all();
+        while self.eat("||") {
+            v |= self.all();
+        }
+        v
+    }
+
+    fn all(&mut self) -> bool {
+        let mut v = self.term();
+        while self.eat("&&") {
+            v &= self.term();
+        }
+        v
+    }
+
+    fn term(&mut self) -> bool {
+        if self.eat("!") {
+            return !self.term();
+        }
+        if self.eat("(") {
+            let v = self.any();
+            self.eat(")");
+            return v;
+        }
+        let key = self.next();
+        let value = (self.ctx)(&key);
+        let op = self.toks.get(self.at).cloned().unwrap_or_default();
+        if !matches!(op.as_str(), "==" | "!=" | "=~" | "<" | ">" | "<=" | ">=" | "in" | "not") {
+            return key == "true" || value.is_some_and(|v| v != "false" && !v.is_empty());
+        }
+        self.at += 1;
+        let deny = op == "not" && self.eat("in");
+        let right = self.next();
+        let left = value.unwrap_or_default();
+        let word = right.trim_start_matches('\'');
+        match op.as_str() {
+            "==" => left == word || (word == "false" && left.is_empty()),
+            "!=" => left != word,
+            "=~" => right.strip_prefix('/').and_then(|r| regex::Regex::new(&r.replace("\\/", "/")).ok()).is_some_and(|r| r.is_match(&left)),
+            // Lists and objects come as JSON text.
+            "in" | "not" => {
+                let there = match serde_json::from_str::<serde_json::Value>(&(self.ctx)(word).unwrap_or_default()) {
+                    Ok(serde_json::Value::Array(a)) => a.iter().any(|x| x.as_str() == Some(&left)),
+                    Ok(serde_json::Value::Object(o)) => o.contains_key(&left),
+                    _ => false,
+                };
+                there != deny
             }
-            let v = ctx(t);
-            v.is_some() && v.as_deref() != Some("false")
-        })
-    })
+            _ => {
+                let (Ok(a), Ok(b)) = (left.parse::<f64>(), word.parse::<f64>()) else { return false };
+                match op.as_str() {
+                    "<" => a < b,
+                    ">" => a > b,
+                    "<=" => a <= b,
+                    _ => a >= b,
+                }
+            }
+        }
+    }
 }
 
 /// VS Code's default Windows/Linux bindings for the commands Open RustIDE implements
@@ -115,6 +226,13 @@ pub const DEFAULTS: &[(&str, &str, Option<&str>)] = &[
     ("ctrl+shift+tab", "workbench.action.previousEditor", None),
     ("ctrl+pageup", "workbench.action.previousEditor", None),
     ("ctrl+\\", "workbench.action.splitEditor", None),
+    ("ctrl+k ctrl+\\", "workbench.action.splitEditorDown", None),
+    ("ctrl+1", "workbench.action.focusFirstEditorGroup", None),
+    ("ctrl+2", "workbench.action.focusSecondEditorGroup", None),
+    ("ctrl+3", "workbench.action.focusThirdEditorGroup", None),
+    ("ctrl+shift+5", "workbench.action.terminal.split", Some("terminalFocus")),
+    ("alt+left", "workbench.action.terminal.focusPreviousPane", Some("terminalFocus")),
+    ("alt+right", "workbench.action.terminal.focusNextPane", Some("terminalFocus")),
     ("ctrl+b", "workbench.action.toggleSidebarVisibility", None),
     ("ctrl+j", "workbench.action.togglePanel", None),
     ("ctrl+`", "workbench.action.terminal.toggleTerminal", None),
@@ -159,6 +277,7 @@ pub const DEFAULTS: &[(&str, &str, Option<&str>)] = &[
     ("ctrl+k ctrl+i", "editor.action.showHover", Some("editorTextFocus")),
     ("f12", "editor.action.revealDefinition", Some("editorTextFocus")),
     ("shift+f12", "editor.action.goToReferences", Some("editorTextFocus")),
+    ("ctrl+f12", "editor.action.goToImplementation", Some("editorTextFocus")),
     ("f2", "editor.action.rename", Some("editorTextFocus")),
     ("shift+alt+f", "editor.action.formatDocument", Some("editorTextFocus")),
     ("ctrl+.", "editor.action.quickFix", Some("editorTextFocus")),
@@ -172,6 +291,14 @@ pub const DEFAULTS: &[(&str, &str, Option<&str>)] = &[
     ("f10", "workbench.action.debug.stepOver", Some("inDebugMode")),
     ("f11", "workbench.action.debug.stepInto", Some("inDebugMode")),
     ("shift+f11", "workbench.action.debug.stepOut", Some("inDebugMode")),
+    ("alt+z", "editor.action.toggleWordWrap", None),
+    ("ctrl+k z", "workbench.action.toggleZenMode", None),
+    ("ctrl+r", "workbench.action.openRecent", None),
+    ("ctrl+shift+[", "editor.fold", Some("editorTextFocus")),
+    ("ctrl+shift+]", "editor.unfold", Some("editorTextFocus")),
+    ("ctrl+k ctrl+l", "editor.toggleFold", Some("editorTextFocus")),
+    ("ctrl+k ctrl+0", "editor.foldAll", Some("editorTextFocus")),
+    ("ctrl+k ctrl+j", "editor.unfoldAll", Some("editorTextFocus")),
     ("ctrl+enter", "git.commit", Some("scmInputFocus")),
 ];
 
@@ -302,5 +429,27 @@ mod tests {
         let f5 = KeyCombo::parse("f5").unwrap();
         assert_eq!(kb.resolve(&[f5], &ctx).unwrap().unwrap().0, "workbench.action.debug.start");
         assert!(eval_when("a && !b", &|k: &str| if k == "a" { Some("true".into()) } else { None }));
+        let ctx = |k: &str| match k {
+            "a" => Some("true".to_string()),
+            "lang" => Some("rust".into()),
+            "file" => Some("x.test.ts".into()),
+            "n" => Some("3".into()),
+            "list" => Some("[\"rust\",\"go\"]".into()),
+            _ => None,
+        };
+        for (expr, want) in [
+            ("", true),
+            ("(a || b) && !(b || c)", true),
+            ("!a || (b && a)", false),
+            ("lang == rust && lang != 'go'", true),
+            (r"file =~ /\.test\.(js|ts)$/", true),
+            (r"file =~ /^X/i && a", true),
+            (r"file =~ /a\/b/", false),
+            ("n > 2 && n <= 3", true),
+            ("lang in list && lang not in list", false),
+            ("b == false && false", false),
+        ] {
+            assert_eq!(eval_when(expr, &ctx), want, "{expr}");
+        }
     }
 }

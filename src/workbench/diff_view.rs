@@ -233,6 +233,9 @@ pub fn diff_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64) {
         }
     }
     painter.vline(body.min.x + half, body.y_range(), Stroke::new(1.0_f32, pal.card_border));
+    if dt.old_tokens.pending() || dt.new_tokens.pending() {
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(8));
+    }
     if dt.rows.is_empty() {
         painter.text(body.center(), Align2::CENTER_CENTER, crate::i18n::t("Sem diferenças."), FontId::proportional(14.0), pal.desc);
     }

@@ -149,6 +149,7 @@ impl Workbench {
         }
         if let Some(id) = self.active_doc_id() {
             self.lsp_live_requests(id);
+            self.ext_live_requests(id);
         }
         let mut events = Vec::new();
         for c in self.lsp.clients.values_mut() {
@@ -224,7 +225,7 @@ impl Workbench {
                 }
                 let anchor = self.word_prefix_start(id);
                 let screen = self.cursor_screen.unwrap_or_default();
-                self.completion = Some(super::editor_view::Completion { doc: id, items, selected: 0, anchor, screen });
+                self.completion = Some(super::editor_view::Completion { doc: id, items, selected: 0, anchor, screen, tail: self.completion_tail(id) });
             }
             LspEvent::Definition(locs) | LspEvent::References(locs) => {
                 if locs.len() == 1 {
@@ -287,7 +288,7 @@ impl Workbench {
                 let Some(id) = self.find_doc_by_path(&path) else { return };
                 let d = self.docs.get_mut(&id).unwrap();
                 let n = d.ed.model.line_count();
-                d.inlay = hints
+                let hints = hints
                     .into_iter()
                     .filter(|h| h.line < n)
                     .map(|h| {
@@ -303,6 +304,7 @@ impl Workbench {
                         (h.line, col, label)
                     })
                     .collect();
+                d.set_hints(hints);
             }
             LspEvent::Highlights { path, ranges } => {
                 let Some(id) = self.find_doc_by_path(&path) else { return };
@@ -381,7 +383,7 @@ impl Workbench {
         }
         let d = self.docs.get_mut(&id).unwrap();
         if !hints_on {
-            d.inlay.clear();
+            d.set_hints(Vec::new());
         }
         if want_hints {
             d.inlay_asked = ver;
@@ -701,8 +703,10 @@ impl Workbench {
                 if cl.supports("signatureHelpProvider") {
                     cl.signature_help(&p, l, c);
                 }
+                return;
             }
         }
+        self.ext_at_cursor(id, "provideSignature", "signature");
     }
 
     fn lsp_to_pos(&self, path: &Path, (line, c16): (usize, usize)) -> Position {
@@ -800,20 +804,20 @@ impl Workbench {
             return;
         }
         let screen = self.cursor_screen.unwrap_or_default();
-        self.completion = Some(super::editor_view::Completion { doc: id, items, selected: 0, anchor, screen });
+        self.completion = Some(super::editor_view::Completion { doc: id, items, selected: 0, anchor, screen, tail: self.completion_tail(id) });
     }
 
     pub fn lsp_request(&mut self, what: &str, extra: Option<String>) {
         let Some(id) = self.active_doc_id() else { return };
         self.flush_doc_to_lsp(id);
-        let Some((p, lang, l, c)) = self.lsp_pos(id) else { return };
-        let (tab, spaces) = {
-            let d = &self.docs[&id];
-            (d.ed.options.tab_size, d.ed.options.insert_spaces)
-        };
-        let Some(cl) = self.lsp.client(&lang) else {
+        let Some(d) = self.docs.get(&id) else { return };
+        let (lang, tab, spaces) = (d.language.clone(), d.ed.options.tab_size, d.ed.options.insert_spaces);
+        let at = self.lsp_pos(id);
+        let (Some((p, _, l, c)), Some(cl)) = (at, self.lsp.client(&lang)) else {
             // Without a server, extensions may still go to a definition or format the file.
-            if matches!(what, "definition" | "format") && self.ext_provide(what, id, &lang, tab, spaces) {
+            if matches!(what, "definition" | "typeDefinition" | "implementation" | "format" | "references" | "symbols")
+                && self.ext_provide(what, id, &lang, tab, spaces)
+            {
                 return;
             }
             self.status(&crate::tf!("Nenhum servidor de linguagem rodando para {lang}", "No language server running for {lang}"));
@@ -821,6 +825,7 @@ impl Workbench {
         };
         match what {
             "definition" => cl.definition(&p, l, c),
+            "typeDefinition" | "implementation" => cl.goto(what, &p, l, c),
             "references" => cl.references(&p, l, c),
             "format" => cl.formatting(&p, tab, spaces),
             "rename" => cl.rename(&p, l, c, &extra.unwrap_or_default()),

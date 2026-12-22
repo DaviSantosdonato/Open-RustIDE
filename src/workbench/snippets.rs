@@ -5,7 +5,7 @@ use super::Workbench;
 use std::path::PathBuf;
 
 pub fn user_dir() -> PathBuf {
-    rustide_config::paths::user_data_dir().join("User").join("snippets")
+    rustide_config::paths::user_dir().join("snippets")
 }
 
 /// Snippets that come with Open RustIDE, for languages with no extension to bring them.

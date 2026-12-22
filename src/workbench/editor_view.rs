@@ -5,6 +5,7 @@
 use super::a11y::Named;
 use super::icons::{self, Icon};
 use super::style::{self};
+use super::view_map::{can_fold, leading_cols};
 use super::{Action, Focus, Tab, Workbench};
 use eframe::egui::{self, pos2, vec2, Align2, Color32, Event, FontId, Key, Rect, Sense, Stroke};
 use rustide_lsp::{CompletionItem, Severity as DSev};
@@ -35,6 +36,8 @@ pub struct Completion {
     pub selected: usize,
     pub anchor: Position,
     pub screen: egui::Pos2,
+    /// Column of the cursor when the items were asked for.
+    pub tail: usize,
 }
 
 pub struct Hover {
@@ -50,7 +53,7 @@ pub fn group_ui(wb: &mut Workbench, ui: &mut egui::Ui, gi: usize) {
     let pal = wb.pal.clone();
     let tabs_rect = Rect::from_min_size(rect.min, vec2(rect.width(), style::TAB_HEIGHT));
     ui.painter().rect_filled(tabs_rect, 0.0, pal.tabs_bg);
-    tabs_ui(wb, ui, gi, tabs_rect);
+    tabs_ui(wb, ui, gi, tabs_rect, rect);
     ui.painter().hline(tabs_rect.x_range(), tabs_rect.max.y - 0.5, Stroke::new(1.0_f32, pal.card_border));
     let tab = wb.groups[gi].active_tab().cloned();
     let mut body = Rect::from_min_max(pos2(rect.min.x, tabs_rect.max.y), rect.max);
@@ -90,56 +93,105 @@ fn tab_title(wb: &Workbench, t: &Tab) -> (String, bool, Color32) {
     }
 }
 
-fn tabs_ui(wb: &mut Workbench, ui: &mut egui::Ui, gi: usize, rect: Rect) {
+/// Where the tabs of a group were last drawn, so a dragged tab knows where it may land.
+#[derive(Clone)]
+struct TabStrip {
+    group: Rect,
+    strip: Rect,
+    tabs: Vec<Rect>,
+    scroll: f32,
+    /// What the strip showed when it last brought the active tab into view.
+    seen: (usize, usize, f32),
+}
+
+fn strip_id(gi: usize) -> egui::Id {
+    egui::Id::new(("tab-strip", gi))
+}
+
+/// The group and position where a tab let go at `p` lands.
+fn tab_drop(wb: &Workbench, ctx: &egui::Context, p: egui::Pos2) -> Option<(usize, usize, TabStrip)> {
+    (0..wb.groups.len()).find_map(|gi| {
+        let s = ctx.data(|d| d.get_temp::<TabStrip>(strip_id(gi)))?;
+        if !s.group.contains(p) {
+            return None;
+        }
+        let at = if s.strip.y_range().contains(p.y) { s.tabs.iter().take_while(|t| t.center().x < p.x).count() } else { s.tabs.len() };
+        Some((gi, at, s))
+    })
+}
+
+fn tabs_ui(wb: &mut Workbench, ui: &mut egui::Ui, gi: usize, rect: Rect, group: Rect) {
     let pal = wb.pal.clone();
     let font = FontId::proportional(style::UI_FONT);
-    let mut x = rect.min.x + 6.0;
     let mut close: Option<usize> = None;
     let mut activate: Option<usize> = None;
     let mut pin: Option<usize> = None;
-    let actions_w = 56.0;
+    let actions_w = 62.0;
     let n = wb.groups[gi].tabs.len();
-    for ti in 0..n {
+    let active_tab = wb.groups[gi].active;
+    let strip = Rect::from_min_max(rect.min, pos2(rect.max.x - actions_w, rect.max.y));
+    let titles: Vec<(String, bool, Color32)> = wb.groups[gi].tabs.iter().map(|t| tab_title(wb, t)).collect();
+    let widths: Vec<f32> = titles
+        .iter()
+        .map(|(t, ..)| (ui.painter().layout_no_wrap(t.clone(), font.clone(), pal.fg).size().x + 60.0).clamp(90.0, strip.width().max(90.0)))
+        .collect();
+    // Tabs that do not fit scroll with the wheel; the active one always comes into view.
+    let total: f32 = widths.iter().sum::<f32>() + 12.0;
+    let last = ui.data(|d| d.get_temp::<TabStrip>(strip_id(gi)));
+    let mut scroll = last.as_ref().map(|s| s.scroll).unwrap_or(0.0);
+    if ui.rect_contains_pointer(strip) {
+        let d = ui.input(|i| i.smooth_scroll_delta);
+        scroll -= d.x + d.y;
+    }
+    let seen = (active_tab, n, strip.width());
+    if last.is_none_or(|s| s.seen != seen) {
+        let x: f32 = widths.iter().take(active_tab).sum();
+        let w = widths.get(active_tab).copied().unwrap_or(0.0);
+        scroll = scroll.min(x).max(x + w + 12.0 - strip.width());
+    }
+    scroll = scroll.clamp(0.0, (total - strip.width()).max(0.0));
+    let mut x = strip.min.x + 6.0 - scroll;
+    let mut rects = Vec::with_capacity(n);
+    let mut sui = ui.new_child(egui::UiBuilder::new().max_rect(strip).id_salt(("tabs", gi)));
+    sui.set_clip_rect(strip.intersect(ui.clip_rect()));
+    for (ti, (title, dirty, color)) in titles.into_iter().enumerate() {
+        let ui = &mut sui;
         let tab = wb.groups[gi].tabs[ti].clone();
-        let (title, dirty, color) = tab_title(wb, &tab);
         let is_preview = wb.groups[gi].preview == Some(ti);
-        let active = wb.groups[gi].active == ti;
+        let active = active_tab == ti;
         let group_active = wb.active_group == gi;
-        let galley = ui.painter().layout_no_wrap(title.clone(), font.clone(), pal.fg);
-        let w = (galley.size().x + 30.0 + 30.0).max(90.0);
-        if x + w > rect.max.x - actions_w {
-            break;
-        }
+        let w = widths[ti];
         let r = Rect::from_min_size(pos2(x, rect.min.y), vec2(w, rect.height()));
+        x += w;
+        rects.push(r);
         let resp = ui.interact(r, egui::Id::new(("tab", gi, ti)), Sense::click_and_drag());
         super::a11y::name(&resp, egui::WidgetType::SelectableLabel, title.clone());
         // Tabs are pills: the active one raised, the others only on hover.
-        let pill = r.shrink2(vec2(2.0, 7.0));
+        let pill = r.shrink2(vec2(2.0, 5.0));
         if active {
             let fill = if group_active { pal.tab_active_bg } else { pal.tab_active_bg.gamma_multiply(0.6) };
             ui.painter().rect_filled(pill, style::RADIUS_BUTTON, fill);
         } else if resp.hovered() {
             ui.painter().rect_filled(pill, style::RADIUS_BUTTON, pal.list_hover.gamma_multiply(0.7));
+        } else if ti > 0 && active_tab + 1 != ti {
+            // A hairline between two quiet tabs.
+            ui.painter().vline(r.min.x.round() + 0.5, egui::Rangef::new(r.center().y - 8.0, r.center().y + 8.0), Stroke::new(1.0_f32, pal.card_border));
         }
         // File-type icon (a dot for pages that are not files).
         if let Tab::Diff(id) = &tab {
             let name = wb.diffs.get(id).and_then(|d| d.path.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            icons::file_icon(ui.painter(), pos2(r.min.x + 16.0, r.center().y), &name, 16.0);
+            icons::file_icon(ui.painter(), pos2(r.min.x + 17.0, r.center().y), &name, 16.0);
         } else if let Tab::Doc(_) = tab {
-            icons::file_icon(ui.painter(), pos2(r.min.x + 16.0, r.center().y), &title, 16.0);
+            icons::file_icon(ui.painter(), pos2(r.min.x + 17.0, r.center().y), &title, 16.0);
         } else {
-            ui.painter().circle_filled(pos2(r.min.x + 16.0, r.center().y), 3.5, color);
+            ui.painter().circle_filled(pos2(r.min.x + 17.0, r.center().y), 3.5, color);
         }
         let fg = if active { pal.tab_active_fg } else { pal.tab_inactive_fg };
-        let text_pos = pos2(r.min.x + 29.0, r.center().y - galley.size().y / 2.0);
-        if is_preview {
-            let mut job = egui::text::LayoutJob::simple_singleline(title, font.clone(), fg);
-            job.sections[0].format.italics = true;
-            let g = ui.fonts(|f| f.layout_job(job));
-            ui.painter().galley(text_pos, g, fg);
-        } else {
-            ui.painter().galley(text_pos, galley, fg);
-        }
+        let mut job = egui::text::LayoutJob::simple_singleline(title, font.clone(), fg);
+        job.sections[0].format.italics = is_preview;
+        job.wrap = egui::text::TextWrapping::truncate_at_width(w - 58.0);
+        let g = ui.fonts(|f| f.layout_job(job));
+        ui.painter().galley(pos2(r.min.x + 30.0, r.center().y - g.size().y / 2.0), g, fg);
         let cr = Rect::from_center_size(pos2(r.max.x - 17.0, r.center().y), vec2(18.0, 18.0));
         let cresp = ui.interact(cr, egui::Id::new(("tab-close", gi, ti)), Sense::click());
         super::a11y::name(&cresp, egui::WidgetType::Button, crate::i18n::t("Fechar"));
@@ -147,9 +199,9 @@ fn tabs_ui(wb: &mut Workbench, ui: &mut egui::Ui, gi: usize, rect: Rect) {
             ui.painter().rect_filled(cr, 5.0, pal.surface);
         }
         if cresp.hovered() || (!dirty && (resp.hovered() || active)) {
-            icons::paint(ui.painter(), cr.shrink(4.0), Icon::Close, fg);
+            icons::paint(ui.painter(), cr.shrink(3.0), Icon::Close, fg);
         } else if dirty {
-            icons::paint(ui.painter(), cr.shrink(6.0), Icon::Dot, fg);
+            ui.painter().circle_filled(cr.center(), 4.0, fg);
         }
         if cresp.clicked() || resp.middle_clicked() {
             close = Some(ti);
@@ -157,6 +209,32 @@ fn tabs_ui(wb: &mut Workbench, ui: &mut egui::Ui, gi: usize, rect: Rect) {
             pin = Some(ti);
         } else if resp.clicked() {
             activate = Some(ti);
+        }
+        // Dragging a tab reorders it, or takes it to another group.
+        if let Some(p) = resp.interact_pointer_pos().filter(|_| resp.dragged() || resp.drag_stopped()) {
+            if let Some((to, at, s)) = tab_drop(wb, ui.ctx(), p) {
+                // Near an edge of the text it opens a group on that side.
+                let text = Rect::from_min_max(pos2(s.group.min.x, s.strip.max.y), s.group.max);
+                let side = super::layout::side_at(text, p).filter(|_| to != gi || n > 1);
+                if let (Some(side), true) = (side, resp.drag_stopped()) {
+                    wb.actions.push(Action::Run("_rustide.splitWithTab".into(), Some(serde_json::json!([gi, ti, to, side as usize]))));
+                } else if resp.drag_stopped() {
+                    wb.actions.push(Action::Run("_rustide.moveTab".into(), Some(serde_json::json!([gi, ti, to, at]))));
+                } else if let Some(side) = side {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                    let top = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("tab-drop")));
+                    top.rect_filled(super::layout::half(text, side).shrink(4.0), style::RADIUS_CONTROL, pal.accent.gamma_multiply(0.18));
+                } else {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                    let lx = s.tabs.get(at).map(|t| t.min.x).or(s.tabs.last().map(|t| t.max.x)).unwrap_or(s.strip.min.x + 6.0);
+                    let lx = lx.clamp(s.strip.min.x + 1.0, s.strip.max.x - 1.0);
+                    let top = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("tab-drop")));
+                    if to != gi && !s.strip.y_range().contains(p.y) {
+                        top.rect_filled(s.group.shrink(4.0), style::RADIUS_CONTROL, pal.accent.gamma_multiply(0.12));
+                    }
+                    top.vline(lx, egui::Rangef::new(s.strip.min.y + 6.0, s.strip.max.y - 6.0), Stroke::new(2.0_f32, pal.accent));
+                }
+            }
         }
         resp.context_menu(|ui| {
             if ui.button(crate::i18n::t("Fechar")).clicked() {
@@ -188,38 +266,77 @@ fn tabs_ui(wb: &mut Workbench, ui: &mut egui::Ui, gi: usize, rect: Rect) {
                     }
                 }
             }
-            if ui.button(crate::i18n::t("Dividir à direita")).clicked() {
-                wb.actions.push(Action::Run("workbench.action.splitEditor".into(), None));
-                ui.close_menu();
+            for (label, cmd) in [
+                (crate::i18n::t("Dividir à direita"), "workbench.action.splitEditor"),
+                (crate::i18n::t("Dividir para baixo"), "workbench.action.splitEditorDown"),
+            ] {
+                if ui.button(label).clicked() {
+                    wb.groups[gi].active = ti;
+                    wb.active_group = gi;
+                    wb.actions.push(Action::Run(cmd.into(), None));
+                    ui.close_menu();
+                }
             }
         });
-        x += w;
     }
-    // Group actions: split, close group.
-    let ar = Rect::from_min_size(pos2(rect.max.x - actions_w - 6.0, rect.min.y), vec2(actions_w, rect.height()));
-    let b1 = Rect::from_center_size(pos2(ar.min.x + 14.0, ar.center().y), vec2(26.0, 26.0));
-    let r1 = ui
-        .interact(b1, egui::Id::new(("split", gi)), Sense::click())
-        .on_hover_text(crate::i18n::t("Dividir à direita (Ctrl+\\)"))
-        .named(crate::i18n::t("Dividir à direita (Ctrl+\\)"));
-    if r1.hovered() {
-        ui.painter().rect_filled(b1, style::RADIUS_ROW, pal.surface);
+    // Tabs hidden past an edge fade out instead of being cut.
+    for (hidden, edge, dir) in [(scroll > 0.5, strip.min.x, 1.0), (total - scroll > strip.width() + 0.5, strip.max.x, -1.0)] {
+        if hidden {
+            for k in 0..14 {
+                let a = 1.0 - k as f32 / 14.0;
+                ui.painter().vline(edge + dir * (k as f32 + 0.5), rect.y_range(), Stroke::new(1.0_f32, pal.tabs_bg.gamma_multiply(a)));
+            }
+        }
     }
-    icons::paint(ui.painter(), b1.shrink(6.0), Icon::Split, pal.desc);
-    if r1.clicked() {
+    ui.data_mut(|d| d.insert_temp(strip_id(gi), TabStrip { group, strip, tabs: rects, scroll, seen }));
+    // Group actions: split, and a menu with the rest.
+    let ar = Rect::from_min_size(pos2(strip.max.x, rect.min.y), vec2(actions_w, rect.height()));
+    let action = |ui: &mut egui::Ui, k: usize, icon: Icon, tip: &str| {
+        let b = Rect::from_center_size(pos2(ar.min.x + 16.0 + k as f32 * 28.0, ar.center().y), vec2(26.0, 26.0));
+        let r = ui.interact(b, egui::Id::new(("tab-action", gi, k)), Sense::click()).on_hover_text(tip).named(tip);
+        if r.hovered() {
+            ui.painter().rect_filled(b, style::RADIUS_ROW, pal.surface);
+        }
+        icons::paint(ui.painter(), b.shrink(5.5), icon, if r.hovered() { pal.fg } else { pal.desc });
+        r
+    };
+    if action(ui, 0, Icon::Split, crate::i18n::t("Dividir à direita (Ctrl+\\)")).clicked() {
         wb.active_group = gi;
         wb.actions.push(Action::Run("workbench.action.splitEditor".into(), None));
     }
-    let b2 = Rect::from_center_size(pos2(ar.min.x + 42.0, ar.center().y), vec2(26.0, 26.0));
-    let r2 = ui.interact(b2, egui::Id::new(("closeall", gi)), Sense::click()).on_hover_text(crate::i18n::t("Fechar tudo")).named(crate::i18n::t("Fechar tudo"));
-    if r2.hovered() {
-        ui.painter().rect_filled(b2, style::RADIUS_ROW, pal.surface);
-    }
-    ui.painter().text(b2.center(), Align2::CENTER_CENTER, "⋯", FontId::proportional(14.0), pal.fg);
-    if r2.clicked() {
+    let more = action(ui, 1, Icon::Ellipsis, crate::i18n::t("Mais ações"));
+    let menu = egui::Id::new(("tab-menu", gi));
+    if more.clicked() {
         wb.active_group = gi;
-        wb.actions.push(Action::Run("workbench.action.closeEditorsInGroup".into(), None));
+        ui.memory_mut(|m| m.toggle_popup(menu));
     }
+    egui::popup::popup_below_widget(ui, menu, &more, egui::popup::PopupCloseBehavior::CloseOnClick, |ui| {
+        ui.set_min_width(250.0);
+        ui.with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {
+            for (label, cmd) in [
+                (crate::i18n::t("Fechar os outros"), "workbench.action.closeOtherEditors"),
+                (crate::i18n::t("Fechar os salvos"), "workbench.action.closeUnmodifiedEditors"),
+                (crate::i18n::t("Fechar os editores do grupo"), "workbench.action.closeEditorsInGroup"),
+                ("", ""),
+                (crate::i18n::t("Dividir para baixo"), "workbench.action.splitEditorDown"),
+                (crate::i18n::t("Igualar o tamanho dos editores"), "workbench.action.evenEditorWidths"),
+                ("", ""),
+                (crate::i18n::t("Quebra de linha"), "editor.action.toggleWordWrap"),
+                (crate::i18n::t("Mostrar ou esconder minimapa"), "editor.action.toggleMinimap"),
+                (crate::i18n::t("Dobrar tudo"), "editor.foldAll"),
+                (crate::i18n::t("Desdobrar tudo"), "editor.unfoldAll"),
+            ] {
+                if cmd.is_empty() {
+                    ui.separator();
+                    continue;
+                }
+                let key = wb.keybindings.label_for(cmd).unwrap_or_default();
+                if ui.add(egui::Button::new(label).shortcut_text(key).frame(false)).clicked() {
+                    wb.actions.push(Action::Run(cmd.into(), None));
+                }
+            }
+        });
+    });
     if let Some(ti) = activate {
         wb.groups[gi].active = ti;
         wb.active_group = gi;
@@ -241,32 +358,57 @@ fn breadcrumbs(wb: &mut Workbench, ui: &mut egui::Ui, r: Rect, id: u64) {
     let pal = wb.pal.clone();
     ui.painter().rect_filled(r, 0.0, pal.editor_bg);
     let Some(d) = wb.docs.get(&id) else { return };
-    let mut parts: Vec<String> = Vec::new();
+    // Path parts lead to the explorer, symbols to the list of symbols.
+    let mut parts: Vec<(String, Option<super::outline::Kind>)> = Vec::new();
     match (&d.path, &wb.folder) {
         (Some(p), Some(f)) if p.starts_with(f) => {
-            for c in p.strip_prefix(f).unwrap().components() {
-                parts.push(c.as_os_str().to_string_lossy().into_owned());
-            }
+            parts.extend(p.strip_prefix(f).unwrap().components().map(|c| (c.as_os_str().to_string_lossy().into_owned(), None)));
         }
-        (Some(p), _) => parts.push(p.to_string_lossy().into_owned()),
-        (None, _) => parts.push(d.title()),
+        (Some(p), _) => parts.push((p.to_string_lossy().into_owned(), None)),
+        (None, _) => parts.push((d.title(), None)),
     }
-    // Innermost symbol at the cursor (from the language server's document symbols).
+    let saved = d.path.is_some();
+    // The symbols around the cursor, outermost first.
     let line = d.ed.primary().head.line;
-    if let Some(s) = wb.symbols.iter().filter(|s| s.range.start.0 <= line).rfind(|s| s.depth == 0 || true) {
-        if wb.symbols_doc == Some(id) {
-            parts.push(s.name.clone());
+    if wb.active_doc_id() == Some(id) {
+        let mut around: Vec<super::outline::Item> = Vec::new();
+        for s in wb.outline_items().into_iter().take_while(|s| s.line <= line) {
+            around.retain(|a| a.depth < s.depth);
+            around.push(s);
         }
+        parts.extend(around.into_iter().map(|s| (s.name, Some(s.kind))));
     }
     let mut x = r.min.x + 12.0;
     let font = FontId::proportional(12.5);
     let n = parts.len();
-    for (i, p) in parts.into_iter().enumerate() {
-        let col = if i + 1 == n { pal.fg } else { pal.desc };
-        let rr = ui.painter().text(pos2(x, r.center().y), Align2::LEFT_CENTER, &p, font.clone(), col);
-        x = rr.max.x + 4.0;
+    let painter = ui.painter_at(r);
+    for (i, (p, kind)) in parts.into_iter().enumerate() {
+        let g = painter.layout_no_wrap(p.clone(), font.clone(), Color32::PLACEHOLDER);
+        let icon_w = if kind.is_some() { 18.0 } else { 0.0 };
+        let hit = Rect::from_min_size(pos2(x - 3.0, r.min.y + 2.0), vec2(g.size().x + icon_w + 6.0, r.height() - 4.0));
+        if hit.min.x > r.max.x {
+            break;
+        }
+        let resp = ui.interact(hit.intersect(r), egui::Id::new(("crumb", id, i)), Sense::click());
+        super::a11y::name(&resp, egui::WidgetType::Button, p);
+        if resp.hovered() {
+            painter.rect_filled(hit, 4.0, pal.surface);
+        }
+        if let Some(k) = kind {
+            icons::paint(&painter, Rect::from_center_size(pos2(x + 7.0, r.center().y), vec2(14.0, 14.0)), k.icon(), k.color());
+        }
+        let col = if i + 1 == n || resp.hovered() { pal.fg } else { pal.desc };
+        let w = g.size().x;
+        painter.galley(pos2(x + icon_w, r.center().y - g.size().y / 2.0), g, col);
+        x += icon_w + w + 4.0;
+        if resp.clicked() {
+            let cmd = if kind.is_some() { "workbench.action.gotoSymbol" } else { "workbench.files.action.showActiveFileInExplorer" };
+            if kind.is_some() || saved {
+                wb.actions.push(Action::Run(cmd.into(), None));
+            }
+        }
         if i + 1 < n {
-            icons::paint(ui.painter(), Rect::from_center_size(pos2(x + 5.0, r.center().y), vec2(12.0, 12.0)), Icon::ChevronRight, pal.desc);
+            icons::paint(&painter, Rect::from_center_size(pos2(x + 5.0, r.center().y), vec2(12.0, 12.0)), Icon::ChevronRight, pal.desc);
             x += 14.0;
         }
     }
@@ -299,19 +441,6 @@ fn layout(wb: &Workbench, rect: Rect, lines: usize) -> Layout {
 }
 
 /// Display text of a line with tabs expanded, and a char-column -> display-column map.
-/// Leading whitespace in columns, or None for a blank line.
-fn leading_cols(line: &str, tab: usize) -> Option<usize> {
-    let mut col = 0;
-    for c in line.chars() {
-        match c {
-            ' ' => col += 1,
-            '\t' => col += tab.max(1) - col % tab.max(1),
-            _ => return Some(col),
-        }
-    }
-    None
-}
-
 fn expand_tabs(line: &str, tab: usize, limit: usize) -> (String, Vec<usize>) {
     let mut out = String::with_capacity(line.len());
     let mut map = Vec::with_capacity(line.len() + 1);
@@ -355,6 +484,10 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
     let sticky_on = wb.settings.bool("editor.stickyScroll.enabled", true);
     let blink_solid = wb.settings.string("editor.cursorBlinking") == "solid";
     let cursor_style = wb.settings.string("editor.cursorStyle");
+    let line_highlight = wb.settings.string("editor.renderLineHighlight") != "none";
+    let diff_marks = wb.settings.string("scm.diffDecorations") != "none";
+    let minimap_columns = wb.settings.usize_for("editor.minimap.maxColumn", None, 120).clamp(1, 1000);
+    let wrap_default = wb.settings.get_for("editor.wordWrap", wb.docs.get(&id).map(|d| d.language.as_str())).as_str().is_some_and(|v| v != "off");
     let render_ws = wb.settings.string("editor.renderWhitespace");
     let relative_numbers = wb.settings.string("editor.lineNumbers") == "relative";
     let rulers: Vec<usize> =
@@ -363,6 +496,10 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
     let blink_on = blink_solid || (wb.last_activity.elapsed().as_millis() / style::CURSOR_BLINK_MS).is_multiple_of(2);
     let debug_line = wb.debug.current_location();
     let breakpoints = wb.docs.get(&id).and_then(|d| d.path.clone()).and_then(|p| wb.debug.breakpoints.get(&p).cloned()).unwrap_or_default();
+    let bp_kinds: std::collections::HashMap<usize, rustide_dap::BreakpointOptions> = match wb.docs.get(&id).and_then(|d| d.path.clone()) {
+        Some(p) => wb.debug.bp_options.iter().filter(|((bp, _), _)| *bp == p).map(|((_, l), o)| (*l, o.clone())).collect(),
+        None => Default::default(),
+    };
     // Light bulb on the cursor line: (line, has a quick fix).
     let bulb = wb
         .lightbulb
@@ -384,13 +521,15 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
         let head = doc.ed.primary().head;
         super::a11y::editor(&resp, &doc.title(), head.line, doc.ed.model.line(head.line).trim_end_matches(['\r', '\n']).to_string());
     }
+    // The mouse only: egui also calls Enter and Space on the focused text a click.
+    let clicked = resp.clicked_by(egui::PointerButton::Primary);
     let gutter_rect = Rect::from_min_max(rect.min, pos2(lay.deco_left, rect.max.y));
     let gutter = ui.interact(gutter_rect, egui::Id::new(("gutter", gi)), Sense::click_and_drag());
-    if active_group && (wb.editor_focus_request || resp.clicked() || resp.drag_started()) && wb.quick.is_none() && wb.dialog.is_none() {
+    if active_group && (wb.editor_focus_request || clicked || resp.drag_started()) && wb.quick.is_none() && wb.dialog.is_none() {
         resp.request_focus();
         wb.editor_focus_request = false;
     }
-    if resp.clicked() || resp.drag_started() || gutter.clicked() {
+    if clicked || resp.drag_started() || gutter.clicked() {
         if !active_group {
             wb.active_group = gi;
             wb.editor_focus_request = true;
@@ -404,27 +543,58 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
         });
     }
     let doc = wb.docs.get_mut(&id).unwrap();
+    // Rows on screen: lines, unless something is folded or wrapped.
+    let wrap_cols = doc.wrap.unwrap_or(wrap_default).then(|| (((lay.content.width() - 20.0) / cw).floor().max(8.0)) as usize);
+    let view = doc.view_map(wrap_cols);
     let pos_at = |doc: &super::document::Document, p: egui::Pos2| -> Position {
-        let line = (((p.y - rect.min.y + doc.scroll.y) / lh).floor().max(0.0) as usize).min(line_count - 1);
+        let row = view.row(((p.y - rect.min.y + doc.scroll.y) / lh).floor().max(0.0) as usize);
+        let line = row.line;
         let text = doc.ed.model.line(line);
-        let col = doc.col_at_vcol(line, &text, (p.x - lay.text_left + doc.scroll.x) / cw);
+        let mut v = (p.x - lay.text_left + doc.scroll.x) / cw;
+        if !view.is_identity() {
+            v = (v - row.indent as f32).max(0.0) + row.start as f32;
+            if !row.is_last() {
+                v = v.min(row.end as f32 - 1.0);
+            }
+        }
+        let col = doc.col_at_vcol(line, &text, v);
         Position::new(line, col)
     };
     let mods = ui.input(|i| i.modifiers);
-    if let Some(p) = resp.interact_pointer_pos() {
+    // Folding: the arrow between the numbers and the text, and the chip after a folded header.
+    let fold_x = lay.deco_left + 6.0..lay.text_left - 1.0;
+    let fold_click = clicked.then(|| resp.interact_pointer_pos()).flatten().and_then(|p| {
+        let row = view.row(((p.y - rect.min.y + doc.scroll.y) / lh).floor().max(0.0) as usize);
+        let folded = doc.folds.contains_key(&row.line);
+        let text = doc.ed.model.line(row.line);
+        let end = lay.text_left - doc.scroll.x + (doc.cursor_vcol(row.line, &text, usize::MAX).saturating_sub(row.start) + row.indent) as f32 * cw;
+        let on_chip = folded && row.is_last() && (end..end + cw * 4.0).contains(&p.x);
+        let on_arrow = row.is_first() && fold_x.contains(&p.x) && (folded || can_fold(&doc.ed.model, row.line, doc.ed.options.tab_size));
+        (on_chip || on_arrow).then_some(row.line)
+    });
+    if let Some(line) = fold_click {
+        doc.toggle_fold(line);
+        ui.ctx().request_repaint();
+    }
+    if let Some(p) = resp.interact_pointer_pos().filter(|_| fold_click.is_none()) {
         let pos = pos_at(doc, p);
         if resp.double_clicked() {
             doc.ed.select_word_at(pos);
-        } else if resp.drag_started() || resp.clicked() {
+        } else if resp.drag_started_by(egui::PointerButton::Primary) || clicked {
             if mods.alt {
                 doc.ed.add_cursor(pos);
-            } else if mods.ctrl && resp.clicked() {
+            } else if mods.ctrl && clicked {
                 doc.ed.set_cursor(pos, false);
                 actions.push(Action::Run("editor.action.revealDefinition".into(), None));
             } else {
                 doc.ed.set_cursor(pos, mods.shift);
             }
-        } else if resp.dragged() {
+        } else if resp.secondary_clicked() {
+            // The menu is about the place clicked, or the selection it is on.
+            if !doc.ed.selections.iter().any(|s| !s.is_empty() && s.start() <= pos && pos <= s.end()) {
+                doc.ed.set_cursor(pos, false);
+            }
+        } else if resp.dragged_by(egui::PointerButton::Primary) {
             let mut s = doc.ed.primary();
             s.head = doc.ed.model.clamp(pos);
             let last = doc.ed.selections.len() - 1;
@@ -436,6 +606,32 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
                 doc.scroll.y += lh;
             }
         }
+    }
+    // Right click on the margin: breakpoints with a condition, a hit count or a log message.
+    let menu_line = egui::Id::new("gutter-menu-line");
+    if gutter.secondary_clicked() {
+        if let Some(p) = gutter.interact_pointer_pos() {
+            let line = pos_at(doc, p).line;
+            ui.ctx().data_mut(|d| d.insert_temp(menu_line, line));
+        }
+    }
+    if let Some(path) = doc.path.clone() {
+        gutter.context_menu(|ui| {
+            let line: usize = ui.ctx().data(|d| d.get_temp(menu_line)).unwrap_or(0);
+            let arg = serde_json::json!({"path": path.to_string_lossy(), "line": line});
+            for (label, cmd) in [
+                (crate::i18n::t("Ligar ou desligar breakpoint"), "editor.debug.action.toggleBreakpoint"),
+                (crate::i18n::t("Breakpoint com condição..."), "editor.debug.action.conditionalBreakpoint"),
+                (crate::i18n::t("Breakpoint depois de N passagens..."), "editor.debug.action.hitBreakpoint"),
+                (crate::i18n::t("Ponto de log..."), "editor.debug.action.addLogPoint"),
+            ] {
+                if ui.button(label).clicked() {
+                    let a = if cmd.ends_with("toggleBreakpoint") { serde_json::json!({"line": line, "doc": id}) } else { arg.clone() };
+                    actions.push(Action::Run(cmd.into(), Some(a)));
+                    ui.close_menu();
+                }
+            }
+        });
     }
     if gutter.clicked() {
         if let Some(p) = gutter.interact_pointer_pos() {
@@ -487,13 +683,21 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
         }
     }
     let view_h = rect.height();
-    let content_h = if beyond_last { (line_count as f32 - 1.0) * lh + view_h } else { line_count as f32 * lh };
+    // Folding, clicks and the cursor above may have changed what is on screen.
+    let view = doc.view_map(wrap_cols);
+    let rows = view.count();
+    if wrap_cols.is_some() {
+        doc.scroll.x = 0.0;
+    }
+    let content_h = if beyond_last { (rows as f32 - 1.0) * lh + view_h } else { rows as f32 * lh };
     let max_y = (content_h - view_h).max(0.0);
     // Reveal the primary cursor after edits and jumps.
     if doc.reveal {
         doc.reveal = false;
         let h = doc.ed.primary().head;
-        let y = h.line as f32 * lh;
+        let text = doc.ed.model.line(h.line);
+        let vc = doc.cursor_vcol(h.line, &text, h.col);
+        let y = view.row_of(h.line, vc) as f32 * lh;
         if y < doc.scroll.y || y + lh > doc.scroll.y + view_h {
             let far = (y - doc.scroll.y).abs() > view_h * 1.5;
             doc.scroll.y = if far {
@@ -504,10 +708,11 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
                 y + lh - view_h
             };
         }
-        let text = doc.ed.model.line(h.line);
-        let x = doc.cursor_vcol(h.line, &text, h.col) as f32 * cw;
+        let x = vc as f32 * cw;
         let vw = lay.content.width() - 20.0;
-        if x < doc.scroll.x {
+        if wrap_cols.is_some() {
+            doc.scroll.x = 0.0;
+        } else if x < doc.scroll.x {
             doc.scroll.x = (x - 40.0).max(0.0);
         } else if x > doc.scroll.x + vw {
             doc.scroll.x = x - vw + 40.0;
@@ -517,9 +722,12 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
     doc.scroll.x = doc.scroll.x.max(0.0);
 
     // ---- painting ----------------------------------------------------------------------------
-    let first = (doc.scroll.y / lh).floor() as usize;
-    let last = ((doc.scroll.y + view_h) / lh).ceil() as usize + 1;
-    let last = last.min(line_count);
+    // Rows `first..last` are on screen, showing lines `first_line..last_line`.
+    let first = ((doc.scroll.y / lh).floor() as usize).min(rows - 1);
+    let last = (((doc.scroll.y + view_h) / lh).ceil() as usize + 1).min(rows);
+    let first_line = view.row(first).line;
+    let last_line = view.row(last - 1).line + 1;
+    doc.visible = (first_line, last_line - 1);
     let tab = doc.ed.options.tab_size;
     let primary = doc.ed.primary();
     let sels = doc.ed.selections.clone();
@@ -533,7 +741,7 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
             .enumerate()
             .filter_map(|(i, &(a, b))| {
                 let pa = doc.ed.model.position_of(a);
-                (pa.line >= first && pa.line < last).then(|| (pa, doc.ed.model.position_of(b), Some(i) == wb.find.current))
+                (pa.line >= first_line && pa.line < last_line).then(|| (pa, doc.ed.model.position_of(b), Some(i) == wb.find.current))
             })
             .collect()
     } else {
@@ -555,7 +763,7 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
     };
     let _lang = doc.language.clone();
     let model_lines = line_count;
-    let line_depths: Vec<u32> = (first..last).map(|l| doc.bracket_depth(l)).collect();
+    let line_depths: Vec<u32> = (first..last).map(|r| doc.bracket_depth(view.row(r).line)).collect();
     // Indent guides: each line's indent in columns; blank lines take the next non-blank line's,
     // so guides run through the empty lines of a block.
     let guide_level = |l: usize| -> usize {
@@ -587,24 +795,63 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
         })
         .flatten();
     let cursor_line = if doc.ed.selections.len() == 1 { doc.ed.primary().head.line } else { usize::MAX };
-    for line in first..last {
-        let y = rect.min.y + line as f32 * lh - doc.scroll.y;
+    let all_tp = tp;
+    let decos: Vec<super::document::Decoration> = doc.decorations.iter().filter(|d| d.start.line < last_line && d.end.line >= first_line).cloned().collect();
+    let over_gutter = ui.rect_contains_pointer(Rect::from_min_max(rect.min, pos2(lay.text_left, rect.max.y)));
+    for ri in first..last {
+        let row = view.row(ri);
+        let line = row.line;
+        let y = rect.min.y + ri as f32 * lh - doc.scroll.y;
         let text = doc.ed.model.line(line);
         let (disp, tmap) = expand_tabs(&text, tab, stop_after);
         // Inlay hints push the text right: boundaries (selections, squiggles) move with them.
-        let mut hint_at: Vec<(usize, &str)> = doc.inlay.iter().filter(|h| h.0 == line).map(|h| (vcol(&tmap, h.1), h.2.as_str())).collect();
+        let line_decos: Vec<&super::document::Decoration> = decos.iter().filter(|d| d.start.line <= line && d.end.line >= line).collect();
+        let attached = |col: usize, text: &str| {
+            line_decos.iter().find_map(|d| {
+                let at = |p: Position, a: &'_ Option<super::document::Attachment>| a.clone().filter(|a| p == Position::new(line, col) && a.text == text);
+                at(d.start, &d.before).or_else(|| at(d.end, &d.after))
+            })
+        };
+        let mut hint_at: Vec<(usize, &str, Option<super::document::Attachment>)> =
+            doc.inlay.iter().filter(|h| h.0 == line).map(|h| (vcol(&tmap, h.1), h.2.as_str(), attached(h.1, &h.2))).collect();
         hint_at.sort_by_key(|h| h.0);
         let map: Vec<usize> =
             if hint_at.is_empty() { tmap.clone() } else { tmap.iter().enumerate().map(|(c, v)| v + doc.hint_shift(line, c, false)).collect() };
         let is_cursor_line = sels.iter().any(|s| s.head.line == line);
         // Current line highlight.
-        if is_cursor_line && primary.is_empty() && sels.len() == 1 {
+        if line_highlight && is_cursor_line && primary.is_empty() && sels.len() == 1 {
             painter.rect_filled(Rect::from_min_max(pos2(lay.deco_left, y), pos2(lay.content.max.x, y + lh)), 0.0, pal.line_highlight);
         }
         if debug_line.as_ref().map(|(p, l)| doc.path.as_deref() == Some(p.as_path()) && *l == line).unwrap_or(false) {
             painter.rect_filled(Rect::from_min_max(pos2(lay.deco_left, y), pos2(lay.content.max.x, y + lh)), 0.0, pal.stack_frame);
         }
-        let x0 = lay.text_left - doc.scroll.x;
+        let line_x = lay.text_left - doc.scroll.x;
+        // Every row of a wrapped line draws the whole line, shifted, and shows only its part.
+        let x0 = line_x + (row.indent as f32 - row.start as f32) * cw;
+        let tp = if row.is_first() && row.is_last() {
+            all_tp.clone()
+        } else {
+            let right = if row.is_last() { f32::INFINITY } else { x0 + row.end as f32 * cw };
+            all_tp.with_clip_rect(all_tp.clip_rect().intersect(Rect::from_min_max(pos2(x0 + row.start as f32 * cw, y), pos2(right, y + lh))))
+        };
+        // Backgrounds and borders extensions put on ranges.
+        let deco_span = |d: &super::document::Decoration| {
+            let a = if d.start.line == line { vcol(&map, d.start.col) } else { 0 };
+            let b = if d.end.line == line { vcol(&map, d.end.col) } else { map.last().copied().unwrap_or(0) };
+            (a, b.max(a))
+        };
+        for d in line_decos.iter().filter(|d| d.background.is_some() || d.border.is_some()) {
+            let (a, b) = deco_span(d);
+            let (left, right) = if d.whole_line { (lay.deco_left, lay.content.max.x) } else { (x0 + a as f32 * cw, x0 + b as f32 * cw) };
+            let r = Rect::from_min_max(pos2(left, y), pos2(right, y + lh));
+            let p = if d.whole_line { &painter } else { &tp };
+            if r.width() > 0.0 {
+                p.rect_filled(r, 0.0, d.background.unwrap_or(Color32::TRANSPARENT));
+                if let Some(c) = d.border {
+                    p.rect_stroke(r.shrink2(vec2(0.0, 0.5)), 0.0, Stroke::new(1.0_f32, c), egui::StrokeKind::Inside);
+                }
+            }
+        }
         // Find matches.
         for (a, b, cur) in &find_vis {
             if a.line <= line && b.line >= line {
@@ -651,10 +898,10 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
         let mut g = tab;
         while g <= indent && tab > 0 {
             let col = g - tab;
-            let gx = (x0 + col as f32 * cw).round() + 0.5;
+            let gx = (line_x + col as f32 * cw).round() + 0.5;
             if gx > lay.text_left - 1.0 {
                 let active = active_guide.map(|(c, a, b)| c == col && line >= a && line <= b).unwrap_or(false);
-                tp.vline(gx, y..=y + lh, Stroke::new(1.0_f32, if active { pal.indent_guide_active } else { pal.indent_guide }));
+                all_tp.vline(gx, y..=y + lh, Stroke::new(1.0_f32, if active { pal.indent_guide_active } else { pal.indent_guide }));
             }
             g += tab;
         }
@@ -675,7 +922,7 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
             }
         }
         // Text with token colors.
-        let mut depth = line_depths[line - first];
+        let mut depth = line_depths[ri - first];
         let model = &doc.ed.model;
         let toks = doc.tokens.tokens(line, model_lines, &|i| model.line(i)).to_vec();
         let mut job = egui::text::LayoutJob::default();
@@ -690,7 +937,7 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
             let b = vcol(&tmap, t.end).min(chars.len());
             if a < b {
                 colors[a..b].fill((c, it));
-                if t.scope.contains("string") || t.scope.contains("comment") {
+                if rustide_syntax::is_text(t.scope) {
                     quoted[a..b].fill(true);
                 }
             }
@@ -715,11 +962,31 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
                 }
             }
         }
+        for d in &line_decos {
+            let a = if d.start.line == line { vcol(&tmap, d.start.col) } else { 0 }.min(chars.len());
+            let b = if d.end.line == line { vcol(&tmap, d.end.col) } else { chars.len() }.min(chars.len());
+            for c in colors.get_mut(a..b.max(a)).into_iter().flatten() {
+                c.0 = d.color.unwrap_or(c.0);
+                c.1 |= d.italic;
+                if let Some(o) = d.opacity {
+                    c.0 = c.0.gamma_multiply(o);
+                }
+            }
+        }
         let hint_fmt = egui::TextFormat { font_id: font.clone(), color: pal.inlay_fg, background: pal.inlay_bg, ..Default::default() };
         let (mut i, mut hk) = (0, 0);
         loop {
             while hk < hint_at.len() && hint_at[hk].0 <= i {
-                job.append(hint_at[hk].1, 0.0, hint_fmt.clone());
+                let fmt = match &hint_at[hk].2 {
+                    Some(a) => egui::TextFormat {
+                        color: a.color.unwrap_or(pal.inlay_fg),
+                        background: a.background.unwrap_or(Color32::TRANSPARENT),
+                        italics: a.italic,
+                        ..hint_fmt.clone()
+                    },
+                    None => hint_fmt.clone(),
+                };
+                job.append(hint_at[hk].1, 0.0, fmt);
                 hk += 1;
             }
             if i >= chars.len() {
@@ -742,11 +1009,65 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
             text_w = galley.size().x;
             tp.galley(pos2(x0, gy), galley, pal.editor_fg);
         }
-        // Blame of the cursor line, while the blame matches this version of the text.
-        if line == cursor_line && doc.blame.0 == doc.version() {
-            if let Some(b) = doc.blame.1.get(line).and_then(super::blame::label) {
-                tp.text(pos2(x0 + text_w + cw * 3.0, y + lh / 2.0), Align2::LEFT_CENTER, b, font.clone(), pal.inlay_fg);
+        for d in line_decos.iter().filter(|d| d.underline || d.strike) {
+            let (a, b) = deco_span(d);
+            let xs = x0 + a as f32 * cw..=x0 + b as f32 * cw;
+            let stroke = Stroke::new(1.0_f32, d.color.unwrap_or(pal.editor_fg));
+            if d.underline {
+                tp.hline(xs.clone(), y + lh - 2.5, stroke);
             }
+            if d.strike {
+                tp.hline(xs, y + lh / 2.0, stroke);
+            }
+        }
+        // Texts extensions attach at the end of the line.
+        if row.is_last() {
+            let len = doc.ed.model.line_len_chars(line);
+            let end = |p: Position| p.line == line && p.col >= len;
+            for a in line_decos.iter().flat_map(|d| [d.before.as_ref().filter(|_| end(d.start)), d.after.as_ref().filter(|_| end(d.end))].into_iter().flatten())
+            {
+                let fmt = egui::TextFormat {
+                    font_id: font.clone(),
+                    color: a.color.unwrap_or(pal.inlay_fg),
+                    background: a.background.unwrap_or(Color32::TRANSPARENT),
+                    italics: a.italic,
+                    ..Default::default()
+                };
+                let g = ui.fonts(|f| f.layout_job(egui::text::LayoutJob::single_section(a.text.clone(), fmt)));
+                let w = g.size().x;
+                tp.galley(pos2(x0 + text_w, y + (lh - g.size().y) / 2.0), g, pal.inlay_fg);
+                text_w += w;
+            }
+        }
+        // Blame of the cursor line, while the blame matches this version of the text.
+        if row.is_last() && line == cursor_line && doc.blame.0 == doc.version() {
+            if let Some(b) = doc.blame.1.get(line).and_then(super::blame::label) {
+                tp.text(
+                    pos2(x0 + text_w + cw * if doc.folds.contains_key(&line) { 6.0 } else { 3.0 }, y + lh / 2.0),
+                    Align2::LEFT_CENTER,
+                    b,
+                    FontId::proportional(wb.font_size * 0.9),
+                    pal.inlay_fg.gamma_multiply(0.75),
+                );
+            }
+        }
+        // Folding: "⋯" after a folded header; arrows in the margin while the mouse is over it.
+        let folded = doc.folds.contains_key(&line);
+        if folded && row.is_last() {
+            let chip = Rect::from_min_size(pos2(x0 + text_w + cw, y + lh * 0.2), vec2(cw * 2.4, lh * 0.6));
+            tp.rect_filled(chip, 4.0, pal.surface);
+            for k in -1..=1 {
+                tp.circle_filled(pos2(chip.center().x + k as f32 * 5.0, chip.center().y), 1.3, pal.desc);
+            }
+        }
+        if row.is_first() && (folded || (over_gutter && can_fold(&doc.ed.model, line, tab))) {
+            let c = pos2(lay.deco_left + 13.0, y + lh / 2.0);
+            let hot = ui.input(|i| i.pointer.hover_pos()).is_some_and(|p| fold_x.contains(&p.x) && (y..y + lh).contains(&p.y));
+            if hot {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            let icon = if folded { Icon::ChevronRight } else { Icon::ChevronDown };
+            icons::paint(&painter, Rect::from_center_size(c, vec2(13.0, 13.0)), icon, if hot { pal.fg } else { pal.desc });
         }
         // Diagnostics squiggles.
         for d in &doc.diagnostics {
@@ -782,6 +1103,10 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
             pts.push(pos2(xb, base));
             tp.add(egui::Shape::line(pts, Stroke::new(1.0_f32, col)));
         }
+        // What follows belongs to the line, not to each of its rows.
+        if !row.is_first() {
+            continue;
+        }
         // Line number.
         let num = if relative_numbers && !is_cursor_line { (line as isize - primary.head.line as isize).unsigned_abs() } else { line + 1 };
         painter.text(
@@ -801,7 +1126,22 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
         } else
         // Breakpoints and the current debug frame.
         if breakpoints.contains(&line) {
-            painter.circle_filled(pos2(lay.glyph_left + 9.0, y + lh / 2.0), (lh * 0.28).min(5.0), pal.breakpoint);
+            let c = pos2(lay.glyph_left + 9.0, y + lh / 2.0);
+            let r = (lh * 0.28).min(5.0);
+            match bp_kinds.get(&line) {
+                // A log point is a diamond; a breakpoint with a condition carries a small bar.
+                Some(o) if !o.log_message.is_empty() => {
+                    let pts = vec![pos2(c.x, c.y - r - 1.0), pos2(c.x + r + 1.0, c.y), pos2(c.x, c.y + r + 1.0), pos2(c.x - r - 1.0, c.y)];
+                    painter.add(egui::Shape::convex_polygon(pts, pal.breakpoint, Stroke::NONE));
+                }
+                Some(_) => {
+                    painter.circle_filled(c, r, pal.breakpoint);
+                    painter.rect_filled(Rect::from_center_size(c, vec2(r * 1.1, 1.6)), 0.0, pal.editor_bg);
+                }
+                None => {
+                    painter.circle_filled(c, r, pal.breakpoint);
+                }
+            }
         }
         if debug_line.as_ref().map(|(p, l)| doc.path.as_deref() == Some(p.as_path()) && *l == line).unwrap_or(false) {
             let cx = lay.glyph_left + 9.0;
@@ -816,9 +1156,9 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
     // Hover dot for breakpoints in the glyph margin.
     if let Some(p) = gutter.hover_pos() {
         if p.x < lay.glyph_left + 18.0 {
-            let line = ((p.y - rect.min.y + doc.scroll.y) / lh).floor() as usize;
-            if line < line_count && !breakpoints.contains(&line) {
-                let y = rect.min.y + line as f32 * lh - doc.scroll.y;
+            let row = ((p.y - rect.min.y + doc.scroll.y) / lh).floor() as usize;
+            if row < rows && !breakpoints.contains(&view.row(row).line) {
+                let y = rect.min.y + view.first_row(view.row(row).line) as f32 * lh - doc.scroll.y;
                 painter.circle_filled(pos2(lay.glyph_left + 9.0, y + lh / 2.0), (lh * 0.28).min(5.0), pal.breakpoint.gamma_multiply(0.4));
             }
         }
@@ -826,10 +1166,10 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
     // Rulers.
     for r in &rulers {
         let x = lay.text_left - doc.scroll.x + *r as f32 * cw;
-        tp.vline(x, rect.y_range(), Stroke::new(1.0_f32, pal.indent_guide));
+        all_tp.vline(x, rect.y_range(), Stroke::new(1.0_f32, pal.indent_guide));
     }
     // Source control gutter (quick diff).
-    for h in &doc.hunks {
+    for h in doc.hunks.iter().filter(|_| diff_marks) {
         let kind = h.kind();
         let (a, b) = (h.new_start, h.new_start + h.new_len);
         let col = match kind {
@@ -838,17 +1178,17 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
             rustide_text::diff::HunkKind::Deleted => pal.gutter_deleted,
         };
         if kind == rustide_text::diff::HunkKind::Deleted {
-            let y = rect.min.y + a as f32 * lh - doc.scroll.y;
+            let y = rect.min.y + view.first_row(a) as f32 * lh - doc.scroll.y;
             painter.add(egui::Shape::convex_polygon(
                 vec![pos2(lay.deco_left, y - 4.0), pos2(lay.deco_left + 5.0, y), pos2(lay.deco_left, y + 4.0)],
                 col,
                 Stroke::NONE,
             ));
         } else {
-            let y0 = rect.min.y + a as f32 * lh - doc.scroll.y;
-            let y1 = rect.min.y + b as f32 * lh - doc.scroll.y;
+            let y0 = rect.min.y + view.first_row(a) as f32 * lh - doc.scroll.y;
+            let y1 = (rect.min.y + view.first_row(b) as f32 * lh - doc.scroll.y).max(y0 + if view.is_hidden(a) { 0.0 } else { lh });
             if y1 >= rect.min.y && y0 <= rect.max.y {
-                painter.rect_filled(Rect::from_min_max(pos2(lay.deco_left + 1.0, y0), pos2(lay.deco_left + 4.0, y1)), 0.0, col);
+                painter.rect_filled(Rect::from_min_max(pos2(lay.deco_left + 1.0, y0), pos2(lay.deco_left + 4.0, y1)), 1.5, col);
             }
         }
     }
@@ -856,27 +1196,26 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
     if (focused || wb.screenshot.is_some()) && blink_on {
         for s in &sels {
             let line = s.head.line;
-            if line < first || line >= last {
+            if line < first_line || line >= last_line {
                 continue;
             }
-            let text = doc.ed.model.line(line);
-            let x = lay.text_left - doc.scroll.x + doc.cursor_vcol(s.head.line, &text, s.head.col) as f32 * cw;
-            let y = rect.min.y + line as f32 * lh - doc.scroll.y;
+            let (x, y) = cursor_at(doc, &view, s.head, cw);
+            let (x, y) = (lay.text_left + x, rect.min.y + y as f32 * lh - doc.scroll.y);
             let r = match cursor_style.as_str() {
                 "block" => Rect::from_min_size(pos2(x, y), vec2(cw, lh)),
                 "underline" => Rect::from_min_size(pos2(x, y + lh - 2.0), vec2(cw, 2.0)),
                 _ => Rect::from_min_size(pos2(x, y), vec2(2.0, lh)),
             };
-            tp.rect_filled(r, 0.0, pal.cursor);
+            all_tp.rect_filled(r, 0.0, pal.cursor);
         }
     }
     // Sticky scroll: the header lines of the blocks the top visible line sits in, pinned on top.
     let mut sticky_jump: Option<usize> = None;
     if sticky_on && first > 0 && tab > 0 {
         let mut heads: Vec<usize> = Vec::new();
-        let mut lvl = guide_level(first);
-        let mut l = first;
-        while l > 0 && lvl > 0 && first - l < 3000 {
+        let mut lvl = guide_level(first_line);
+        let mut l = first_line;
+        while l > 0 && lvl > 0 && first_line - l < 3000 {
             l -= 1;
             let t = doc.ed.model.line(l);
             let Some(n) = leading_cols(&t, tab) else { continue };
@@ -920,7 +1259,7 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
                 i = j;
             }
             let galley = ui.fonts(|f| f.layout_job(job));
-            tp.galley(pos2(x0, y + (lh - galley.size().y) / 2.0), galley, pal.editor_fg);
+            all_tp.galley(pos2(x0, y + (lh - galley.size().y) / 2.0), galley, pal.editor_fg);
             if resp.clicked() {
                 sticky_jump = Some(h);
             }
@@ -936,23 +1275,24 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
         }
     }
     if let Some(h) = sticky_jump {
-        doc.scroll.y = h as f32 * lh;
+        doc.scroll.y = view.first_row(h) as f32 * lh;
     }
     // Minimap: 1px per char, 2px per line, colored by token (VS Code renders characters).
     if let Some(mm) = lay.minimap {
         painter.rect_filled(mm, 0.0, pal.minimap_bg);
         let row_h = 2.0f32;
-        let total_h = line_count as f32 * row_h;
+        let total_h = rows as f32 * row_h;
         let visible_rows = (mm.height() / row_h) as usize;
         // Scroll the minimap with the editor when the file is taller than it.
         let ratio = if max_y > 0.0 { doc.scroll.y / max_y } else { 0.0 };
-        let mm_first = if line_count > visible_rows { ((line_count - visible_rows) as f32 * ratio) as usize } else { 0 };
+        let mm_first = if rows > visible_rows { ((rows - visible_rows) as f32 * ratio) as usize } else { 0 };
         let model = &doc.ed.model;
-        for (k, line) in (mm_first..(mm_first + visible_rows).min(line_count)).enumerate() {
+        for (k, row) in (mm_first..(mm_first + visible_rows).min(rows)).map(|r| view.row(r)).enumerate() {
+            let line = row.line;
             let y = mm.min.y + k as f32 * row_h;
             let text = model.line(line);
             let toks = doc.tokens.tokens(line, model_lines, &|i| model.line(i)).to_vec();
-            let chars: Vec<char> = text.chars().take(120).collect();
+            let chars: Vec<char> = text.chars().take(row.end).take(row.start.saturating_add(minimap_columns)).collect();
             let mut col_of = vec![pal.editor_fg; chars.len()];
             for t in &toks {
                 let c = wb.theme.token_style(t.scope).and_then(|r| r.foreground).map(style::c).unwrap_or(pal.editor_fg);
@@ -961,8 +1301,8 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
                     col_of[a..b].fill(c);
                 }
             }
-            let mut x = 0usize;
-            let mut i = 0;
+            let mut x = row.indent;
+            let mut i = row.start.min(chars.len());
             while i < chars.len() {
                 if chars[i].is_whitespace() {
                     x += if chars[i] == '\t' { tab } else { 1 };
@@ -1005,6 +1345,10 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
         let t = if max_y > 0.0 { doc.scroll.y / max_y } else { 0.0 };
         let thumb = Rect::from_min_size(pos2(sb.min.x, sb.min.y + t * (sb.height() - h)), vec2(sb.width(), h));
         let sresp = ui.interact(sb, egui::Id::new(("vscroll", gi)), Sense::click_and_drag());
+        for (d, col) in doc.decorations.iter().filter_map(|d| Some((d, d.ruler?))) {
+            let y = sb.min.y + d.start.line as f32 / line_count.max(1) as f32 * sb.height();
+            painter.rect_filled(Rect::from_min_size(pos2(sb.min.x + 1.0, y), vec2(4.0, 3.0)), 0.0, col);
+        }
         for d in &doc.diagnostics {
             let y = sb.min.y + d.range.start.0 as f32 / line_count.max(1) as f32 * sb.height();
             let col = if d.severity == DSev::Error {
@@ -1019,7 +1363,11 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
         let cy = sb.min.y + primary.head.line as f32 / line_count.max(1) as f32 * sb.height();
         painter.hline(sb.x_range(), cy, Stroke::new(2.0_f32, pal.cursor.gamma_multiply(0.6)));
         if max_y > 0.0 {
-            painter.rect_filled(thumb, 0.0, if sresp.dragged() || sresp.hovered() { pal.scrollbar.gamma_multiply(1.4) } else { pal.scrollbar });
+            painter.rect_filled(
+                thumb.shrink2(vec2(3.0, 2.0)),
+                4.0,
+                if sresp.dragged() || sresp.hovered() { pal.scrollbar.gamma_multiply(1.4) } else { pal.scrollbar },
+            );
         }
         if sresp.dragged() {
             doc.scroll.y = (doc.scroll.y + sresp.drag_delta().y / (sb.height() - h).max(1.0) * max_y).clamp(0.0, max_y);
@@ -1031,9 +1379,8 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
     }
     // Popups anchored at the cursor.
     let cursor_screen = {
-        let h = primary.head;
-        let text = doc.ed.model.line(h.line);
-        pos2(lay.text_left - doc.scroll.x + doc.cursor_vcol(h.line, &text, h.col) as f32 * cw, rect.min.y + (h.line + 1) as f32 * lh - doc.scroll.y)
+        let (x, row) = cursor_at(doc, &view, primary.head, cw);
+        pos2(lay.text_left + x, rect.min.y + (row + 1) as f32 * lh - doc.scroll.y)
     };
     if active_group {
         wb.cursor_screen = Some(cursor_screen);
@@ -1043,13 +1390,79 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
         editor_input(wb, ui, id);
     }
     // Find widget overlay.
+    if wb.docs.get_mut(&id).is_some_and(|d| d.tokens.pending()) {
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(8));
+    }
     if active_group && wb.find.visible {
         find_widget(wb, ui, rect, lay.content.max.x - 10.0, id);
     }
     completion_widget(wb, ui, id);
     hover_widget(wb, ui, id);
     signature_widget(wb, ui, id);
+    resp.context_menu(|ui| text_menu(wb, ui, id));
     wb.actions.extend(actions);
+}
+
+/// The menu of a right click on the text.
+fn text_menu(wb: &mut Workbench, ui: &mut egui::Ui, id: u64) {
+    wb.hover = None;
+    wb.hover_probe = None;
+    let groups: [&[(&str, &str)]; 4] = [
+        &[
+            ("Ir para a definição", "editor.action.revealDefinition"),
+            ("Ir para a definição do tipo", "editor.action.goToTypeDefinition"),
+            ("Ir para as implementações", "editor.action.goToImplementation"),
+            ("Ir para as referências", "editor.action.goToReferences"),
+        ],
+        &[
+            ("Renomear símbolo", "editor.action.rename"),
+            ("Formatar documento", "editor.action.formatDocument"),
+            ("Correção rápida...", "editor.action.quickFix"),
+        ],
+        &[("Recortar", "editor.action.clipboardCutAction"), ("Copiar", "editor.action.clipboardCopyAction"), ("Colar", "editor.action.clipboardPasteAction")],
+        &[("Paleta de comandos...", "workbench.action.showCommands")],
+    ];
+    ui.set_min_width(250.0);
+    let mut run: Option<(String, Option<serde_json::Value>)> = None;
+    let entries = wb.ext_menu(ui.ctx(), "editor/context", &|k| (k == "editorTextFocus" || k == "editorFocus").then(|| "true".into()));
+    for (i, g) in groups.iter().enumerate() {
+        if i == 3 && !entries.is_empty() {
+            if let Some(c) = super::ext_ui::menu_ui(ui, &entries) {
+                let file = wb.docs.get(&id).and_then(|d| d.path.clone());
+                run = Some((c, file.map(|f| serde_json::json!([{ "$file": f }]))));
+            }
+        }
+        if i > 0 {
+            ui.separator();
+        }
+        for (label, cmd) in g.iter() {
+            let keys = match *cmd {
+                "editor.action.clipboardCutAction" => Some("Ctrl+X".to_string()),
+                "editor.action.clipboardCopyAction" => Some("Ctrl+C".into()),
+                "editor.action.clipboardPasteAction" => Some("Ctrl+V".into()),
+                c => wb.keybindings.label_for(c),
+            };
+            let keys = keys.map(|k| if cfg!(target_os = "macos") { k.replace("Ctrl+", "Cmd+") } else { k });
+            if ui.add(egui::Button::new(crate::i18n::t(label)).shortcut_text(keys.unwrap_or_default())).clicked() {
+                run = Some((cmd.to_string(), None));
+                ui.close_menu();
+            }
+        }
+    }
+    if let Some((c, args)) = run {
+        // The palette takes the focus; everything else goes on in the text.
+        wb.editor_focus_request = c != "workbench.action.showCommands";
+        wb.actions.push(Action::Run(c, args));
+    }
+}
+
+/// Where the cursor at `p` is drawn: x from the left of the text, and its row.
+fn cursor_at(doc: &super::document::Document, view: &super::view_map::ViewMap, p: Position, cw: f32) -> (f32, usize) {
+    let text = doc.ed.model.line(p.line);
+    let v = doc.cursor_vcol(p.line, &text, p.col);
+    let r = view.row_of(p.line, v);
+    let row = view.row(r);
+    ((v.saturating_sub(row.start) + row.indent) as f32 * cw - doc.scroll.x, r)
 }
 
 impl Workbench {
@@ -1090,7 +1503,7 @@ fn editor_input(wb: &mut Workbench, ui: &mut egui::Ui, id: u64) {
                 } else if c == ')' {
                     wb.signature = None;
                 }
-                if c.is_alphanumeric() || c == '_' || c == '.' || c == ':' {
+                if c.is_alphanumeric() || c == '_' || super::ext_ui::suggests_on(wb.ext_host.as_ref(), &doc.language, c) {
                     typed_trigger = true;
                 } else {
                     wb.completion = None;
@@ -1121,12 +1534,12 @@ fn editor_input(wb: &mut Workbench, ui: &mut egui::Ui, id: u64) {
                         }
                         Key::Enter | Key::Tab => {
                             let items = cmp.items.clone();
-                            let anchor = cmp.anchor;
+                            let (anchor, tail) = (cmp.anchor, cmp.tail);
                             let sel = cmp.selected;
                             let prefix = current_prefix(doc, anchor);
                             let f = filtered(&items, &prefix);
                             if let Some(&i) = f.get(sel) {
-                                accept_completion(doc, &items[i], anchor);
+                                accept_completion(doc, &items[i], anchor, tail);
                             }
                             wb.completion = None;
                             changed_line = Some(changed_line.unwrap_or(usize::MAX).min(before_line));
@@ -1147,6 +1560,7 @@ fn editor_input(wb: &mut Workbench, ui: &mut egui::Ui, id: u64) {
                         } else {
                             doc.ed.move_left(s)
                         }
+                        doc.skip_folds(false, s)
                     }
                     Key::ArrowRight if !m.alt => {
                         if word {
@@ -1154,17 +1568,18 @@ fn editor_input(wb: &mut Workbench, ui: &mut egui::Ui, id: u64) {
                         } else {
                             doc.ed.move_right(s)
                         }
+                        doc.skip_folds(true, s)
                     }
-                    Key::ArrowUp if !m.alt && !m.ctrl => doc.ed.move_vertical(-1, s),
-                    Key::ArrowDown if !m.alt && !m.ctrl => doc.ed.move_vertical(1, s),
+                    Key::ArrowUp if !m.alt && !m.ctrl => doc.move_rows(-1, s),
+                    Key::ArrowDown if !m.alt && !m.ctrl => doc.move_rows(1, s),
                     Key::ArrowUp if m.ctrl && !m.alt && !s => doc.scroll.y = (doc.scroll.y - wb.line_height).max(0.0),
                     Key::ArrowDown if m.ctrl && !m.alt && !s => doc.scroll.y += wb.line_height,
                     Key::PageUp => {
-                        doc.ed.move_vertical(-page, s);
+                        doc.move_rows(-page, s);
                         doc.scroll.y = (doc.scroll.y - page as f32 * wb.line_height).max(0.0);
                     }
                     Key::PageDown => {
-                        doc.ed.move_vertical(page, s);
+                        doc.move_rows(page, s);
                         doc.scroll.y += page as f32 * wb.line_height;
                     }
                     Key::Home => {
@@ -1251,10 +1666,14 @@ fn editor_input(wb: &mut Workbench, ui: &mut egui::Ui, id: u64) {
         let keep = wb.completion.as_ref().map(|c| c.doc == id && c.anchor == anchor).unwrap_or(false);
         let at_dot = wb.docs.get(&id).map(|d| {
             let h = d.ed.primary().head;
-            d.ed.model.line(h.line).chars().nth(h.col.wrapping_sub(1)).map(|c| c == '.' || c == ':').unwrap_or(false)
+            d.ed.model.line(h.line).chars().nth(h.col.wrapping_sub(1)).is_some_and(|c| super::ext_ui::suggests_on(wb.ext_host.as_ref(), &d.language, c))
         });
-        if !keep || at_dot == Some(true) {
+        if at_dot == Some(true) {
             wb.request_completion(id);
+        } else if !keep {
+            let wait = Duration::from_millis(wb.settings.usize_for("editor.quickSuggestionsDelay", None, 10).min(5000) as u64);
+            wb.suggest_due = Some((id, Instant::now() + wait));
+            ui.ctx().request_repaint_after(wait);
         }
         if let Some(c) = wb.completion.as_mut() {
             c.selected = 0;
@@ -1283,23 +1702,34 @@ pub fn filtered(items: &[CompletionItem], prefix: &str) -> Vec<usize> {
     v.into_iter().map(|(_, i)| i).take(200).collect()
 }
 
-fn accept_completion(doc: &mut super::document::Document, item: &CompletionItem, anchor: Position) {
+fn accept_completion(doc: &mut super::document::Document, item: &CompletionItem, anchor: Position, tail: usize) {
     let h = doc.ed.primary().head;
     let (start, end) = match &item.range {
         Some(r) if r.start.0 == h.line => {
             let line = doc.ed.model.line(h.line);
-            (Position::new(h.line, rustide_rpc::utf16_to_char(&line, r.start.1)), h)
+            // What the range takes after the cursor goes too, wherever typing left it.
+            let end = if r.end.0 == h.line { rustide_rpc::utf16_to_char(&line, r.end.1).saturating_sub(tail) } else { 0 };
+            (Position::new(h.line, rustide_rpc::utf16_to_char(&line, r.start.1).min(h.col)), doc.ed.model.clamp(Position::new(h.line, h.col + end)))
         }
         _ => (anchor, h),
     };
-    let a = doc.ed.model.offset_of(start);
-    let b = doc.ed.model.offset_of(end);
-    let (text, fields) = if item.snippet {
-        insert_snippet_text(doc, start.line, &item.insert_text)
+    if item.snippet {
+        insert_snippet(doc, start, end, &item.insert_text);
     } else {
         let n = item.insert_text.chars().count();
-        (item.insert_text.clone(), vec![(n, n)])
-    };
+        put_text(doc, start, end, item.insert_text.clone(), vec![(n, n)]);
+    }
+}
+
+/// Puts a snippet in place of `start..end` with the cursor on its first field.
+pub fn insert_snippet(doc: &mut super::document::Document, start: Position, end: Position, body: &str) {
+    let (text, fields) = insert_snippet_text(doc, start.line, body);
+    put_text(doc, start, end, text, fields);
+}
+
+fn put_text(doc: &mut super::document::Document, start: Position, end: Position, text: String, fields: Vec<(usize, usize)>) {
+    let a = doc.ed.model.offset_of(start);
+    let b = doc.ed.model.offset_of(end);
     doc.ed.replace_ranges(vec![(a, b, text.clone())]);
     // Offsets are bytes; fields are char ranges inside the inserted text.
     let byte = |c: usize| a + text.char_indices().nth(c).map(|(i, _)| i).unwrap_or(text.len());
@@ -1372,6 +1802,18 @@ pub fn insert_snippet_text(doc: &super::document::Document, line: usize, body: &
     let at = |c: usize| map.get(c).copied().unwrap_or(count);
     (out, fields.into_iter().map(|(s, e)| (at(s), at(e))).collect())
 }
+/// The icon of a language server `CompletionItemKind`.
+fn completion_kind(k: u64) -> super::outline::Kind {
+    use super::outline::Kind;
+    match k {
+        2..=4 => Kind::Function,
+        7 | 8 | 13 | 22 | 25 => Kind::Type,
+        9 | 17 | 19 => Kind::Module,
+        5 | 6 | 10 | 12 | 20 | 21 => Kind::Constant,
+        _ => Kind::Heading,
+    }
+}
+
 fn completion_widget(wb: &mut Workbench, ui: &mut egui::Ui, id: u64) {
     let Some(cmp) = &wb.completion else { return };
     if cmp.doc != id {
@@ -1389,42 +1831,43 @@ fn completion_widget(wb: &mut Workbench, ui: &mut egui::Ui, id: u64) {
     let items = cmp.items.clone();
     let mut accept: Option<usize> = None;
     egui::Area::new(egui::Id::new("suggest")).fixed_pos(pos).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
-        egui::Frame::NONE.fill(pal.widget_bg).stroke(Stroke::new(1.0_f32, pal.widget_border)).corner_radius(style::RADIUS_CONTROL).show(ui, |ui| {
-            ui.set_width(430.0);
-            let row = 22.0;
-            let visible = 12usize;
-            let start = selected.saturating_sub(visible - 1);
-            for (k, &i) in idx.iter().enumerate().skip(start).take(visible) {
-                let it = &items[i];
-                let (r, resp) = ui.allocate_exact_size(vec2(430.0, row), Sense::click());
-                super::a11y::name(&resp, egui::WidgetType::Button, it.label.clone());
-                if k == selected {
-                    ui.painter().rect_filled(r, 0.0, pal.list_active);
-                } else if resp.hovered() {
-                    ui.painter().rect_filled(r, 0.0, pal.list_hover);
+        egui::Frame::NONE.fill(pal.widget_bg).stroke(Stroke::new(1.0_f32, pal.widget_border)).corner_radius(style::RADIUS_CONTROL).inner_margin(4).show(
+            ui,
+            |ui| {
+                ui.set_width(430.0);
+                ui.spacing_mut().item_spacing.y = 0.0;
+                let row = 24.0;
+                let visible = 12usize;
+                let start = selected.saturating_sub(visible - 1);
+                for (k, &i) in idx.iter().enumerate().skip(start).take(visible) {
+                    let it = &items[i];
+                    let (r, resp) = ui.allocate_exact_size(vec2(430.0, row), Sense::click());
+                    super::a11y::name(&resp, egui::WidgetType::Button, it.label.clone());
+                    if k == selected {
+                        ui.painter().rect_filled(r, style::RADIUS_ROW, pal.list_active);
+                    } else if resp.hovered() {
+                        ui.painter().rect_filled(r, style::RADIUS_ROW, pal.list_hover);
+                    }
+                    let kind = completion_kind(it.kind);
+                    icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 14.0, r.center().y), vec2(15.0, 15.0)), kind.icon(), kind.color());
+                    ui.painter().text(pos2(r.min.x + 28.0, r.center().y), Align2::LEFT_CENTER, &it.label, FontId::monospace(13.0), pal.fg);
+                    if k == selected || resp.hovered() {
+                        // What it is, or its kind when the server sent no detail.
+                        let d: String =
+                            if it.detail.is_empty() { rustide_lsp::completion_kind_label(it.kind).into() } else { it.detail.chars().take(40).collect() };
+                        ui.painter().text(pos2(r.max.x - 6.0, r.center().y), Align2::RIGHT_CENTER, d, FontId::proportional(11.5), pal.desc);
+                    }
+                    if resp.clicked() {
+                        accept = Some(i);
+                    }
                 }
-                ui.painter().text(
-                    pos2(r.min.x + 6.0, r.center().y),
-                    Align2::LEFT_CENTER,
-                    rustide_lsp::completion_kind_label(it.kind),
-                    FontId::proportional(10.5),
-                    pal.list_highlight,
-                );
-                ui.painter().text(pos2(r.min.x + 58.0, r.center().y), Align2::LEFT_CENTER, &it.label, FontId::monospace(13.0), pal.fg);
-                if k == selected && !it.detail.is_empty() {
-                    let d: String = it.detail.chars().take(40).collect();
-                    ui.painter().text(pos2(r.max.x - 6.0, r.center().y), Align2::RIGHT_CENTER, d, FontId::proportional(11.5), pal.desc);
-                }
-                if resp.clicked() {
-                    accept = Some(i);
-                }
-            }
-        });
+            },
+        );
     });
     if let Some(i) = accept {
-        let anchor = wb.completion.as_ref().unwrap().anchor;
+        let (anchor, tail) = wb.completion.as_ref().map(|c| (c.anchor, c.tail)).unwrap();
         if let Some(doc) = wb.docs.get_mut(&id) {
-            accept_completion(doc, &items[i], anchor);
+            accept_completion(doc, &items[i], anchor, tail);
             doc.changed_from(anchor.line);
         }
         wb.completion = None;
@@ -1476,13 +1919,32 @@ fn signature_widget(wb: &mut Workbench, ui: &mut egui::Ui, id: u64) {
     );
 }
 
+/// A line of Markdown as plain text: links by their label, no marks, entities decoded.
+fn plain_markdown(line: &str) -> String {
+    let mut out = String::new();
+    let mut rest = line.trim_start_matches('#').trim_start_matches(|c| c == ' ' && line.starts_with('#'));
+    while let Some(i) = rest.find('[') {
+        let link = rest[i..].find("](").and_then(|m| Some((i + m, i + m + rest[i + m..].find(')')?)));
+        let Some((mid, end)) = link else { break };
+        out.push_str(rest[..i].trim_end_matches('!'));
+        out.push_str(&rest[i + 1..mid]);
+        rest = &rest[end + 1..];
+    }
+    out.push_str(rest);
+    let mut s = out.replace("**", "").replace('`', "");
+    for (from, to) in [("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&amp;", "&")] {
+        s = s.replace(from, to);
+    }
+    s
+}
+
 fn hover_widget(wb: &mut Workbench, ui: &mut egui::Ui, id: u64) {
     // Start a hover request when the mouse rested long enough.
     let delay = wb.settings.get("editor.hover.delay").as_u64().unwrap_or(300);
     if let Some((d, p, t, sp)) = wb.hover_probe {
         if d == id && t.elapsed() >= Duration::from_millis(delay) && wb.hover.as_ref().map(|h| h.pos != p).unwrap_or(true) {
             // Diagnostics under the mouse show right away; the language server adds its hover.
-            let diag_text: Vec<String> = wb
+            let mut diag_text: Vec<String> = wb
                 .docs
                 .get(&id)
                 .map(|doc| {
@@ -1497,6 +1959,12 @@ fn hover_widget(wb: &mut Workbench, ui: &mut egui::Ui, id: u64) {
                         .collect()
                 })
                 .unwrap_or_default();
+            if let Some(doc) = wb.docs.get(&id) {
+                let on = |d: &&super::document::Decoration| {
+                    !d.hover.is_empty() && (d.start <= p && p <= d.end || d.whole_line && (d.start.line..=d.end.line).contains(&p.line))
+                };
+                diag_text.extend(doc.decorations.iter().filter(on).map(|d| d.hover.clone()));
+            }
             wb.hover = Some(Hover { doc: id, text: diag_text.join("\n"), at: sp, pos: p });
             wb.request_hover(id, p);
         }
@@ -1525,7 +1993,7 @@ fn hover_widget(wb: &mut Workbench, ui: &mut egui::Ui, id: u64) {
                         } else if line.starts_with("---") {
                             ui.separator();
                         } else {
-                            ui.label(egui::RichText::new(line.replace("**", "").replace('`', "")).color(pal.fg));
+                            ui.label(egui::RichText::new(plain_markdown(line)).color(pal.fg));
                         }
                     }
                 });
@@ -1600,7 +2068,7 @@ fn find_widget(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, right: f32, id
                 let count = if wb.find.opts.query.is_empty() || wb.find.matches.is_empty() {
                     crate::i18n::t("Nenhum resultado").to_string()
                 } else {
-                    format!("{} of {}", wb.find.current.map(|c| c + 1).unwrap_or(0), wb.find.matches.len())
+                    crate::tf!("{} de {}", "{} of {}", wb.find.current.map(|c| c + 1).unwrap_or(0), wb.find.matches.len())
                 };
                 ui.label(egui::RichText::new(count).size(11.5).color(if wb.find.matches.is_empty() && !wb.find.opts.query.is_empty() {
                     pal.error
@@ -1723,7 +2191,7 @@ mod snippet_tests {
             filter_text: "fn".into(),
             snippet: true,
         };
-        accept_completion(&mut doc, &item, Position::new(0, 4));
+        accept_completion(&mut doc, &item, Position::new(0, 4), 6);
         assert_eq!(doc.ed.model.text(), "    fn nome() {\n        \n    }\n");
         let s = doc.ed.primary();
         assert_eq!((s.anchor, s.head), (Position::new(0, 7), Position::new(0, 11)));
@@ -1733,5 +2201,36 @@ mod snippet_tests {
         assert!(next_snippet_field(&mut doc));
         assert_eq!(doc.ed.primary().head, Position::new(1, 8));
         assert!(!next_snippet_field(&mut doc));
+    }
+
+    #[test]
+    fn the_range_of_an_item_replaces_what_is_after_the_cursor_too() {
+        let mut doc = super::super::document::Document::new(1, Some("a.json".into()), "{ \"no\": 1 }\n", "UTF-8", "json");
+        // Asked at column 4 (`"n|o"`), accepted after typing one more letter.
+        doc.ed.set_cursor(Position::new(0, 4), false);
+        doc.ed.type_text("a");
+        let item = CompletionItem {
+            label: "\"nome\"".into(),
+            kind: 10,
+            detail: String::new(),
+            insert_text: "\"nome\"".into(),
+            range: Some(rustide_lsp::Range { start: (0, 2), end: (0, 6) }),
+            sort_text: String::new(),
+            filter_text: "\"nome\"".into(),
+            snippet: false,
+        };
+        accept_completion(&mut doc, &item, Position::new(0, 3), 4);
+        assert_eq!(doc.ed.model.text(), "{ \"nome\": 1 }\n");
+    }
+
+    #[test]
+    fn markdown_of_a_hover_reads_as_text() {
+        for (md, text) in [
+            ("### Título **forte**", "Título forte"),
+            ("veja [MDN](https://x.y/a) e `Vec&lt;T&gt;`", "veja MDN e Vec<T>"),
+            ("a[0] = 1 &amp;&amp; b", "a[0] = 1 && b"),
+        ] {
+            assert_eq!(plain_markdown(md), text);
+        }
     }
 }

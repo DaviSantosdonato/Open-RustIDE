@@ -39,6 +39,8 @@ path = "src/main.rs"
 [dependencies]
 eframe = { version = "0.31.1", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
 rfd = "0.15"
+# Clipboard for extensions (env.clipboard); egui only writes it.
+arboard = { version = "3", default-features = false }
 rustide-update.workspace = true
 image = { version = "0.25", default-features = false, features = ["png", "ico"] }
 serde_json.workspace = true

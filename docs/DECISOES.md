@@ -29,17 +29,22 @@ Escolhidos para que quem vem de outro editor se sinta em casa desde o primeiro m
 | Busca em arquivos | até 20 000 resultados |
 | Terminal | 1 000 linhas de histórico |
 | Git | `git status -z -uall` com `GIT_OPTIONAL_LOCKS=0` (não trava o repositório de outros programas) |
-| Medidas da janela | barra lateral de ícones 48 px, barra de status 22 px, abas 35 px |
+| Medidas da janela | título 40 px, barra de ícones 52 px, abas 38 px, linhas de lista 24 px, barra de status 26 px |
 
 ## Visual
 
-Segue o [Open-Build](https://github.com/OpenWorld-lab/Open-Build): temas padrão **Open World Escuro** e **Open World Claro** com as cores de `brand/tokens.json`, cantos de 16/14/10/8 px, sombras da marca e fonte Segoe UI na interface. As cores de sintaxe também saem da paleta da marca. A logo (colchetes de código com um cursor ciano) é desenhada por código a partir de uma geometria só (`src/brand.rs`), então o ícone da janela, a barra de título e os arquivos exportados (`open-rustide --export-icon pasta`) são sempre idênticos.
+Segue o [Open-Build](https://github.com/OpenWorld-lab/Open-Build): temas padrão **Open World Escuro** e **Open World Claro** (mais o **Open World Meia-noite**, em preto puro) com as cores de `brand/tokens.json`, cantos de 16/14/10/8 px, sombras da marca e fonte Segoe UI na interface. As cores de sintaxe também saem da paleta da marca. A logo (colchetes de código com um cursor ciano) é desenhada por código a partir de uma geometria só (`src/brand.rs`), então o ícone da janela, a barra de título e os arquivos exportados (`open-rustide --export-icon pasta`) são sempre idênticos.
 
 ## Onde fazemos diferente de propósito
 
+- **Linhas da tela:** dobra e quebra de linha passam por um único mapa entre linhas do arquivo e linhas da tela (`src/workbench/view_map.rs`). Desenho, cliques, cursor, minimapa e rolagem usam o mesmo mapa. Sem dobra nem quebra, ele não guarda nada e não custa nada.
+- **Dobra pela indentação:** funciona em qualquer linguagem sem servidor. As faixas do servidor (`foldingRange`) podem entrar depois, no mesmo mapa.
+- **Barra de título:** a do app só é padrão no Windows, onde foi testada. No macOS é sempre a do sistema.
 - **Buffer de texto:** piece table com índice de quebras de linha por buffer. As peças ficam num vetor, com o índice de início de linhas refeito sob demanda e compactação acima de 8 192 peças. É simples e rápido para arquivos comuns; a troca por uma árvore balanceada está no roteiro e só entra com benchmark mostrando o ganho.
-- **Destaque de sintaxe:** analisadores incrementais próprios que emitem escopos TextMate, então qualquer tema TextMate colore o código. Gramáticas TextMate e tree-sitter entram atrás da mesma interface.
+- **Destaque de sintaxe:** analisadores incrementais próprios que emitem escopos TextMate, então qualquer tema TextMate colore o código. Quando uma extensão instalada traz a gramática TextMate da linguagem, ela é usada no lugar; é lida de onde está, nunca copiada para o nosso pacote.
 - **Observador de arquivos:** compara datas de modificação a cada 1,5 s. Simples e igual em todo sistema; um observador nativo entra se as medições pedirem.
+- **O que uma extensão apaga** vai para a pasta `trash` dos dados do editor, para dar para recuperar. Perfis apagados também.
+- **Perfis:** uma pasta por perfil em `User/profiles`, com os mesmos arquivos do perfil padrão. O arquivo exportado segue o formato `.code-profile`.
 - **Extensões:** manifestos, temas e configurações de linguagem são lidos em Rust. O código das extensões roda em Node.js, num processo separado, porque a API delas é JavaScript; escrever um motor JS próprio não valeria o custo. O núcleo continua em Rust, e sem Node o editor funciona igual, só sem essas extensões. Por segurança, só rodam por padrão as extensões instaladas no Open RustIDE (`extensions.runCode`).
 
 ## Testes

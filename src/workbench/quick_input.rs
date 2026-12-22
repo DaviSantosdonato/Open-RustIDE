@@ -4,7 +4,6 @@
 use super::icons::{self, Icon};
 use super::{Action, Workbench};
 use eframe::egui::{self, pos2, vec2, Align2, FontId, Key, Rect, Sense, Stroke};
-use rustide_text::Position;
 use std::path::PathBuf;
 
 #[derive(Clone, Debug)]
@@ -21,11 +20,75 @@ pub struct QuickInput {
     pub selected: usize,
     pub files: Option<Vec<PathBuf>>,
     pub focus: bool,
+    /// The color theme shown while choosing one.
+    previewed: Option<String>,
+    /// Driven by an extension, which hears what is typed and closes the box itself.
+    pub live: Option<Live>,
+}
+
+/// A box an extension opened (`createQuickPick`, `createInputBox` and what is made of them).
+#[derive(Clone, Default)]
+pub struct Live {
+    pub id: String,
+    /// Only asks for a text: no list.
+    pub input: bool,
+    pub placeholder: String,
+    pub prompt: String,
+    /// What is wrong with the text, from the extension.
+    pub message: String,
+    pub password: bool,
+    pub busy: bool,
+    /// Several items can be marked.
+    pub many: bool,
+    /// A click outside does not close it.
+    pub stays: bool,
+    pub items: Vec<LiveItem>,
+}
+
+#[derive(Clone, Default)]
+pub struct LiveItem {
+    pub label: String,
+    pub detail: String,
+    pub picked: bool,
+    pub separator: bool,
+    /// Listed whatever is typed.
+    pub always: bool,
+}
+
+const LIVE_PICK: &str = "_extHost.pick";
+
+/// A row of the list.
+#[derive(Clone)]
+struct Entry {
+    label: String,
+    detail: String,
+    /// Characters of the label that match what was typed.
+    hl: Vec<usize>,
+    action: Action,
+    icon: EntryIcon,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum EntryIcon {
+    None,
+    /// The icon of the file type, by the label.
+    File,
+    /// A mark to turn on and off.
+    Check(bool),
+    /// A title between items; it cannot be chosen.
+    Separator,
+    Symbol(super::outline::Kind, usize),
+}
+
+impl Entry {
+    fn note(label: String) -> Entry {
+        Entry { label, detail: String::new(), hl: vec![], action: Action::Run("noop".into(), None), icon: EntryIcon::None }
+    }
 }
 
 impl QuickInput {
     pub fn new(prefix: &str) -> Self {
-        QuickInput { text: prefix.into(), title: None, items: None, selected: 0, files: None, focus: true }
+        QuickInput { text: prefix.into(), title: None, items: None, selected: 0, files: None, focus: true, previewed: None, live: None }
     }
 }
 
@@ -41,9 +104,12 @@ impl Workbench {
         self.quick = Some(q);
     }
 
-    fn quick_entries(&mut self) -> Vec<(String, String, Vec<usize>, Action)> {
+    fn quick_entries(&mut self, ctx: &egui::Context) -> Vec<Entry> {
         let q = self.quick.as_ref().unwrap();
         let text = q.text.clone();
+        if let Some(l) = &q.live {
+            return live_entries(l, &text);
+        }
         if let Some(items) = &q.items {
             return rank(items.iter().map(|i| (i.label.clone(), i.detail.clone(), i.action.clone())).collect(), &text);
         }
@@ -54,8 +120,9 @@ impl Workbench {
                 .collect();
             // Commands of extensions that run code.
             if self.ext_host.as_ref().is_some_and(|h| h.alive) {
+                let hidden = self.ext_hidden_commands(ctx);
                 for e in super::ext_host::runnable(self) {
-                    for (id, title) in &e.commands {
+                    for (id, title) in e.commands.iter().filter(|(id, _)| !hidden.contains(id)) {
                         items.push((title.clone(), e.display_name.clone(), Action::Run(id.clone(), None)));
                     }
                 }
@@ -67,31 +134,34 @@ impl Workbench {
             let line = parts.next().and_then(|x| x.trim().parse::<usize>().ok());
             let col = parts.next().and_then(|x| x.trim().parse::<usize>().ok()).unwrap_or(1);
             let n = self.active_doc().map(|d| d.ed.model.line_count()).unwrap_or(0);
-            return match (line, self.active_doc().and_then(|d| d.path.clone())) {
-                (Some(l), Some(p)) => vec![(
-                    crate::tf!("Ir para a linha {l}, coluna {col}", "Go to line {l}, column {col}"),
-                    String::new(),
-                    vec![],
-                    Action::Open { path: p, pos: Some(Position::new(l.saturating_sub(1), col.saturating_sub(1))), preview: false },
-                )],
-                _ => vec![(
-                    crate::tf!(
-                        "O arquivo tem {n} linhas. Digite um número de 1 a {n} para ir até ela.",
-                        "The file has {n} lines. Type a number from 1 to {n} to go to it."
-                    ),
-                    String::new(),
-                    vec![],
-                    Action::Run("noop".into(), None),
-                )],
-            };
+            return vec![match line {
+                Some(l) => Entry {
+                    action: Action::Run("_rustide.goto".into(), Some(serde_json::json!([l.saturating_sub(1), col.saturating_sub(1)]))),
+                    ..Entry::note(crate::tf!("Ir para a linha {l}, coluna {col}", "Go to line {l}, column {col}"))
+                },
+                None => Entry::note(crate::tf!(
+                    "O arquivo tem {n} linhas. Digite um número de 1 a {n} para ir até ela.",
+                    "The file has {n} lines. Type a number from 1 to {n} to go to it."
+                )),
+            }];
         }
-        if text.starts_with('@') {
-            return vec![(
-                crate::i18n::t("Ir para o símbolo").into(),
-                "language server".into(),
-                vec![],
-                Action::Run("workbench.action.gotoSymbol".into(), None),
-            )];
+        if let Some(q) = text.strip_prefix('@') {
+            let items = self.outline_items();
+            let kinds: Vec<_> = items.iter().map(|s| (s.kind, s.depth)).collect();
+            let rows = items
+                .into_iter()
+                .enumerate()
+                .map(|(i, s)| (s.name, format!("Ln {}", s.line + 1), Action::Run("_rustide.goto".into(), Some(serde_json::json!([s.line, 0, i])))))
+                .collect();
+            let mut v = rank(rows, q.trim());
+            for e in &mut v {
+                if let Action::Run(_, Some(a)) = &e.action {
+                    let (kind, depth) = kinds[a[2].as_u64().unwrap_or(0) as usize];
+                    // While filtering, the best matches come first and the tree makes no sense.
+                    e.icon = EntryIcon::Symbol(kind, if q.trim().is_empty() { depth } else { 0 });
+                }
+            }
+            return v;
         }
         // Files.
         if self.quick.as_ref().unwrap().files.is_none() {
@@ -109,25 +179,12 @@ impl Workbench {
         let root = self.folder.clone().unwrap_or_default();
         let files = self.quick.as_ref().unwrap().files.clone().unwrap_or_default();
         if text.trim().is_empty() {
-            // Recently opened editors first.
-            let mut v: Vec<(String, String, Vec<usize>, Action)> = self
-                .docs
-                .values()
-                .filter_map(|d| d.path.clone())
-                .map(|p| (p.file_name().unwrap().to_string_lossy().into_owned(), rel(&root, &p), vec![], Action::Open { path: p, pos: None, preview: false }))
-                .collect();
-            v.extend(files.iter().take(200).map(|p| {
-                (
-                    p.file_name().unwrap_or_default().to_string_lossy().into_owned(),
-                    rel(&root, p),
-                    vec![],
-                    Action::Open { path: p.clone(), pos: None, preview: false },
-                )
-            }));
-            v.dedup_by(|a, b| a.1 == b.1 && a.0 == b.0);
-            return v;
+            // Open editors first, then the rest of the folder.
+            let mut seen = std::collections::HashSet::new();
+            let open: Vec<PathBuf> = self.docs.values().filter_map(|d| d.path.clone()).collect();
+            return open.iter().chain(files.iter().take(200)).filter(|p| seen.insert((*p).clone())).map(|p| file_entry(&root, p, vec![])).collect();
         }
-        let mut scored: Vec<(i32, String, String, Vec<usize>, PathBuf)> = files
+        let mut scored: Vec<(i32, usize, Vec<usize>, PathBuf)> = files
             .iter()
             .filter_map(|p| {
                 let r = rel(&root, p);
@@ -135,11 +192,53 @@ impl Workbench {
                 let name = p.file_name()?.to_string_lossy().into_owned();
                 let off = r.chars().count() - name.chars().count();
                 let hl = pos.into_iter().filter(|&i| i >= off).map(|i| i - off).collect();
-                Some((s, name, r, hl, p.clone()))
+                Some((s, r.len(), hl, p.clone()))
             })
             .collect();
-        scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.2.len().cmp(&b.2.len())));
-        scored.into_iter().take(100).map(|(_, n, r, h, p)| (n, r, h, Action::Open { path: p, pos: None, preview: false })).collect()
+        scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+        scored.into_iter().take(100).map(|(_, _, h, p)| file_entry(&root, &p, h)).collect()
+    }
+}
+
+fn live_entries(l: &Live, text: &str) -> Vec<Entry> {
+    let q = text.trim();
+    let mut v: Vec<(i32, usize, Entry)> = l
+        .items
+        .iter()
+        .enumerate()
+        // Titles say nothing about a filtered list.
+        .filter(|(_, i)| !i.separator || q.is_empty())
+        .filter_map(|(k, i)| {
+            let (score, hl) = match rustide_files::fuzzy::score(q, &i.label) {
+                Some(x) => x,
+                None if i.always || i.detail.to_lowercase().contains(&q.to_lowercase()) => (i32::MIN, Vec::new()),
+                None => return None,
+            };
+            let icon = if i.separator {
+                EntryIcon::Separator
+            } else if l.many {
+                EntryIcon::Check(i.picked)
+            } else {
+                EntryIcon::None
+            };
+            let action = Action::Run(LIVE_PICK.into(), Some(serde_json::json!(k)));
+            Some((score, k, Entry { label: i.label.clone(), detail: i.detail.clone(), hl, action, icon }))
+        })
+        .collect();
+    if !q.is_empty() {
+        v.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    }
+    v.into_iter().map(|(_, _, e)| e).collect()
+}
+
+fn file_entry(root: &std::path::Path, p: &std::path::Path, hl: Vec<usize>) -> Entry {
+    let dir = rel(root, p.parent().unwrap_or(p));
+    Entry {
+        label: p.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+        detail: dir,
+        hl,
+        action: Action::Open { path: p.to_path_buf(), pos: None, preview: false },
+        icon: EntryIcon::File,
     }
 }
 
@@ -147,13 +246,13 @@ fn rel(root: &std::path::Path, p: &std::path::Path) -> String {
     p.strip_prefix(root).unwrap_or(p).to_string_lossy().replace('\\', "/")
 }
 
-fn rank(items: Vec<(String, String, Action)>, q: &str) -> Vec<(String, String, Vec<usize>, Action)> {
+fn rank(items: Vec<(String, String, Action)>, q: &str) -> Vec<Entry> {
     let mut v: Vec<(i32, usize, String, String, Vec<usize>, Action)> =
         items.into_iter().enumerate().filter_map(|(i, (l, d, a))| rustide_files::fuzzy::score(q, &l).map(|(s, p)| (s, i, l, d, p, a))).collect();
     if !q.is_empty() {
         v.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
     }
-    v.into_iter().map(|(_, _, l, d, p, a)| (l, d, p, a)).collect()
+    v.into_iter().map(|(_, _, label, detail, hl, action)| Entry { label, detail, hl, action, icon: EntryIcon::None }).collect()
 }
 
 pub fn show(wb: &mut Workbench, ctx: &egui::Context) {
@@ -164,22 +263,38 @@ pub fn show(wb: &mut Workbench, ctx: &egui::Context) {
     let screen = ctx.screen_rect();
     let w = 640.0f32.min(screen.width() - 40.0);
     let pos = pos2(screen.center().x - w / 2.0, screen.min.y + super::style::TITLEBAR_HEIGHT + 4.0);
-    let entries = wb.quick_entries();
+    let entries = wb.quick_entries(ctx);
     let (up, down, enter, esc) =
         ctx.input(|i| (i.key_pressed(Key::ArrowUp), i.key_pressed(Key::ArrowDown), i.key_pressed(Key::Enter), i.key_pressed(Key::Escape)));
     let q = wb.quick.as_mut().unwrap();
+    q.selected = q.selected.min(entries.len().saturating_sub(1));
+    // Titles between items are passed over.
+    let step = |from: usize, by: usize| {
+        (1..=entries.len()).map(|k| (from + k * by) % entries.len()).find(|&i| entries[i].icon != EntryIcon::Separator).unwrap_or(from)
+    };
     if !entries.is_empty() {
-        if down {
-            q.selected = (q.selected + 1) % entries.len();
+        if down || entries[q.selected].icon == EntryIcon::Separator {
+            q.selected = step(q.selected, 1);
         }
         if up {
-            q.selected = (q.selected + entries.len() - 1) % entries.len();
+            q.selected = step(q.selected, entries.len() - 1);
         }
     }
-    q.selected = q.selected.min(entries.len().saturating_sub(1));
+    let live = q.live.clone();
+    // What the extension hears: the text as it is typed, and the choice.
+    let (mut typed, mut toggled) = (false, None);
     let mut chosen: Option<Action> = None;
-    let mut close = esc;
-    egui::Area::new(egui::Id::new("quick-input")).fixed_pos(pos).order(egui::Order::Foreground).show(ctx, |ui| {
+    // Choosing a color theme shows it right away.
+    let preview = match entries.get(q.selected).map(|e| &e.action) {
+        Some(Action::Run(c, Some(serde_json::Value::String(t)))) if c == "rustide.setTheme" && q.previewed.as_ref() != Some(t) => Some(t.clone()),
+        _ => None,
+    };
+    if let Some(t) = preview {
+        q.previewed = Some(t.clone());
+        wb.set_theme(&t);
+        ctx.request_repaint();
+    }
+    let area = egui::Area::new(egui::Id::new("quick-input")).fixed_pos(pos).order(egui::Order::Foreground).show(ctx, |ui| {
         egui::Frame::NONE
             .fill(pal.quick_input_bg)
             .stroke(Stroke::new(1.0_f32, pal.card_border))
@@ -203,11 +318,14 @@ pub fn show(wb: &mut Workbench, ctx: &egui::Context) {
                 let te = ui.put(
                     edit,
                     egui::TextEdit::singleline(&mut q.text)
+                        .password(live.as_ref().is_some_and(|l| l.password))
                         .frame(false)
                         .font(FontId::proportional(14.5))
                         .desired_width(f32::INFINITY)
                         .hint_text(
-                            egui::RichText::new(if q.items.is_some() {
+                            egui::RichText::new(if let Some(l) = &live {
+                                l.placeholder.as_str()
+                            } else if q.items.is_some() {
                                 crate::i18n::t("Digite para filtrar a lista")
                             } else {
                                 crate::i18n::t("Buscar arquivo pelo nome  ·  > comandos  ·  : linha  ·  @ símbolo")
@@ -216,23 +334,60 @@ pub fn show(wb: &mut Workbench, ctx: &egui::Context) {
                         )
                         .id(egui::Id::new("quick-text")),
                 );
+                let field_name = match &live {
+                    Some(l) if !l.placeholder.is_empty() => l.placeholder.as_str(),
+                    _ => crate::i18n::t("Entrada rápida"),
+                };
+                super::a11y::text_field(&te, field_name, if live.as_ref().is_some_and(|l| l.password) { "" } else { &q.text });
                 ui.painter().hline(field.x_range(), field.max.y, Stroke::new(1.0_f32, pal.card_border));
                 if q.focus {
                     te.request_focus();
                     q.focus = false;
                 }
                 if te.changed() {
-                    q.selected = 0;
+                    let many = live.as_ref().is_some_and(|l| l.many);
+                    if many && q.text == " " {
+                        // Space marks the item while nothing is typed.
+                        q.text.clear();
+                        toggled = entries.get(q.selected).map(|e| e.action.clone());
+                    } else {
+                        q.selected = 0;
+                        typed = true;
+                    }
+                }
+                if let Some(l) = &live {
+                    let bad = !l.message.is_empty();
+                    let note = if bad { &l.message } else { &l.prompt };
+                    let wait = if l.busy { crate::i18n::t("Carregando…") } else { "" };
+                    for (t, color) in [(note.as_str(), if bad { pal.error } else { pal.desc }), (wait, pal.desc)] {
+                        if !t.is_empty() && (bad || t != l.placeholder) {
+                            ui.add_space(6.0);
+                            ui.horizontal_wrapped(|ui| {
+                                ui.add_space(12.0);
+                                ui.label(egui::RichText::new(t).color(color).size(12.5));
+                            });
+                        }
+                    }
                 }
                 if enter {
-                    chosen = entries.get(q.selected).map(|e| e.3.clone());
+                    chosen = entries.get(q.selected).map(|e| e.action.clone());
                 }
                 let sel = q.selected;
                 ui.add_space(6.0);
+                if live.as_ref().is_some_and(|l| l.input) {
+                    return;
+                }
                 egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
                     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-                    for (i, (label, detail, hl, action)) in entries.iter().enumerate().take(300) {
-                        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::click());
+                    for (i, Entry { label, detail, hl, action, icon }) in entries.iter().enumerate().take(300) {
+                        if *icon == EntryIcon::Separator {
+                            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
+                            let font = super::style::semibold(11.0);
+                            let end = ui.painter().text(pos2(r.min.x + 12.0, r.center().y), Align2::LEFT_CENTER, label, font, pal.desc).max.x;
+                            ui.painter().hline(end + 8.0..=r.max.x - 8.0, r.center().y, Stroke::new(1.0_f32, pal.card_border));
+                            continue;
+                        }
+                        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
                         super::a11y::name(&resp, egui::WidgetType::Button, label.clone());
                         if i == sel {
                             ui.painter().rect_filled(r, super::style::RADIUS_BUTTON, pal.list_active);
@@ -252,17 +407,53 @@ pub fn show(wb: &mut Workbench, ctx: &egui::Context) {
                         let gw = g.size().x;
                         // Long rows stay inside their own box.
                         let painter = ui.painter().with_clip_rect(r.shrink2(vec2(4.0, 0.0)));
-                        painter.galley(pos2(r.min.x + 12.0, r.center().y - g.size().y / 2.0), g, pal.fg);
+                        let x = match *icon {
+                            EntryIcon::None | EntryIcon::Separator => 12.0,
+                            EntryIcon::Check(on) => {
+                                let b = Rect::from_center_size(pos2(r.min.x + 18.0, r.center().y), vec2(14.0, 14.0));
+                                painter.rect(
+                                    b,
+                                    3.0,
+                                    if on { pal.button_bg } else { pal.input_bg },
+                                    Stroke::new(1.0_f32, pal.card_border),
+                                    egui::StrokeKind::Inside,
+                                );
+                                if on {
+                                    let tick = vec![b.min + vec2(3.2, 7.2), b.min + vec2(6.0, 10.0), b.min + vec2(11.0, 4.2)];
+                                    painter.add(egui::Shape::line(tick, Stroke::new(1.6_f32, pal.button_fg)));
+                                }
+                                34.0
+                            }
+                            EntryIcon::File => {
+                                icons::file_icon(&painter, pos2(r.min.x + 18.0, r.center().y), label, 16.0);
+                                34.0
+                            }
+                            EntryIcon::Symbol(kind, depth) => {
+                                let dx = 10.0 + depth as f32 * 14.0;
+                                icons::paint(
+                                    &painter,
+                                    Rect::from_center_size(pos2(r.min.x + dx + 8.0, r.center().y), vec2(15.0, 15.0)),
+                                    kind.icon(),
+                                    kind.color(),
+                                );
+                                dx + 24.0
+                            }
+                        };
+                        painter.galley(pos2(r.min.x + x, r.center().y - g.size().y / 2.0), g, pal.fg);
                         if !detail.is_empty() {
                             let right_aligned = !label.is_empty() && looks_like_shortcut(detail);
                             if right_aligned {
                                 super::style::kbd(ui.painter(), pos2(r.max.x - 10.0, r.center().y), detail, &pal);
                             } else {
-                                painter.text(pos2(r.min.x + 22.0 + gw, r.center().y), Align2::LEFT_CENTER, detail, FontId::proportional(12.0), pal.desc);
+                                painter.text(pos2(r.min.x + x + 10.0 + gw, r.center().y), Align2::LEFT_CENTER, detail, FontId::proportional(12.0), pal.desc);
                             }
                         }
                         if resp.clicked() {
-                            chosen = Some(action.clone());
+                            if matches!(icon, EntryIcon::Check(_)) {
+                                toggled = Some(action.clone());
+                            } else {
+                                chosen = Some(action.clone());
+                            }
                         }
                     }
                     if entries.is_empty() {
@@ -277,6 +468,16 @@ pub fn show(wb: &mut Workbench, ctx: &egui::Context) {
                 let _ = Rect::NOTHING;
             });
     });
+    if let Some(l) = live {
+        live_events(wb, l, enter, typed, chosen.take(), toggled);
+    }
+    // A click outside closes it.
+    let outside = ctx.input(|i| i.pointer.any_pressed().then(|| i.pointer.interact_pos()).flatten()).is_some_and(|p| !area.response.rect.contains(p));
+    let close = esc || (outside && !wb.quick.as_ref().and_then(|q| q.live.as_ref()).is_some_and(|l| l.stays));
+    if chosen.is_none() && close && wb.quick.as_ref().is_some_and(|q| q.previewed.is_some()) {
+        // Back to the theme of the settings.
+        wb.pending_settings_apply = true;
+    }
     if let Some(a) = chosen {
         wb.quick = None;
         if !matches!(&a, Action::Run(c, _) if c == "noop") {
@@ -286,9 +487,33 @@ pub fn show(wb: &mut Workbench, ctx: &egui::Context) {
     } else if close {
         wb.quick = None;
         wb.editor_focus_request = true;
-        close = false;
     }
-    let _ = close;
+}
+
+/// Tells the extension what happened in its box; it answers by changing or closing it.
+fn live_events(wb: &mut Workbench, l: Live, enter: bool, typed: bool, chosen: Option<Action>, toggled: Option<Action>) {
+    let index = |a: &Action| match a {
+        Action::Run(c, Some(i)) if c == LIVE_PICK => i.as_u64().map(|i| i as usize),
+        _ => None,
+    };
+    let Some(q) = wb.quick.as_mut() else { return };
+    let Some(items) = q.live.as_mut().map(|l| &mut l.items) else { return };
+    if let Some(i) = toggled.as_ref().and_then(index).and_then(|i| items.get_mut(i)) {
+        i.picked = !i.picked;
+    }
+    let picks: Vec<usize> = if l.many {
+        items.iter().enumerate().filter(|(_, i)| i.picked).map(|(k, _)| k).collect()
+    } else {
+        chosen.as_ref().and_then(index).into_iter().collect()
+    };
+    let text = q.text.clone();
+    let Some(h) = wb.ext_host.as_ref().filter(|h| h.alive) else { return };
+    if typed {
+        h.notify("quickValue", serde_json::json!({ "id": l.id, "value": text }));
+    }
+    if enter || chosen.is_some() {
+        h.notify("quickAccept", serde_json::json!({ "id": l.id, "value": text, "indexes": picks }));
+    }
 }
 
 /// Shortcut labels (`Ctrl+K S`, `F1`) sit on the right; paths and other details follow the label.
@@ -298,6 +523,29 @@ pub(super) fn looks_like_shortcut(d: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn items_of_an_extension_are_filtered_by_label_and_detail() {
+        use super::{live_entries, EntryIcon, Live, LiveItem};
+        let item = |label: &str, detail: &str| LiveItem { label: label.into(), detail: detail.into(), ..Default::default() };
+        let mut l = Live {
+            items: vec![
+                LiveItem { separator: true, ..item("Frutas", "") },
+                item("maçã", "vermelha"),
+                item("uva", "roxa"),
+                LiveItem { always: true, ..item("Outra...", "") },
+            ],
+            ..Default::default()
+        };
+        let labels = |l: &Live, q: &str| live_entries(l, q).into_iter().map(|e| e.label).collect::<Vec<_>>();
+        assert_eq!(labels(&l, ""), ["Frutas", "maçã", "uva", "Outra..."]);
+        assert_eq!(labels(&l, "uva"), ["uva", "Outra..."]);
+        assert_eq!(labels(&l, "Verm"), ["maçã", "Outra..."]);
+        l.many = true;
+        l.items[1].picked = true;
+        let v = live_entries(&l, "");
+        assert!(v[0].icon == EntryIcon::Separator && v[1].icon == EntryIcon::Check(true) && v[2].icon == EntryIcon::Check(false));
+    }
+
     #[test]
     fn shortcut_labels() {
         assert!(super::looks_like_shortcut("F1"));
