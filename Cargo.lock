@@ -3029,6 +3029,7 @@ dependencies = [
  "regex",
  "resvg",
  "rfd",
+ "rustide-ai",
  "rustide-config",
  "rustide-dap",
  "rustide-extensions",
@@ -3663,6 +3664,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustide-ai"
+version = "0.4.0"
+dependencies = [
+ "rustide-rpc",
+ "serde_json",
+]
+
+[[package]]
 name = "rustide-config"
 version = "0.4.0"
 dependencies = [
@@ -3716,6 +3725,7 @@ dependencies = [
 name = "rustide-protocol-tests"
 version = "0.4.0"
 dependencies = [
+ "rustide-ai",
  "rustide-dap",
  "rustide-lsp",
  "rustide-rpc",

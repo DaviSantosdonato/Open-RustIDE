@@ -479,6 +479,7 @@ fn vcol(map: &[usize], col: usize) -> usize {
 pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi: usize) {
     let pal = wb.pal.clone();
     let active_group = wb.active_group == gi;
+    let suggested = active_group && wb.ghost(id).is_some();
     let lh = wb.line_height;
     let cw = wb.char_width;
     let font = FontId::monospace(wb.font_size);
@@ -546,7 +547,7 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
     }
     if active_group {
         ui.ctx().memory_mut(|m| {
-            m.set_focus_lock_filter(editor_id(), egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: false })
+            m.set_focus_lock_filter(editor_id(), egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true })
         });
     }
     let doc = wb.docs.get_mut(&id).unwrap();
@@ -1047,7 +1048,7 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
             }
         }
         // Blame of the cursor line, while the blame matches this version of the text.
-        if row.is_last() && line == cursor_line && doc.blame.0 == doc.version() {
+        if row.is_last() && line == cursor_line && doc.blame.0 == doc.version() && !suggested {
             if let Some(b) = doc.blame.1.get(line).and_then(super::blame::label) {
                 tp.text(
                     pos2(x0 + text_w + cw * if doc.folds.contains_key(&line) { 6.0 } else { 3.0 }, y + lh / 2.0),
@@ -1403,6 +1404,9 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
     if active_group && wb.find.visible {
         find_widget(wb, ui, rect, lay.content.max.x - 10.0, id);
     }
+    if active_group {
+        ghost_text(wb, ui, id, pos2(cursor_screen.x, cursor_screen.y - lh), lay.content);
+    }
     completion_widget(wb, ui, id);
     hover_widget(wb, ui, id);
     signature_widget(wb, ui, id);
@@ -1410,11 +1414,44 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
     wb.actions.extend(actions);
 }
 
+/// The AI's suggestion: the rest of the line after the cursor, and what follows in a box below,
+/// over the text (which it does not move).
+fn ghost_text(wb: &Workbench, ui: &egui::Ui, id: u64, at: egui::Pos2, clip: Rect) {
+    let Some(g) = wb.ghost(id) else { return };
+    let pal = &wb.pal;
+    let (font, lh, cw) = (FontId::monospace(wb.font_size), wb.line_height, wb.char_width);
+    let p = ui.painter().with_clip_rect(clip);
+    let doc = &wb.docs[&id];
+    let line = doc.ed.model.line(g.at.line);
+    let tab = doc.ed.options.tab_size.max(1);
+    let mut lines: Vec<String> = g.text.lines().map(|l| expand_tabs(l, tab, usize::MAX).0).collect();
+    let color = pal.editor_fg.gamma_multiply(0.5);
+    // Text after the cursor would be covered: then all of it goes in the box.
+    let inline = line.chars().skip(g.at.col).all(char::is_whitespace);
+    let mut left = at.x;
+    if inline {
+        p.text(pos2(at.x, at.y + lh / 2.0), Align2::LEFT_CENTER, lines.remove(0), font.clone(), color);
+        // The next lines carry their own indentation, from the start of the line.
+        left -= expand_tabs(&line.chars().take(g.at.col).collect::<String>(), tab, usize::MAX).0.chars().count() as f32 * cw;
+    }
+    if lines.is_empty() {
+        return;
+    }
+    let galleys: Vec<_> = lines.into_iter().map(|l| p.layout_no_wrap(l, font.clone(), color)).collect();
+    let w = galleys.iter().map(|g| g.size().x).fold(0.0, f32::max);
+    let r = Rect::from_min_size(pos2(left - 6.0, at.y + lh), vec2(w + 12.0, galleys.len() as f32 * lh + 4.0));
+    p.rect(r, style::RADIUS_SMALL, pal.editor_bg, Stroke::new(1.0_f32, pal.widget_border), egui::StrokeKind::Inside);
+    for (i, g) in galleys.into_iter().enumerate() {
+        let y = r.min.y + 2.0 + i as f32 * lh + (lh - g.size().y) / 2.0;
+        p.galley(pos2(left, y), g, color);
+    }
+}
+
 /// The menu of a right click on the text.
 fn text_menu(wb: &mut Workbench, ui: &mut egui::Ui, id: u64) {
     wb.hover = None;
     wb.hover_probe = None;
-    let groups: [&[(&str, &str)]; 4] = [
+    let groups: [&[(&str, &str)]; 5] = [
         &[
             ("Ir para a definição", "editor.action.revealDefinition"),
             ("Ir para a definição do tipo", "editor.action.goToTypeDefinition"),
@@ -1426,6 +1463,12 @@ fn text_menu(wb: &mut Workbench, ui: &mut egui::Ui, id: u64) {
             ("Formatar documento", "editor.action.formatDocument"),
             ("Correção rápida...", "editor.action.quickFix"),
         ],
+        &[
+            ("Explicar com a IA", "chat.explain"),
+            ("Corrigir com a IA", "chat.fix"),
+            ("Sugerir código aqui", "editor.action.inlineSuggest.trigger"),
+            ("Enviar arquivo ao chat", "chat.attachFile"),
+        ],
         &[("Recortar", "editor.action.clipboardCutAction"), ("Copiar", "editor.action.clipboardCopyAction"), ("Colar", "editor.action.clipboardPasteAction")],
         &[("Paleta de comandos...", "workbench.action.showCommands")],
     ];
@@ -1433,7 +1476,7 @@ fn text_menu(wb: &mut Workbench, ui: &mut egui::Ui, id: u64) {
     let mut run: Option<(String, Option<serde_json::Value>)> = None;
     let entries = wb.ext_menu(ui.ctx(), "editor/context", &|k| (k == "editorTextFocus" || k == "editorFocus").then(|| "true".into()));
     for (i, g) in groups.iter().enumerate() {
-        if i == 3 && !entries.is_empty() {
+        if i == 4 && !entries.is_empty() {
             if let Some(c) = super::ext_ui::menu_ui(ui, &entries) {
                 let file = wb.docs.get(&id).and_then(|d| d.path.clone());
                 run = Some((c, file.map(|f| serde_json::json!([{ "$file": f }]))));
@@ -1458,7 +1501,7 @@ fn text_menu(wb: &mut Workbench, ui: &mut egui::Ui, id: u64) {
     }
     if let Some((c, args)) = run {
         // The palette takes the focus; everything else goes on in the text.
-        wb.editor_focus_request = c != "workbench.action.showCommands";
+        wb.editor_focus_request = c != "workbench.action.showCommands" && !c.starts_with("chat.");
         wb.actions.push(Action::Run(c, args));
     }
 }
@@ -1559,6 +1602,17 @@ fn editor_input(wb: &mut Workbench, ui: &mut egui::Ui, id: u64) {
                         _ => {}
                     }
                 }
+                // A suggestion of the AI ahead of the cursor.
+                if matches!(key, Key::Tab | Key::Escape) && !m.ctrl && !m.shift && !m.alt && wb.ghost(id).is_some() {
+                    if key == Key::Escape {
+                        wb.suggest.ghost = None;
+                    } else {
+                        wb.ghost_accept(id);
+                        changed_line = Some(changed_line.unwrap_or(usize::MAX).min(before_line));
+                    }
+                    continue;
+                }
+                let Some(doc) = wb.docs.get_mut(&id) else { return };
                 let s = m.shift;
                 match key {
                     Key::ArrowLeft if !m.alt => {
@@ -1744,6 +1798,13 @@ fn put_text(doc: &mut super::document::Document, start: Position, end: Position,
     select_bytes(doc, fields[0]);
     let len = doc_len(doc);
     doc.snippet_fields = fields[1..].iter().map(|&(s, e)| (len - s, len - e)).collect();
+}
+
+/// Writes `text` where the cursor is and leaves the cursor after it.
+pub fn insert_at_cursor(doc: &mut super::document::Document, text: &str) {
+    let at = doc.ed.primary().head;
+    let n = text.chars().count();
+    put_text(doc, at, at, text.to_string(), vec![(n, n)]);
 }
 
 fn doc_len(doc: &super::document::Document) -> usize {

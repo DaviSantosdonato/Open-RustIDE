@@ -703,3 +703,96 @@ fn connect_an_ai_to_rattle_from_the_palette() {
     assert!(h.query_by_label("Codex").is_none(), "the list closes");
     assert!(h.state().terminals.is_empty(), "copying must not run anything");
 }
+
+/// Runs frames until `done`, giving another process time to answer.
+fn wait_for(h: &mut Harness<'static, Workbench>, what: &str, done: impl Fn(&Workbench) -> bool) {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while !done(h.state()) {
+        assert!(std::time::Instant::now() < until, "timed out: {what}");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        h.run_steps(1);
+    }
+    h.run_steps(3);
+}
+
+/// The scripted assistant of `crates/protocol-tests`, which `cargo test --workspace` builds.
+fn fake_assistant() -> Option<PathBuf> {
+    let exe = std::env::current_exe().unwrap();
+    // Beside `deps/` or, with newer versions of cargo, a few folders up.
+    let name = format!("fake-assistant{}", std::env::consts::EXE_SUFFIX);
+    if let Some(f) = exe.ancestors().take(7).map(|d| d.join(&name)).find(|f| f.is_file()) {
+        return Some(f);
+    }
+    assert!(std::env::var_os("CI").is_none(), "run with --workspace: {name} is missing");
+    eprintln!("skipped: needs `cargo test --workspace`");
+    None
+}
+
+#[test]
+fn chat_with_an_assistant_and_take_a_suggestion() {
+    let Some(fake) = fake_assistant() else { return };
+    let env = setup("chat");
+    let user = env.profile.join("User").join("settings.json");
+    std::fs::write(&user, serde_json::json!({"update.check": false, "ai.claude.path": fake}).to_string()).unwrap();
+    // A folder does not choose the program that runs.
+    std::fs::create_dir_all(env.folder.join(".vscode")).unwrap();
+    std::fs::write(env.folder.join(".vscode").join("settings.json"), r#"{ "ai.claude.path": "outro", "ai.inlineSuggestions": "auto" }"#).unwrap();
+    let mut h = harness(&env.folder);
+    h.get_by_label("notas.txt").simulate_click();
+    h.run_steps(4);
+
+    h.get_by_label("Mostrar ou esconder o chat (Ctrl+Alt+I)").simulate_click();
+    h.run_steps(4);
+    h.get_by_label("Mensagem para a IA").type_text("mude as notas");
+    h.run_steps(3);
+    h.press_key(Key::Enter);
+    h.run_steps(3);
+    // The first time in a folder nothing starts before a yes.
+    assert!(h.state().chat.entries.is_empty() && h.state().chat.untrusted.is_some());
+    h.get_by_label("Confio, continuar").simulate_click();
+    wait_for(&mut h, "the permission", |w| !w.chat.asked.is_empty());
+    let notes = || std::fs::read_to_string(env.folder.join("notas.txt")).unwrap();
+    assert_eq!(notes(), "ola\n");
+    h.get_by_label("Permitir").simulate_click();
+    wait_for(&mut h, "the end of the answer", |w| w.chat.busy.is_none());
+    assert_eq!(notes(), "mudou\n");
+    let texts = format!("{:?}", h.state().chat.entries);
+    assert!(texts.contains("Pronto.") && texts.contains("notas.txt"), "{texts}");
+    assert!(h.query_by_label("Editar notas.txt").is_some(), "the change is shown");
+
+    // The conversation is kept, and opens again.
+    h.get_by_label("Nova conversa").simulate_click();
+    h.run_steps(3);
+    assert!(h.state().chat.entries.is_empty());
+    h.get_by_label("Conversas anteriores").simulate_click();
+    h.run_steps(3);
+    h.press_key(Key::Enter);
+    h.run_steps(4);
+    assert!(format!("{:?}", h.state().chat.entries).contains("Pronto."));
+
+    // A suggestion ahead of the cursor: nothing is written before Tab.
+    let id = h.state().active_doc_id().unwrap();
+    let text = |w: &Workbench| w.docs[&id].ed.model.text();
+    let line = h.state().docs[&id].title();
+    // The editor shows what the assistant wrote.
+    wait_for(&mut h, "the changed file", |w| text(w) == "mudou\n");
+    h.get_by_label("Mensagem para a IA").focus();
+    h.run_steps(2);
+    h.press_key(Key::Escape);
+    h.run_steps(3);
+    let editor = format!("Editor, {line}, linha 1");
+    assert!(h.get_by_label(&editor).is_focused(), "Esc in the chat goes back to the text");
+    let before = text(h.state());
+    h.state_mut().suggest_now();
+    wait_for(&mut h, "the suggestion", |w| w.ghost(id).is_some());
+    assert_eq!(text(h.state()), before);
+    h.press_key(Key::Escape);
+    h.run_steps(2);
+    assert_eq!(text(h.state()), before);
+    assert!(h.state().ghost(id).is_none(), "Esc did not dismiss it");
+    h.state_mut().suggest_now();
+    wait_for(&mut h, "the suggestion", |w| w.ghost(id).is_some());
+    h.press_key(Key::Tab);
+    h.run_steps(2);
+    assert_eq!(text(h.state()), format!("mundo\nfim{before}"));
+}

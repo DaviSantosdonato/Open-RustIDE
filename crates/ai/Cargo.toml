@@ -1,0 +1,10 @@
+[package]
+name = "rustide-ai"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+description = "Talks to the coding assistants installed on this computer (Claude Code and Codex)"
+
+[dependencies]
+serde_json.workspace = true
+rustide-rpc.workspace = true

@@ -1,7 +1,7 @@
 //! Markdown on screen: the README of an extension and the hovers of the editor.
 
 use super::style;
-use eframe::egui::{self, vec2, Color32, FontId, RichText, Sense, Stroke};
+use eframe::egui::{self, pos2, vec2, Color32, FontId, Rect, RichText, Sense, Stroke};
 
 #[derive(Clone, Debug, PartialEq, Default)]
 struct Span {
@@ -220,14 +220,46 @@ fn paragraph(ui: &mut egui::Ui, text: &str, size: f32, color: Color32, heading: 
     });
 }
 
+/// Where a view that can put code in the editor finds the code asked for: it keeps an empty text
+/// there while the Markdown is drawn.
+pub fn insert_id() -> egui::Id {
+    egui::Id::new("markdown-insert")
+}
+
 fn code_block(ui: &mut egui::Ui, code: &str, size: f32) {
     let pal = style::of(ui.ctx());
-    egui::Frame::NONE.fill(pal.code_bg).corner_radius(style::RADIUS_SMALL).inner_margin(10).show(ui, |ui| {
+    let block = egui::Frame::NONE.fill(pal.code_bg).corner_radius(style::RADIUS_SMALL).inner_margin(10).show(ui, |ui| {
         ui.set_width(ui.available_width());
         let mut job = egui::text::LayoutJob::simple(code.to_string(), FontId::monospace(size * 0.93), pal.fg, ui.available_width());
         job.wrap.break_anywhere = false;
         ui.label(job);
     });
+    code_buttons(ui, block.response.rect, code);
+}
+
+/// Copy and, where there is an editor to put it in, insert: at the corner of the block under the
+/// pointer, or with keyboard focus.
+fn code_buttons(ui: &mut egui::Ui, r: Rect, code: &str) {
+    use super::a11y::Named;
+    let pal = style::of(ui.ctx());
+    let t = crate::i18n::t;
+    let can_insert = ui.data(|d| d.get_temp::<String>(insert_id())).is_some();
+    let over = ui.rect_contains_pointer(r);
+    for (k, (icon, tip)) in [("copy", t("Copiar")), ("insert", t("Inserir no editor"))].into_iter().enumerate().take(1 + can_insert as usize) {
+        let b = Rect::from_center_size(pos2(r.max.x - 15.0 - k as f32 * 24.0, r.min.y + 15.0), vec2(22.0, 22.0));
+        let resp = ui.interact(b, ui.id().with(("code", r.min.y as i32, k)), Sense::click()).on_hover_text(tip).named(tip);
+        if resp.clicked() {
+            if k == 0 {
+                ui.ctx().copy_text(code.to_string());
+            } else {
+                ui.data_mut(|d| d.insert_temp(insert_id(), code.to_string()));
+            }
+        }
+        if over || resp.has_focus() {
+            ui.painter().rect_filled(b, style::RADIUS_SMALL, if resp.hovered() { pal.surface } else { pal.code_bg });
+            super::icons::paint_named(ui.painter(), Rect::from_center_size(b.center(), vec2(16.0, 16.0)), icon, pal.icon_fg);
+        }
+    }
 }
 
 fn table(ui: &mut egui::Ui, rows: &[&str], size: f32, salt: usize) {
@@ -332,6 +364,8 @@ pub fn show(ui: &mut egui::Ui, text: &str, size: f32, lines: bool) {
             let depth = (line.len() - line.trim_start().len()) / 2;
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
+                // Or the first line of the text would be centred in the height of a button.
+                ui.spacing_mut().interact_size.y = 0.0;
                 ui.add_space(10.0 + depth.min(6) as f32 * 14.0);
                 ui.add_sized(vec2(if mark == "•" { 14.0 } else { 20.0 }, size * 1.3), egui::Label::new(RichText::new(mark).size(size).color(pal.fg)));
                 ui.vertical(|ui| paragraph(ui, &item, size, pal.fg, false));

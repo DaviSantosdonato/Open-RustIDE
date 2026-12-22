@@ -113,6 +113,15 @@ pub fn registry() -> Vec<SettingDef> {
             true,
             "Baixa e instala a versão nova sozinho, em segundo plano. Ela vale na próxima vez que o editor abrir. Desligado, pergunta antes."
         ),
+        s!(
+            "ai.inlineSuggestions",
+            "manual",
+            "Sugestões de código da IA no editor: só quando você pedir (Alt+\\), sozinhas quando você para de digitar, ou desligadas. Usam o Claude Code e contam no limite da sua conta. Vale só nas configurações do usuário.",
+            ["manual", "auto", "off"]
+        ),
+        s!("ai.saveBeforeSending", true, "Salva os arquivos alterados desta pasta antes de enviar uma mensagem no chat, para a IA ler a versão atual."),
+        s!("ai.claude.path", "", "Onde está o programa do Claude Code. Vazio, procura sozinho. Vale só nas configurações do usuário."),
+        s!("ai.codex.path", "", "Onde está o programa do Codex. Vazio, procura sozinho. Vale só nas configurações do usuário."),
         s!("extensions.autoCheckUpdates", true, "Ao abrir Extensões, procura versões novas das extensões instaladas no registro."),
         s!("extensions.showPopular", true, "Mostrar em Extensões as mais baixadas do registro."),
         s!("extensions.registry.url", "https://open-vsx.org", "Registro aberto onde a busca de extensões procura e de onde baixa os pacotes."),

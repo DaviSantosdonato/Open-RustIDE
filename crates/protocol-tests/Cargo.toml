@@ -13,3 +13,4 @@ rustide-rpc.workspace = true
 [dev-dependencies]
 rustide-lsp.workspace = true
 rustide-dap.workspace = true
+rustide-ai.workspace = true

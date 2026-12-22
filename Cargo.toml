@@ -24,6 +24,7 @@ rustide-extensions = { path = "crates/extensions" }
 rustide-syntax = { path = "crates/syntax" }
 rustide-update = { path = "crates/update" }
 rustide-rattle = { path = "crates/rattle" }
+rustide-ai = { path = "crates/ai" }
 
 # The workbench: the only crate that depends on the UI toolkit.
 [package]
@@ -44,6 +45,7 @@ rfd = "0.15"
 arboard = { version = "3", default-features = false }
 rustide-update.workspace = true
 rustide-rattle.workspace = true
+rustide-ai.workspace = true
 image = { version = "0.25", default-features = false, features = ["png", "ico", "jpeg"] }
 serde_json.workspace = true
 regex.workspace = true

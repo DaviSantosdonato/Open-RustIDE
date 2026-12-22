@@ -525,3 +525,76 @@ Conectar o Rattle a qual IA?	Connect Rattle to which AI?
 Outro: copiar a configuração	Other: copy the configuration
 Para Cursor, VS Code, Windsurf e outros que leem "mcpServers"	For Cursor, VS Code, Windsurf and others that read "mcpServers"
 Configuração copiada. Cole no arquivo de servidores MCP da sua IA.	Configuration copied. Paste it into your AI's MCP servers file.
+O modelo configurado nele	The model configured in it
+Não encontrado neste computador	Not found on this computer
+Assistente e modelo	Assistant and model
+Mostra a mudança ou o comando e espera você permitir	Shows the change or command and waits for you to allow it
+Muda arquivos desta pasta sem perguntar; o resto ainda pergunta	Changes files in this folder without asking; still asks for the rest
+Lê e responde, sem mudar nada	Reads and answers, changing nothing
+O que a IA pode fazer	What the AI may do
+Ainda não há conversas nesta pasta.	There are no conversations in this folder yet.
+Conversas nesta pasta	Conversations in this folder
+A IA ainda está respondendo.	The AI is still answering.
+Perguntar antes	Ask first
+Editar sozinha	Edit on its own
+Só planejar	Plan only
+Fechar o chat	Close chat
+Conversas anteriores	Previous conversations
+Nova conversa	New conversation
+Peça para a IA	Ask the AI
+Usa o Claude Code ou o Codex instalado neste computador, com a sua conta. O que você escreve e os arquivos que a IA lê vão para o serviço dela.	Uses the Claude Code or Codex installed on this computer, with your account. What you write and the files the AI reads go to its service.
+Entrar pelo terminal	Sign in from the terminal
+Como instalar	How to install
+Escolher outro assistente	Choose another assistant
+Ler	Read
+Web	Web
+Tarefa	Task
+Abrir o arquivo	Open the file
+Sua resposta	Your answer
+Responder	Answer
+O plano está pronto. Começar?	The plan is ready. Start?
+Permitir esta mudança?	Allow this change?
+Permitir este comando?	Allow this command?
+Permitir	Allow
+Permitir nesta conversa	Allow in this conversation
+Continuar planejando	Keep planning
+Recusar	Decline
+Você confia nos arquivos desta pasta?	Do you trust the files in this folder?
+A IA lê e pode mudar o que está nela, e as configurações da pasta podem rodar comandos quando a IA abre. Se você não conhece a origem, não continue.	The AI reads and may change what is in it, and the folder's settings can run commands when the AI starts. If you don't know where it came from, don't continue.
+Confio, continuar	I trust it, continue
+Trabalhando...	Working...
+Peça algo sobre o código	Ask something about the code
+Mensagem para a IA	Message to the AI
+Parar	Stop
+Enviar	Send
+Não enviar	Don't send
+Enviar junto	Send along
+As sugestões usam o Claude Code, que não foi encontrado neste computador.	Suggestions use Claude Code, which was not found on this computer.
+As sugestões da IA estão desligadas nas configurações (ai.inlineSuggestions).	AI suggestions are turned off in the settings (ai.inlineSuggestions).
+Pedindo uma sugestão...	Asking for a suggestion...
+O Claude Code não está conectado à sua conta. Abra o chat para entrar.	Claude Code is not signed in to your account. Open the chat to sign in.
+A IA não sugeriu nada aqui.	The AI had nothing to suggest here.
+Sugestão da IA: Tab aceita, Esc descarta.	AI suggestion: Tab accepts, Esc dismisses.
+Não há mudanças para descrever.	There are no changes to describe.
+Inserir no editor	Insert in the editor
+Escrever a mensagem com a IA	Write the message with AI
+Mostrar ou esconder o chat (Ctrl+Alt+I)	Toggle Chat (Ctrl+Alt+I)
+Explicar com a IA	Explain with AI
+Corrigir com a IA	Fix with AI
+Sugerir código aqui	Suggest code here
+Enviar arquivo ao chat	Add file to chat
+Chat: mostrar ou esconder	Chat: Toggle
+Chat: nova conversa	Chat: New Conversation
+Chat: conversas anteriores	Chat: Previous Conversations
+Chat: parar a resposta	Chat: Stop the Answer
+Chat: escolher assistente e modelo	Chat: Choose Assistant and Model
+Chat: escolher o que a IA pode fazer	Chat: Choose What the AI May Do
+Chat: enviar este arquivo junto	Chat: Add This File
+IA: explicar o código selecionado	AI: Explain the Selected Code
+IA: corrigir o código selecionado	AI: Fix the Selected Code
+IA: sugerir código aqui	AI: Suggest Code Here
+IA: escrever a mensagem do commit	AI: Write the Commit Message
+Sugestões de código da IA no editor: só quando você pedir (Alt+\), sozinhas quando você para de digitar, ou desligadas. Usam o Claude Code e contam no limite da sua conta. Vale só nas configurações do usuário.	AI code suggestions in the editor: only when you ask (Alt+\), on their own when you stop typing, or off. They use Claude Code and count toward your account's limit. User settings only.
+Salva os arquivos alterados desta pasta antes de enviar uma mensagem no chat, para a IA ler a versão atual.	Saves changed files in this folder before sending a chat message, so the AI reads the current version.
+Onde está o programa do Claude Code. Vazio, procura sozinho. Vale só nas configurações do usuário.	Where the Claude Code program is. Empty: found automatically. User settings only.
+Onde está o programa do Codex. Vazio, procura sozinho. Vale só nas configurações do usuário.	Where the Codex program is. Empty: found automatically. User settings only.

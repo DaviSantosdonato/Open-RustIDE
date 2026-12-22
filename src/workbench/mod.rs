@@ -5,7 +5,10 @@
 //! and is polled once per frame, so the UI thread never waits.
 
 pub mod a11y;
+pub mod ai_suggest;
 pub mod blame;
+pub mod chat;
+pub mod chat_view;
 pub mod chrome;
 pub mod commands;
 pub mod debug;
@@ -184,6 +187,8 @@ pub struct Workbench {
     pub sidebar_visible: bool,
     /// The activity bar and side bar of this frame, outlined together as one card.
     pub side_card: Option<egui::Rect>,
+    pub chat: chat::Chat,
+    pub suggest: ai_suggest::Suggest,
     pub view: View,
     pub sidebar_width: f32,
     pub panel_visible: bool,
@@ -351,6 +356,8 @@ impl Workbench {
             closed: Vec::new(),
             sidebar_visible: true,
             side_card: None,
+            chat: chat::Chat::new(ctx),
+            suggest: Default::default(),
             view: View::Explorer,
             sidebar_width: 320.0,
             panel_visible: false,
@@ -600,6 +607,18 @@ impl Workbench {
                 self.panel_visible = false;
                 self.actions.push(Action::Run("editor.action.startFindReplaceAction".into(), None));
                 self.find.opts.query = "folder".into();
+            }
+            "chat" => {
+                self.panel_visible = false;
+                self.chat.show_example();
+                if let Some((id, d)) = self.active_doc_id().and_then(|id| Some((id, self.docs.get_mut(&id)?))) {
+                    let (v, at) = (d.version(), Position::new(60, 8));
+                    let line = d.ed.model.line_len_chars(at.line);
+                    let at = Position::new(at.line, line);
+                    d.ed.set_cursor(at, false);
+                    let text = " // sugestão\n    pub exemplo: usize,\n    pub outro: bool,".into();
+                    self.suggest.ghost = Some(ai_suggest::Ghost { doc: id, version: v, at, text });
+                }
             }
             // Waits for an extension to register a command, runs it, and shows its output.
             "extensoes" => {
@@ -1311,6 +1330,8 @@ impl Workbench {
             "activeGroup": self.active_group,
             "sidebarWidth": self.sidebar_width,
             "sidebarVisible": self.sidebar_visible,
+            "chatVisible": self.chat.visible,
+            "chatWidth": self.chat.width,
             "panelVisible": self.panel_visible,
             "panelHeight": self.panel_height,
             "breakpoints": self.debug.breakpoints.iter().map(|(p, l)| (p.to_string_lossy().into_owned(), json!(l.iter().collect::<Vec<_>>()))).collect::<serde_json::Map<_, _>>(),
@@ -1332,6 +1353,8 @@ impl Workbench {
         }
         self.sidebar_width = v["sidebarWidth"].as_f64().unwrap_or(300.0) as f32;
         self.sidebar_visible = v["sidebarVisible"].as_bool().unwrap_or(true);
+        self.chat.visible = v["chatVisible"].as_bool().unwrap_or(false);
+        self.chat.width = v["chatWidth"].as_f64().unwrap_or(0.0) as f32;
         self.panel_visible = v["panelVisible"].as_bool().unwrap_or(false);
         self.panel_height = v["panelHeight"].as_f64().unwrap_or(250.0) as f32;
         if let Some(bps) = v["breakpoints"].as_object() {
@@ -1417,6 +1440,7 @@ impl Workbench {
             "findWidgetVisible" if self.find.visible => t(),
             "findInputFocussed" if self.find.visible && text_input && self.find.input_focused => t(),
             "scmInputFocus" if self.scm.input_focused && text_input => t(),
+            "inlineSuggestionVisible" if self.active_doc_id().is_some_and(|id| self.ghost(id).is_some()) => t(),
             "suggestWidgetVisible" if self.completion.is_some() => t(),
             "isWindows" if cfg!(windows) => t(),
             "isMac" if cfg!(target_os = "macos") => t(),
@@ -1544,6 +1568,8 @@ impl Workbench {
         self.market_tick();
         self.update_tick(ctx);
         self.rattle_tick();
+        self.chat_tick();
+        self.suggest_tick();
         self.lightbulb_tick();
         // Debugger.
         let dbg_events = self.debug.poll();
@@ -1703,12 +1729,16 @@ impl eframe::App for Workbench {
                 sidebar::show(self, ctx);
             }
             chrome::side_card(self, ctx);
+            if self.chat.visible {
+                chat_view::show(self, ctx);
+            }
         }
         let (gap, right_side) = (style::GAP as i8, self.side_bar_right());
         let bars = !self.zen && (self.sidebar_visible || self.settings.bool("workbench.activityBar.visible", true));
+        let chat = !self.zen && self.chat.visible;
         let margin = egui::Margin {
-            left: if bars && !right_side { 0 } else { gap },
-            right: if bars && right_side { 0 } else { gap },
+            left: if bars && !right_side || chat && right_side { 0 } else { gap },
+            right: if bars && right_side || chat && !right_side { 0 } else { gap },
             top: if self.zen || !self.custom_frame { gap } else { 0 },
             bottom: gap,
         };
@@ -1745,6 +1775,7 @@ impl eframe::App for Workbench {
         if ctx.input(|i| i.viewport().close_requested()) {
             self.save_session();
             self.lsp.shutdown_all();
+            self.chat_shutdown();
             if let Some(h) = self.ext_host.as_mut() {
                 h.shutdown();
             }

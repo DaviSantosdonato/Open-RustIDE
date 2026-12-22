@@ -20,6 +20,7 @@ pub const SKIP_SHELL: &[&str] = &[
     "workbench.action.terminal.focusPreviousPane",
     "workbench.action.terminal.focusNextPane",
     "workbench.action.toggleSidebarVisibility",
+    "workbench.action.chat.toggle",
     "workbench.view.explorer",
     "workbench.view.search",
     "workbench.view.scm",
@@ -40,6 +41,17 @@ pub const SKIP_SHELL: &[&str] = &[
 pub const COMMANDS: &[(&str, &str)] = &[
     ("workbench.action.showCommands", "Mostrar todos os comandos"),
     ("workbench.action.openSnippets", "Preferências: configurar snippets do usuário"),
+    ("workbench.action.chat.toggle", "Chat: mostrar ou esconder"),
+    ("workbench.action.chat.newChat", "Chat: nova conversa"),
+    ("workbench.action.chat.history", "Chat: conversas anteriores"),
+    ("workbench.action.chat.cancel", "Chat: parar a resposta"),
+    ("chat.selectModel", "Chat: escolher assistente e modelo"),
+    ("chat.selectMode", "Chat: escolher o que a IA pode fazer"),
+    ("chat.attachFile", "Chat: enviar este arquivo junto"),
+    ("chat.explain", "IA: explicar o código selecionado"),
+    ("chat.fix", "IA: corrigir o código selecionado"),
+    ("editor.action.inlineSuggest.trigger", "IA: sugerir código aqui"),
+    ("git.generateCommitMessage", "IA: escrever a mensagem do commit"),
     ("rattle.check", "Rattle: verificar o crate (compilar e provar)"),
     ("rattle.connectAi", "Rattle: conectar uma IA (servidor MCP)"),
     ("update.checkForUpdates", "Open RustIDE: procurar atualizações"),
@@ -975,6 +987,7 @@ impl Workbench {
                     self.open_path(&p, None, false);
                 }
             }
+            c if self.chat_command(c, args.as_ref()) => {}
             c if c.starts_with("git.") => self.git_command(c, args),
             "explorer.newFile" | "explorer.newFolder" => {
                 let target = self.explorer_selected.clone().map(|p| if p.is_dir() { p } else { p.parent().unwrap().to_path_buf() }).or(self.folder.clone());

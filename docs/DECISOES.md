@@ -49,9 +49,13 @@ Logos e READMEs de extensões são baixados do registro em segundo plano, só qu
 - **Perfis:** uma pasta por perfil em `User/profiles`, com os mesmos arquivos do perfil padrão. O arquivo exportado segue o formato `.code-profile`.
 - **Extensões:** manifestos, temas e configurações de linguagem são lidos em Rust. O código das extensões roda em Node.js, num processo separado, porque a API delas é JavaScript; escrever um motor JS próprio não valeria o custo. O núcleo continua em Rust, e sem Node o editor funciona igual, só sem essas extensões. Por segurança, só rodam por padrão as extensões instaladas no Open RustIDE (`extensions.runCode`).
 - **Rattle para as IAs:** o servidor MCP é um modo do próprio executável, para não haver outro programa para instalar e para ele se atualizar junto. A documentação do Rattle vai dentro, em cópias sem mudanças, para a IA consultar em vez de adivinhar. Nomes vindos do projeto só entram na linha de comando se tiverem caracteres simples, porque o `wsl` passa por um shell.
+- **IA pelos programas instalados:** o chat fala com o Claude Code (`stream-json`) e o Codex (`app-server`) da pessoa, em vez de chamar as APIs. Assim o editor não guarda chaves, as permissões e configurações de cada um continuam valendo, e não há conta nova. `crates/ai` traduz os dois protocolos para os mesmos eventos e não conhece a interface.
+- **Sugestões num processo à parte:** sem ferramentas, sem as configurações do projeto e fora da pasta dele. O padrão é só quando a pessoa pede, porque cada sugestão gasta o limite da conta e envia código.
+- **O que uma pasta não decide:** o caminho dos programas de IA e o envio automático de código só são lidos das configurações do usuário.
 
 ## Testes
 
 - Cada crate testa a própria lógica (`cargo test --workspace`).
+- O mesmo crate tem um assistente roteirizado que fala os protocolos do Claude Code e do Codex. Com os programas de verdade: `cargo test -p rustide-protocol-tests --test assistant -- --ignored` (usa a sua conta).
 - `rustide-protocol-tests` tem um servidor de linguagem e um adaptador de depuração roteirizados, escritos em Rust, que falam o protocolo de verdade pelo stdio. Os testes usam os clientes reais contra eles: abertura, fila antes do `initialize`, diagnósticos, hover, completar, definição, referências, formatar, renomear, símbolos, pedidos vindos do servidor, a sequência de início da depuração, parada em breakpoint, pilha, escopos, variáveis, avaliar, continuar até o fim e erro ao iniciar.
 - O CI (Windows e Linux) exige `cargo fmt`, `clippy` sem avisos, todos os testes e o build de release.

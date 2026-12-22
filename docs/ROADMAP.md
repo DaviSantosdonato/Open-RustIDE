@@ -41,6 +41,12 @@ O trabalho anda em ciclos curtos: inspecionar, entender, achar o problema, plane
 - Falta na API de extensões: menus `editor/title`, símbolos do projeto, tokens semânticos na tela, ícones na margem, segredos guardados em disco (hoje só na memória). A ativação da extensão de Markdown do VS Code não foi confirmada.
 - Fora do plano por enquanto: desenvolvimento remoto (SSH, contêiner, WSL) e sincronizar configurações por um servidor.
 
+## IA
+
+- Feito: chat com o Claude Code e o Codex instalados, permissões com a diferença à vista, histórico, sugestões de código e mensagem do commit ([como usar](IA.md)).
+- Falta: imagens no chat, mudar um trecho dentro do próprio editor, desfazer de uma vez tudo que uma resposta mudou, sugestões pelo Codex e cores nos blocos de código do chat.
+- Falta testar com os programas de verdade: mudanças de arquivo pelo Codex, e tudo no Linux e no macOS.
+
 ## Extensões — próximos passos
 
 O código das extensões já roda em Node.js, num processo separado (`extension-host/host.js`). A API coberta hoje: comandos, mensagens, barra de status, canais de saída, configurações, escolhas rápidas, caixa de texto e área de transferência. Falta:

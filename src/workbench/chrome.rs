@@ -103,6 +103,7 @@ pub fn title_bar(wb: &mut Workbench, ctx: &egui::Context) {
                     run(wb, ui, crate::i18n::t("Controle de versão"), "workbench.view.scm");
                     run(wb, ui, crate::i18n::t("Rodar"), "workbench.view.debug");
                     run(wb, ui, crate::i18n::t("Extensões"), "workbench.view.extensions");
+                    run(wb, ui, "Chat", "workbench.action.chat.toggle");
                     ui.separator();
                     run(wb, ui, crate::i18n::t("Problemas"), "workbench.actions.view.problems");
                     run(wb, ui, crate::i18n::t("Saída"), "workbench.action.output.toggleOutput");
@@ -216,6 +217,11 @@ pub fn title_bar(wb: &mut Workbench, ctx: &egui::Context) {
             }
             // Layout toggles at the right: the filled icon means the part is showing.
             for (i, (icon, cmd, tip)) in [
+                (
+                    if wb.chat.visible { "chat-sparkle" } else { "sparkle" },
+                    "workbench.action.chat.toggle",
+                    crate::i18n::t("Mostrar ou esconder o chat (Ctrl+Alt+I)"),
+                ),
                 (
                     if wb.panel_visible { "layout-panel" } else { "layout-panel-off" },
                     "workbench.action.togglePanel",

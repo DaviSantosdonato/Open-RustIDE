@@ -2,6 +2,12 @@
 
 ## v0.4
 
+- **Chat com IA** (Ctrl+Alt+I), pelo Claude Code ou Codex instalados e com a conta deles. Respostas em tempo real, mudanças com a diferença à vista e pedido de permissão, três modos (perguntar antes, editar sozinha, só planejar), escolha de modelo, histórico e o arquivo aberto como contexto. Pergunta se você confia na pasta antes de abrir a IA nela pela primeira vez. No Codex, mudar arquivos só foi testado com um simulador. Veja `docs/IA.md`.
+- **Sugestões de código com IA** (Alt+\\; Tab aceita), e **mensagem do commit** escrita a partir das mudanças. Usam o Claude Code. `ai.inlineSuggestions` liga as automáticas ou desliga tudo.
+- **Explicar** e **Corrigir com a IA** no menu do botão direito.
+- Blocos de código em textos Markdown têm botão de copiar.
+- Corrigido: Esc no editor tirava o foco do texto em vez de fechar a lista de sugestões ou voltar a um cursor só.
+- Corrigido: marcas de lista desalinhadas nas páginas das extensões.
 - **Rattle para as IAs:** `open-rustide --mcp` é um servidor MCP com cinco ferramentas: ver o crate, conferir as metas abertas, compilar e provar, ler os contratos e buscar na documentação oficial, que vai junto. **Rattle: conectar uma IA** liga ao Claude Code, ao Codex ou copia a configuração. Só diz "provado" quando o build inteiro passa sem exceções. Ainda não testado com uma prova real. Veja `docs/MCP.md`.
 - **Rattle: verificar o crate** mostra em Problemas as metas de prova abertas, com os fatos conhecidos e o texto para colar.
 - Corrigido: no Linux, os painéis web das extensões não abriam (faltava o suporte a X11 na compilação).

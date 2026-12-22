@@ -999,11 +999,26 @@ fn scm(wb: &mut Workbench, ui: &mut egui::Ui) {
         let te = ui.add(
             egui::TextEdit::multiline(&mut wb.scm.message)
                 .hint_text(RichText::new(hint).color(pal.desc))
-                .margin(vec2(7.0, 5.0))
+                .margin(egui::Margin { left: 7, right: 26, top: 5, bottom: 5 })
                 .desired_rows(1)
                 .desired_width(f32::INFINITY),
         );
         wb.scm.input_focused = te.has_focus();
+        // The AI writes the message from the changes.
+        let b = Rect::from_center_size(pos2(te.rect.max.x - 13.0, te.rect.min.y + 13.0), vec2(20.0, 20.0));
+        let tip = crate::i18n::t("Escrever a mensagem com a IA");
+        if wb.suggest.writing_commit() {
+            egui::Spinner::new().size(12.0).color(pal.desc).paint_at(ui, b.shrink(4.0));
+        } else {
+            let resp = ui.interact(b, ui.id().with("commit-ai"), Sense::click()).on_hover_text(tip).named(tip);
+            if resp.hovered() || resp.has_focus() {
+                ui.painter().rect_filled(b, style::RADIUS_SMALL, pal.surface);
+            }
+            icons::paint_named(ui.painter(), Rect::from_center_size(b.center(), vec2(16.0, 16.0)), "sparkle", pal.icon_fg);
+            if resp.clicked() {
+                wb.actions.push(Action::Run("git.generateCommitMessage".into(), None));
+            }
+        }
         let n = wb.scm.status.staged.len();
         let label = if n > 0 {
             crate::tf!("$(check) Fazer commit de {n}", "$(check) Commit {n}")
