@@ -35,7 +35,7 @@ fn ask(ev: &[Event]) -> &rustide_ai::Ask {
 
 #[test]
 fn both_change_a_file_only_after_a_yes() {
-    for p in Provider::ALL {
+    for p in Provider::INSTALLED {
         let (mut a, cwd) = start(p, p.id());
         let notes = || std::fs::read_to_string(cwd.join("notas.txt")).unwrap();
         a.send("mude");
@@ -144,4 +144,16 @@ fn the_installed_claude_changes_a_file_after_a_yes() {
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "mudou\n", "{end:#?}");
     drop(a);
     let _ = std::fs::remove_dir_all(cwd);
+}
+
+#[test]
+#[ignore]
+fn the_installed_claude_sees_an_image() {
+    let program = rustide_ai::find(Provider::Claude, "").expect("Claude Code is not installed");
+    let o = Options { program, cwd: std::env::temp_dir(), model: Some("haiku".into()), ..Default::default() };
+    let mut a = Agent::start(&o, || {}).unwrap();
+    let png = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("vermelho.png");
+    a.send_with("What color is this image? One word, in English.", &[rustide_ai::Image::read(&png, "image/png").unwrap()]);
+    let ev = until(&mut a, |e| matches!(e, Event::Done(_)));
+    assert!(ev.iter().any(|e| matches!(e, Event::TextDone { text, .. } if text.to_lowercase().contains("red"))), "{ev:#?}");
 }

@@ -7,4 +7,10 @@ description = "Talks to the coding assistants installed on this computer (Claude
 
 [dependencies]
 serde_json.workspace = true
+base64 = "0.22"
+ureq = { version = "2", default-features = false, features = ["tls"] }
+# The keys of the services live in the system's own vault.
+keyring = { version = "3", default-features = false, features = ["windows-native", "apple-native", "sync-secret-service", "crypto-rust"] }
+rustide-files.workspace = true
+rustide-text.workspace = true
 rustide-rpc.workspace = true

@@ -72,20 +72,26 @@ impl Session {
         format!("t{}", self.texts)
     }
 
-    fn assistant(&mut self, m: &Value, ev: &mut Vec<Event>) {
+    /// `inner`: from a helper it started. Only the files those change matter here.
+    fn assistant(&mut self, m: &Value, inner: bool, ev: &mut Vec<Event>) {
         // A failure of the service, written as if it were an answer; the result repeats it.
         if m["error"].is_string() {
-            self.open = None;
+            if !inner {
+                self.open = None;
+            }
             return;
         }
         for b in m["message"]["content"].as_array().into_iter().flatten() {
             match b["type"].as_str() {
-                Some("text") => {
+                Some("text") if !inner => {
                     let id = self.open.take().unwrap_or_else(|| self.new_text());
                     ev.push(Event::TextDone { id, text: b["text"].as_str().unwrap_or("").into() });
                 }
                 Some("tool_use") => {
                     let t = tool(b["id"].as_str().unwrap_or(""), b["name"].as_str().unwrap_or(""), &b["input"], &self.cwd);
+                    if inner && t.kind != Kind::Edit {
+                        continue;
+                    }
                     self.tools.insert(t.id.clone(), t.clone());
                     // These come as questions of their own.
                     if !matches!(t.name.as_str(), "AskUserQuestion" | "ExitPlanMode" | "TodoWrite" | "ToolSearch") {
@@ -114,7 +120,15 @@ impl Session {
             if failed || !matches!(t.kind, Kind::Read | Kind::Edit) {
                 t.output = clip(text.trim_end(), 6000);
             }
-            if let Some(hunks) = m["tool_use_result"]["structuredPatch"].as_array().filter(|h| !h.is_empty()) {
+            let r = &m["tool_use_result"];
+            if let Some(c) = t.changes.first_mut().filter(|_| !failed) {
+                c.before = match r["originalFile"].as_str() {
+                    Some(text) => Before::Text(text.into()),
+                    None if r["type"] == "create" => Before::Missing,
+                    None => Before::Unknown,
+                };
+            }
+            if let Some(hunks) = r["structuredPatch"].as_array().filter(|h| !h.is_empty()) {
                 let line = |l: &Value| l.as_str().map(|l| format!("{l}\n"));
                 t.diff = clip(&hunks.iter().flat_map(|h| h["lines"].as_array().into_iter().flatten().filter_map(line)).collect::<String>(), 20000);
             }
@@ -205,8 +219,8 @@ impl crate::Session for Session {
                     _ => {}
                 }
             }
-            "assistant" if !inner => self.assistant(m, &mut ev),
-            "user" if !inner => self.results(m, &mut ev),
+            "assistant" => self.assistant(m, inner, &mut ev),
+            "user" => self.results(m, &mut ev),
             "result" => {
                 self.open = None;
                 let stopped = std::mem::take(&mut self.stopping);
@@ -228,9 +242,15 @@ impl crate::Session for Session {
         ev
     }
 
-    fn send(&mut self, text: &str) -> Vec<Value> {
+    fn send(&mut self, text: &str, images: &[Image]) -> Vec<Value> {
         self.stopping = false;
-        vec![json!({"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": text}]}})]
+        let picture = |i: &Image| json!({"type": "image", "source": {"type": "base64", "media_type": i.media, "data": i.base64}});
+        let mut content: Vec<Value> = images.iter().map(picture).collect();
+        // An empty text is refused by the service.
+        if !text.is_empty() {
+            content.push(json!({"type": "text", "text": text}));
+        }
+        vec![json!({"type": "user", "message": {"role": "user", "content": content}})]
     }
 
     fn answer(&mut self, id: &str, a: &Answer) -> Vec<Value> {
@@ -290,7 +310,9 @@ fn tool(id: &str, name: &str, input: &Value, cwd: &Path) -> Tool {
         }
         _ => String::new(),
     };
-    Tool { id: id.into(), kind, name: name.into(), subject, diff: clip(&diff, 20000), output: String::new(), status: Status::Running }
+    let changed = input["file_path"].as_str().or(input["notebook_path"].as_str()).filter(|_| kind == Kind::Edit);
+    let changes = changed.map(|p| Change { path: cwd.join(p), before: Before::Unknown }).into_iter().collect();
+    Tool { id: id.into(), kind, name: name.into(), subject, diff: clip(&diff, 20000), output: String::new(), status: Status::Running, changes }
 }
 
 #[cfg(test)]
@@ -356,10 +378,39 @@ mod tests {
         let (ev, _) = feed(
             &mut s,
             &[json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "u1", "content": "updated"}]}, "parent_tool_use_id": null,
-                     "tool_use_result": {"structuredPatch": [{"lines": ["-fn oi()", "+fn ola()"]}]}})],
+                     "tool_use_result": {"originalFile": "fn oi()\n", "structuredPatch": [{"lines": ["-fn oi()", "+fn ola()"]}]}})],
         );
         let Event::Tool(t) = &ev[0] else { panic!("{ev:?}") };
         assert_eq!((t.status, t.diff.as_str(), t.output.as_str()), (Status::Ok, "-fn oi()\n+fn ola()\n", ""));
+        assert_eq!(t.changes, [Change { path: file.into(), before: Before::Text("fn oi()\n".into()) }]);
+    }
+
+    #[test]
+    fn files_changed_by_helpers_are_told_and_the_rest_is_not() {
+        let mut s = Session::default();
+        let say = |b: Value| json!({"type": "assistant", "message": {"content": [b]}, "parent_tool_use_id": "task"});
+        let (ev, _) = feed(
+            &mut s,
+            &[
+                say(json!({"type": "text", "text": "pensando"})),
+                say(json!({"type": "tool_use", "id": "r", "name": "Read", "input": {"file_path": "a.rs"}})),
+                say(json!({"type": "tool_use", "id": "w", "name": "Write", "input": {"file_path": "novo.rs", "content": "x"}})),
+                json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "w", "content": "ok"}]}, "parent_tool_use_id": "task",
+                       "tool_use_result": {"type": "create", "originalFile": null, "structuredPatch": []}}),
+            ],
+        );
+        assert_eq!(ev.len(), 2, "{ev:?}");
+        let Event::Tool(t) = &ev[1] else { panic!("{ev:?}") };
+        assert_eq!((t.subject.as_str(), &t.changes[0].before), ("novo.rs", &Before::Missing));
+    }
+
+    #[test]
+    fn pictures_go_before_the_words() {
+        let i = Image { path: "a.png".into(), media: "image/png".into(), base64: "AAAA".into() };
+        let v = Session::default().send("o que é?", std::slice::from_ref(&i));
+        let c = &v[0]["message"]["content"];
+        assert_eq!((&c[0]["source"]["media_type"], &c[0]["source"]["data"], &c[1]["text"]), (&json!("image/png"), &json!("AAAA"), &json!("o que é?")));
+        assert_eq!(Session::default().send("", &[i])[0]["message"]["content"].as_array().unwrap().len(), 1);
     }
 
     #[test]

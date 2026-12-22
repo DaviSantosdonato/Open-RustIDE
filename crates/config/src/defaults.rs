@@ -116,7 +116,7 @@ pub fn registry() -> Vec<SettingDef> {
         s!(
             "ai.inlineSuggestions",
             "manual",
-            "Sugestões de código da IA no editor: só quando você pedir (Alt+\\), sozinhas quando você para de digitar, ou desligadas. Usam o Claude Code e contam no limite da sua conta. Vale só nas configurações do usuário.",
+            "Sugestões de código da IA no editor: só quando você pedir (Alt+\\), sozinhas quando você para de digitar, ou desligadas. Usam o provedor escolhido no chat, ou o Claude Code, e contam no limite ou na cobrança da sua conta. Vale só nas configurações do usuário.",
             ["manual", "auto", "off"]
         ),
         s!("ai.saveBeforeSending", true, "Salva os arquivos alterados desta pasta antes de enviar uma mensagem no chat, para a IA ler a versão atual."),

@@ -594,7 +594,81 @@ IA: explicar o código selecionado	AI: Explain the Selected Code
 IA: corrigir o código selecionado	AI: Fix the Selected Code
 IA: sugerir código aqui	AI: Suggest Code Here
 IA: escrever a mensagem do commit	AI: Write the Commit Message
-Sugestões de código da IA no editor: só quando você pedir (Alt+\), sozinhas quando você para de digitar, ou desligadas. Usam o Claude Code e contam no limite da sua conta. Vale só nas configurações do usuário.	AI code suggestions in the editor: only when you ask (Alt+\), on their own when you stop typing, or off. They use Claude Code and count toward your account's limit. User settings only.
+Sugestões de código da IA no editor: só quando você pedir (Alt+\), sozinhas quando você para de digitar, ou desligadas. Usam o provedor escolhido no chat, ou o Claude Code, e contam no limite ou na cobrança da sua conta. Vale só nas configurações do usuário.	AI code suggestions in the editor: only when you ask (Alt+\), on their own when you stop typing, or off. They use the provider chosen in the chat, or Claude Code, and count toward your account's limit or bill. User settings only.
 Salva os arquivos alterados desta pasta antes de enviar uma mensagem no chat, para a IA ler a versão atual.	Saves changed files in this folder before sending a chat message, so the AI reads the current version.
 Onde está o programa do Claude Code. Vazio, procura sozinho. Vale só nas configurações do usuário.	Where the Claude Code program is. Empty: found automatically. User settings only.
 Onde está o programa do Codex. Vazio, procura sozinho. Vale só nas configurações do usuário.	Where the Codex program is. Empty: found automatically. User settings only.
+O texto mudou: a edição com a IA foi fechada.	The text changed: the AI edit was closed.
+A IA não respondeu nada.	The AI answered nothing.
+Peça outro ajuste, ou Enter para aceitar	Ask for another change, or Enter to accept
+O que mudar aqui?	What should change here?
+Aceitar	Accept
+Descartar	Discard
+Pedir	Ask
+Escolha um modelo na página de provedores.	Choose a model on the providers page.
+Isto usa o Claude Code, que não foi encontrado, ou um provedor com a sua chave.	This uses Claude Code, which was not found, or a provider with your key.
+A IA não aceitou a sua conta ou chave. Abra o chat para entrar.	The AI didn't accept your account or key. Open the chat to sign in.
+Claude, GPT, Gemini, OpenRouter e outros, com a sua chave	Claude, GPT, Gemini, OpenRouter and others, with your key
+Escolher o provedor...	Choose the Provider...
+Imagens	Images
+Com o Claude Code ou o Codex deste computador, ou com a sua chave do Claude, GPT, Gemini, OpenRouter e outros. O que você escreve e os arquivos que a IA lê vão para o serviço escolhido.	With the Claude Code or Codex on this computer, or with your key for Claude, GPT, Gemini, OpenRouter and others. What you write and the files the AI reads go to the service you choose.
+Escolher o provedor	Choose the provider
+Abrir a página do provedor	Open the provider's page
+Mostrar na pasta	Show in folder
+1 arquivo mudado	1 file changed
+1 arquivo desfeito	1 file undone
+Volta os arquivos editados ao que eram antes desta resposta. O que comandos mudaram não volta.	Puts the edited files back as they were before this answer. What commands changed doesn't come back.
+Tirar a imagem	Remove the image
+Anexar imagem (ou cole com Ctrl+V)	Attach an image (or paste with Ctrl+V)
+Provedores de IA	AI Providers
+Outro endereço	Another address
+Usa a sua conta do Claude	Uses your Claude account
+Usa a sua conta do ChatGPT	Uses your ChatGPT account
+Uma chave só para centenas de modelos	One key for hundreds of models
+Os modelos Claude, direto da Anthropic	The Claude models, straight from Anthropic
+Os modelos GPT, direto da OpenAI	The GPT models, straight from OpenAI
+Os modelos Gemini, do Google	Google's Gemini models
+Os modelos Grok, da xAI	xAI's Grok models
+Os modelos da DeepSeek	DeepSeek's models
+Os modelos da Mistral	Mistral's models
+Os modelos Qwen, da Alibaba	Alibaba's Qwen models
+Os modelos Kimi, da Moonshot	Moonshot's Kimi models
+Os modelos GLM, da Z.ai	Z.ai's GLM models
+Os modelos da MiniMax	MiniMax's models
+Modelos que rodam neste computador, sem chave	Models that run on this computer, no key needed
+Uma chave para modelos de várias empresas	One key for models from many companies
+Compatível com a API da OpenAI	Compatible with OpenAI's API
+Modelos abertos, no servidor deles	Open models, on their servers
+O endereço precisa começar com https:// (ou ser deste computador).	The address must start with https:// (or be on this computer).
+A chave não foi aceita. Confira se copiou inteira e se ela ainda vale.	The key wasn't accepted. Check that you copied all of it and that it is still valid.
+Chave apagada deste computador.	Key removed from this computer.
+Escolha seu provedor	Choose your provider
+De onde vêm as respostas da IA no chat, nas edições e nas sugestões. O que você escreve e os arquivos que a IA lê vão para o provedor escolhido.	Where the AI's answers come from in the chat, edits and suggestions. What you write and the files the AI reads go to the provider you choose.
+Buscar provedor	Search providers
+Com a conta que você já tem	With the account you already have
+Com a sua chave	With your key
+Neste computador	On this computer
+Nenhum provedor com esse nome.	No provider with that name.
+Em uso	In use
+Pronto	Ready
+Todos os provedores	All providers
+Endereço	Address
+Chave	Key
+Cole outra chave para trocar	Paste another key to replace it
+Cole a chave, se o serviço pedir uma	Paste the key, if the service needs one
+Cole a sua chave aqui	Paste your key here
+Há uma chave guardada no cofre de senhas do sistema.	There is a key in the system's password vault.
+A chave fica no cofre de senhas do sistema e só é enviada ao próprio serviço. O uso é cobrado na sua conta de lá.	The key stays in the system's password vault and is only sent to the service itself. Use is billed to your account there.
+Pegar uma chave	Get a key
+Conectando...	Connecting...
+Atualizar modelos	Refresh models
+Conectar	Connect
+Apagar a chave	Remove the key
+Escolha o modelo	Choose the model
+O serviço não informou nenhum modelo que sirva para programar. Se souber o nome de um, escreva abaixo.	The service listed no model fit for coding. If you know the name of one, type it below.
+Buscar modelo, ou escrever o nome dele	Search models, or type a model's name
+Editar com a IA...	Edit with AI...
+IA: escolher o provedor	AI: Choose the Provider
+Chat: anexar imagem	Chat: Attach Image
+Chat: colar a imagem copiada	Chat: Paste Copied Image
+IA: editar o código selecionado	AI: Edit the Selected Code

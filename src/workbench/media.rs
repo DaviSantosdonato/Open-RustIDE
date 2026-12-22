@@ -127,6 +127,21 @@ pub fn text(ctx: &egui::Context, source: &str) -> Option<Arc<str>> {
     })
 }
 
+/// A picture kept in its shape inside `r`, from its left. False when there is none to show.
+pub fn picture(p: &Painter, r: Rect, source: &str) -> bool {
+    with(p.ctx(), source, true, |e| match e {
+        Entry::Image(t) => {
+            let size = t.size_vec2();
+            let k = (r.width() / size.x).min(r.height() / size.y).min(1.0);
+            let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+            p.image(t.id(), Rect::from_center_size(r.center(), size * k), uv, Color32::WHITE);
+            true
+        }
+        Entry::Loading => true,
+        _ => false,
+    })
+}
+
 /// An extension's logo, or the common one when it has none.
 pub fn logo(p: &Painter, r: Rect, source: Option<&str>) {
     let drawn = source.is_some_and(|s| {

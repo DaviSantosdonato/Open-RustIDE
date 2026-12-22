@@ -1,18 +1,31 @@
 # IA no editor
 
-O Open RustIDE conversa com o **Claude Code** e o **Codex** que já estão instalados no seu computador, com a conta que você usa neles. O editor não pede nem guarda chave nenhuma.
+O que você escreve e os arquivos que a IA lê vão para o provedor que você escolher, e contam no limite ou na cobrança da sua conta nele. Com um modelo no seu computador, nada sai dele.
 
-O que você escreve e os arquivos que a IA lê vão para o serviço dela (Anthropic ou OpenAI) e contam no limite da sua conta.
+## Escolher o provedor
+
+Abra **IA: escolher o provedor** na paleta (Ctrl+Shift+P), ou o botão do modelo no chat.
+
+- **Com a conta que você já tem:** o **Claude Code** e o **Codex** instalados no seu computador. O editor não pede chave.
+- **Com a sua chave:** OpenRouter, Claude, GPT, Gemini, Grok, DeepSeek, Mistral, Qwen, Kimi, GLM, Groq e outros. Clique no serviço, use **Pegar uma chave** se ainda não tiver, cole, clique em **Conectar** e escolha o modelo.
+- **Neste computador:** Ollama e LM Studio, sem chave. O programa precisa estar aberto e com um modelo baixado.
+- **Outro endereço:** qualquer serviço compatível com a API da OpenAI.
+
+**Onde fica a chave:** no cofre de senhas do sistema (Gerenciador de Credenciais do Windows, Keychain do macOS ou Secret Service do Linux). Ela não vai para `settings.json` nem para os registros, e só é enviada ao próprio serviço, por https. **Apagar a chave** tira do cofre. Se houver uma variável como `OPENROUTER_API_KEY`, ela serve quando não há chave no cofre.
+
+Alguns serviços mostram os modelos mesmo com a chave errada. Nesses, o erro só aparece na primeira mensagem.
 
 ## Chat
 
 Abra com **Ctrl+Alt+I** ou pelo botão no alto da janela. Enter envia, Shift+Enter quebra a linha e Esc volta ao código.
 
 - **O arquivo aberto vai junto.** Se houver texto selecionado, vai a seleção. Clique no nome, acima da mensagem, para não enviar. Outros arquivos entram com **Chat: enviar este arquivo junto**.
-- **Assistente e modelo:** o botão da esquerda, embaixo da mensagem. Trocar de assistente começa outra conversa.
+- **Provedor e modelo:** o botão embaixo da mensagem. Trocar de provedor começa outra conversa.
+- **Imagens:** cole com Ctrl+V, arraste para a janela ou use o botão de anexar. O modelo precisa entender imagens.
+- **Desfazer:** quando uma resposta edita arquivos, um cartão no fim dela volta todos ao que eram, e **Refazer** traz de volta. O que comandos mudaram não volta. Um arquivo que você editou depois não é tocado.
 - **O que a IA pode fazer:** o botão ao lado.
 
-| Modo | Claude Code | Codex |
+| Modo | Claude Code e serviços com chave | Codex |
 | --- | --- | --- |
 | **Perguntar antes** (padrão) | Mostra cada mudança ou comando e espera você permitir | O mesmo, menos para comandos que ele considera só de leitura |
 | **Editar sozinha** | Muda arquivos da pasta sem perguntar; o resto ainda pergunta | Muda arquivos e roda comandos dentro da pasta; pede para sair dela |
@@ -23,13 +36,17 @@ O que você já liberou nas configurações do próprio Claude Code ou Codex con
 - **Primeira vez em cada pasta:** o editor pergunta se você confia nela, porque as configurações de um projeto podem rodar comandos quando a IA abre.
 - **Antes de enviar,** os arquivos alterados da pasta são salvos, para a IA ler a versão atual (`ai.saveBeforeSending`).
 - **Conversas anteriores** ficam no seu computador, em `User/chat` dentro da pasta de dados do editor, e podem continuar de onde pararam.
-- **Projetos com Bazel** recebem também as [ferramentas do Rattle](MCP.md), sem configurar nada.
+- **Projetos com Bazel** recebem também as [ferramentas do Rattle](MCP.md), sem configurar nada, no Claude Code e no Codex.
 
 No menu do botão direito do código: **Explicar com a IA** e **Corrigir com a IA**, que manda junto os erros daquele trecho.
 
+## Editar no próprio código
+
+Selecione um trecho, ou deixe o cursor na linha, e aperte **Ctrl+I**. Diga o que mudar e aperte Enter. A diferença aparece ali mesmo: **Aceitar** (ou Enter) aplica, **Descartar** (ou Esc) fecha, e escrever de novo pede outro ajuste. Depois de aceitar, Ctrl+Z desfaz.
+
 ## Sugestões de código
 
-Usam o Claude Code, com o modelo Haiku. **Alt+\\** pede uma sugestão onde está o cursor. Ela aparece apagada; **Tab** aceita, **Esc** descarta, e continuar digitando o mesmo texto a mantém. Costuma levar de 2 a 4 segundos.
+Usam o provedor escolhido, quando é um serviço com chave; senão, o Claude Code com o modelo Haiku. **Alt+\\** pede uma sugestão onde está o cursor. Ela aparece apagada; **Tab** aceita, **Esc** descarta, e continuar digitando o mesmo texto a mantém. Com o Claude Code, costuma levar de 2 a 4 segundos.
 
 `ai.inlineSuggestions` escolhe quando:
 
@@ -42,7 +59,8 @@ Em **Controle de versão**, o botão no campo da mensagem escreve a mensagem do 
 ## Se algo não funcionar
 
 - **Não encontrado:** instale o [Claude Code](https://code.claude.com/docs/en/setup) ou o [Codex](https://github.com/openai/codex). Se ele estiver num lugar diferente, diga onde em `ai.claude.path` ou `ai.codex.path`.
-- **Não conectado:** o chat mostra um botão que abre a entrada na conta pelo terminal.
+- **A chave não foi aceita:** confira se copiou inteira e se a conta no serviço tem crédito.
+- **Não conectado:** no Claude Code e no Codex, o chat mostra um botão que abre a entrada na conta pelo terminal.
 - **O modelo não existe na conta:** no Codex, o editor avisa e usa o modelo padrão dela.
 - O que os programas escrevem por fora aparece em **Saída › Chat**.
 
@@ -52,4 +70,5 @@ Por segurança, `ai.claude.path`, `ai.codex.path` e `ai.inlineSuggestions` só v
 
 - **Claude Code:** conversa, pedido de permissão, comando, mudança de arquivo e sugestões, com o programa de verdade no Windows.
 - **Codex:** conexão, lista de modelos e avisos de erro, com o programa de verdade no Windows. Mudanças de arquivo e permissões só foram testadas com um simulador do protocolo.
+- **Serviços com chave:** conversa, permissões, edição, imagens e retomada só com um simulador local. Com os serviços de verdade, conferimos que o endereço responde e que 17 dos 20 recusam uma chave errada ao conectar. O cofre de senhas foi testado no Windows.
 - **Linux e macOS:** só com o simulador.

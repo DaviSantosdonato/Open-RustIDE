@@ -5,9 +5,12 @@
 //! and is polled once per frame, so the UI thread never waits.
 
 pub mod a11y;
+pub mod ai_edit;
 pub mod ai_suggest;
+pub mod ai_undo;
 pub mod blame;
 pub mod chat;
+pub mod chat_images;
 pub mod chat_view;
 pub mod chrome;
 pub mod commands;
@@ -27,6 +30,7 @@ mod media;
 pub mod outline;
 pub mod panel;
 pub mod profiles;
+pub mod providers;
 pub mod quick_input;
 pub mod rattle;
 pub mod scm;
@@ -61,6 +65,8 @@ pub enum Tab {
     Settings,
     Keybindings,
     Welcome,
+    /// "Choose your provider", for the AI.
+    Providers,
     Extension(String),
     Diff(u64),
     /// A web view panel of an extension, by its id in the host.
@@ -189,6 +195,8 @@ pub struct Workbench {
     pub side_card: Option<egui::Rect>,
     pub chat: chat::Chat,
     pub suggest: ai_suggest::Suggest,
+    pub inline_edit: Option<ai_edit::Edit>,
+    pub providers: providers::Page,
     pub view: View,
     pub sidebar_width: f32,
     pub panel_visible: bool,
@@ -358,6 +366,8 @@ impl Workbench {
             side_card: None,
             chat: chat::Chat::new(ctx),
             suggest: Default::default(),
+            inline_edit: None,
+            providers: Default::default(),
             view: View::Explorer,
             sidebar_width: 320.0,
             panel_visible: false,
@@ -488,7 +498,7 @@ impl Workbench {
 
     /// The scene the `--screenshot` check captures. Every scene shows Open RustIDE's own
     /// source, so prints never carry anyone's files: `editor` (default), `boas-vindas`,
-    /// `busca`, `git`, `paleta`, `configuracoes` and `claro` (the editor in the light theme).
+    /// `busca`, `git`, `paleta`, `configuracoes`, `chat`, `editar`, `provedores` and `claro` (the editor in the light theme).
     fn prepare_screenshot_scene(&mut self, scene: &str) {
         if scene == "boas-vindas" {
             return;
@@ -557,6 +567,27 @@ impl Workbench {
             }
             "simbolos" => self.open_quick("@"),
             "configuracoes" => self.show_tab(Tab::Settings, false),
+            "provedor" => {
+                self.panel_visible = false;
+                self.providers.show_example();
+                let models = [("anthropic/claude-opus-5.6", "Claude Opus 5.6"), ("openai/gpt-5.6", "GPT-5.6"), ("google/gemini-3-pro", "Gemini 3 Pro")];
+                let list = models.map(|(id, name)| rustide_ai::Model { id: id.into(), name: name.into(), detail: id.into() });
+                self.chat.load();
+                self.chat.prefs.models.insert("openrouter".into(), list.into());
+                self.chat.prefs.model.insert("openrouter".into(), models[0].0.into());
+                self.providers.open = rustide_ai::Provider::from_id("openrouter");
+                self.show_tab(Tab::Providers, false);
+            }
+            "editar" => {
+                self.panel_visible = false;
+                self.chat.show_example_end(here.join("src").join("workbench").join("document.rs"));
+                self.edit_example("    /// Profundidade dos colchetes no começo de cada linha.\n    pub bracket_depths: (u64, Vec<u32>),");
+            }
+            "provedores" => {
+                self.panel_visible = false;
+                self.providers.show_example();
+                self.show_tab(Tab::Providers, false);
+            }
             "claro" => self.scene_theme = Some("Light 2026".into()),
             "editor" => {}
             "painel" => {
@@ -732,6 +763,7 @@ impl Workbench {
         });
         self.pal = Palette::from_theme(&theme);
         self.theme = theme;
+        markdown::publish_theme(&self.chat.ctx, &self.theme);
         let dark = self.theme.dark;
         if let Some(h) = self.ext_host.as_mut().filter(|h| h.alive && h.dark != dark) {
             h.dark = dark;
@@ -1440,6 +1472,7 @@ impl Workbench {
             "findWidgetVisible" if self.find.visible => t(),
             "findInputFocussed" if self.find.visible && text_input && self.find.input_focused => t(),
             "scmInputFocus" if self.scm.input_focused && text_input => t(),
+            "inlineEditVisible" if self.inline_edit.is_some() => t(),
             "inlineSuggestionVisible" if self.active_doc_id().is_some_and(|id| self.ghost(id).is_some()) => t(),
             "suggestWidgetVisible" if self.completion.is_some() => t(),
             "isWindows" if cfg!(windows) => t(),
@@ -1570,6 +1603,8 @@ impl Workbench {
         self.rattle_tick();
         self.chat_tick();
         self.suggest_tick();
+        self.edit_tick();
+        self.providers_tick();
         self.lightbulb_tick();
         // Debugger.
         let dbg_events = self.debug.poll();
@@ -1717,6 +1752,7 @@ impl eframe::App for Workbench {
         if ctx.input(|i| !i.events.is_empty() || i.pointer.is_moving()) {
             self.last_activity = Instant::now();
         }
+        self.take_dropped(ctx);
         self.handle_keybindings(ctx);
         self.poll_services(ctx);
         self.process_actions(ctx);

@@ -4,7 +4,7 @@ use super::a11y::{self, Named};
 use super::chat::{mode_name, Entry};
 use super::icons::{self, Icon};
 use super::style::{self, Palette};
-use super::{markdown, Action, Focus, Workbench};
+use super::{chat_images, markdown, media, providers, Action, Focus, Workbench};
 use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Rect, RichText, Sense, Stroke, StrokeKind};
 use rustide_ai::{Answer, Kind, Status, Tool};
 
@@ -98,13 +98,14 @@ fn welcome(wb: &mut Workbench, ui: &mut egui::Ui, pal: &Palette) {
         ui.vertical_centered(|ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
             ui.label(RichText::new(t("Peça para a IA")).font(style::semibold(16.0)).color(pal.fg));
-            let text = t("Usa o Claude Code ou o Codex instalado neste computador, com a sua conta. O que você escreve e os arquivos que a IA lê vão para o serviço dela.");
+            let text = t("Com o Claude Code ou o Codex deste computador, ou com a sua chave do Claude, GPT, Gemini, OpenRouter e outros. O que você escreve e os arquivos que a IA lê vão para o serviço escolhido.");
             ui.label(RichText::new(text).size(style::LABEL_FONT).color(pal.desc));
-            if wb.folder.is_none() {
-                ui.add_space(4.0);
-                if style::button(ui, t("Abrir pasta"), true, None).clicked() {
-                    wb.actions.push(Action::Run("workbench.action.files.openFolder".into(), None));
-                }
+            ui.add_space(4.0);
+            if style::button(ui, t("Escolher o provedor"), false, None).clicked() {
+                wb.actions.push(Action::Run("workbench.action.chat.providers".into(), None));
+            }
+            if wb.folder.is_none() && style::button(ui, t("Abrir pasta"), true, None).clicked() {
+                wb.actions.push(Action::Run("workbench.action.files.openFolder".into(), None));
             }
         });
     });
@@ -162,11 +163,22 @@ fn entry(wb: &Workbench, ui: &mut egui::Ui, pal: &Palette, i: usize, todo: &mut 
     let t = crate::i18n::t;
     let size = style::UI_FONT;
     match &wb.chat.entries[i] {
-        Entry::User { text, with } => {
+        Entry::User { text, with, images } => {
             ui.add_space(4.0);
             egui::Frame::NONE.fill(pal.surface).corner_radius(style::RADIUS_LARGE).inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new(text).size(size).color(pal.fg));
+                if !images.is_empty() {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+                        for p in images {
+                            thumbnail(ui, pal, p, vec2(120.0, 80.0), None);
+                        }
+                    });
+                    ui.add_space(4.0);
+                }
+                if !text.is_empty() {
+                    ui.label(RichText::new(text).size(size).color(pal.fg));
+                }
                 if !with.is_empty() {
                     ui.add_space(4.0);
                     ui.label(RichText::new(with.join(" · ")).size(style::SMALL_FONT).color(pal.desc));
@@ -175,12 +187,21 @@ fn entry(wb: &Workbench, ui: &mut egui::Ui, pal: &Palette, i: usize, todo: &mut 
         }
         Entry::Text { text, .. } => markdown::show(ui, text, size, false),
         Entry::Tool(tool) => tool_row(wb, ui, pal, tool, todo, toggled),
+        Entry::Changes(i) => changes(wb, ui, pal, *i, todo),
         Entry::Note(n) => {
             ui.label(RichText::new(n).size(style::LABEL_FONT).color(pal.desc));
         }
         Entry::Error(e) => problem(ui, pal, e),
+        Entry::Login if matches!(wb.chat.prefs.provider, rustide_ai::Provider::Api(_)) => {
+            let name = providers::name_of(wb.chat.prefs.provider);
+            problem(ui, pal, &crate::tf!("{name}: falta a chave, ou ela não foi aceita.", "{name}: the key is missing or wasn't accepted."));
+            ui.add_space(6.0);
+            if style::button(ui, t("Abrir a página do provedor"), true, None).clicked() {
+                todo.push(Action::Run("chat.setUpProvider".into(), None));
+            }
+        }
         Entry::Login => {
-            let name = wb.chat.prefs.provider.name();
+            let name = providers::name_of(wb.chat.prefs.provider);
             problem(ui, pal, &crate::tf!("O {name} não está conectado à sua conta.", "{name} is not signed in to your account."));
             ui.add_space(6.0);
             if style::button(ui, t("Entrar pelo terminal"), true, None).clicked() {
@@ -192,16 +213,87 @@ fn entry(wb: &Workbench, ui: &mut egui::Ui, pal: &Palette, i: usize, todo: &mut 
             let name = p.name();
             problem(ui, pal, &crate::tf!("O {name} não foi encontrado neste computador.", "{name} was not found on this computer."));
             ui.add_space(6.0);
-            let url = match p {
-                rustide_ai::Provider::Claude => "https://code.claude.com/docs/en/setup",
-                rustide_ai::Provider::Codex => "https://github.com/openai/codex",
-            };
-            ui.hyperlink_to(RichText::new(t("Como instalar")).size(size).color(pal.link), url);
-            if style::button(ui, t("Escolher outro assistente"), false, None).clicked() {
-                todo.push(Action::Run("chat.selectModel".into(), None));
+            ui.hyperlink_to(RichText::new(t("Como instalar")).size(size).color(pal.link), install_page(p));
+            if style::button(ui, t("Escolher o provedor"), false, None).clicked() {
+                todo.push(Action::Run("workbench.action.chat.providers".into(), None));
             }
         }
     }
+}
+
+pub fn install_page(p: rustide_ai::Provider) -> &'static str {
+    if p == rustide_ai::Provider::Codex {
+        "https://github.com/openai/codex"
+    } else {
+        "https://code.claude.com/docs/en/setup"
+    }
+}
+
+/// An image of a message; a click shows it in its folder or, with `remove`, takes it out.
+fn thumbnail(ui: &mut egui::Ui, pal: &Palette, p: &std::path::Path, size: egui::Vec2, remove: Option<&str>) -> bool {
+    let (r, resp) = ui.allocate_exact_size(size, Sense::click());
+    let tip = remove.unwrap_or(crate::i18n::t("Mostrar na pasta"));
+    let resp = resp.on_hover_text(tip).named(tip);
+    ui.painter().rect_filled(r, style::RADIUS_SMALL, pal.code_bg);
+    if !media::picture(ui.painter(), r.shrink(2.0), &p.to_string_lossy()) {
+        icons::paint_named(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), "file-media", pal.desc);
+    }
+    let line = if resp.hovered() || resp.has_focus() { pal.focus } else { pal.input_border };
+    ui.painter().rect_stroke(r, style::RADIUS_SMALL, Stroke::new(1.0_f32, line), StrokeKind::Inside);
+    if remove.is_some() && (resp.hovered() || resp.has_focus()) {
+        let b = Rect::from_center_size(pos2(r.max.x - 9.0, r.min.y + 9.0), vec2(14.0, 14.0));
+        ui.painter().rect_filled(b, style::RADIUS_SMALL, pal.surface);
+        icons::paint_named(ui.painter(), b, "close", pal.fg);
+    }
+    if resp.clicked() && remove.is_none() {
+        // Only pictures: the path may come from a saved conversation.
+        if let Some(p) = p.is_file().then(|| p.to_path_buf()).filter(|p| chat_images::is_image(p)) {
+            super::commands::reveal_in_os(&p);
+        }
+    }
+    resp.clicked()
+}
+
+/// What an answer changed, with the button that takes it back.
+fn changes(wb: &Workbench, ui: &mut egui::Ui, pal: &Palette, i: usize, todo: &mut Vec<Action>) {
+    let t = crate::i18n::t;
+    let Some(turn) = wb.chat.turns.get(i) else { return };
+    let n = turn.paths().count();
+    egui::Frame::NONE.stroke(Stroke::new(1.0_f32, pal.card_border)).corner_radius(style::RADIUS_SMALL).inner_margin(egui::Margin::symmetric(10, 6)).show(
+        ui,
+        |ui| {
+            ui.set_width(ui.available_width());
+            if n > 0 {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    let what = match (turn.undone(), n) {
+                        (false, 1) => t("1 arquivo mudado").to_string(),
+                        (false, n) => crate::tf!("{n} arquivos mudados", "{n} files changed"),
+                        (true, 1) => t("1 arquivo desfeito").into(),
+                        (true, n) => crate::tf!("{n} arquivos desfeitos", "{n} files undone"),
+                    };
+                    let names =
+                        turn.paths().map(|p| p.strip_prefix(wb.folder.as_deref().unwrap_or(p)).unwrap_or(p).to_string_lossy().into_owned()).collect::<Vec<_>>();
+                    ui.label(RichText::new(what).size(style::UI_FONT).color(pal.fg)).on_hover_text(names.join("\n"));
+                    for (c, n, col) in [('+', turn.added, pal.git_added), ('-', turn.removed, pal.git_deleted)] {
+                        ui.label(RichText::new(format!("{c}{n}")).font(FontId::monospace(style::SMALL_FONT)).color(col));
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let label = if turn.undone() { t("Refazer") } else { t("Desfazer") };
+                        let tip = t("Volta os arquivos editados ao que eram antes desta resposta. O que comandos mudaram não volta.");
+                        if style::button(ui, label, false, None).on_hover_text(tip).clicked() {
+                            todo.push(Action::Run("chat.undo".into(), Some(serde_json::json!(i))));
+                        }
+                    });
+                });
+            }
+            if !turn.lost.is_empty() {
+                let l = turn.lost.iter().filter_map(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).collect::<Vec<_>>().join(", ");
+                let text = crate::tf!("Sem como desfazer por aqui: {l}", "Can't be undone from here: {l}");
+                ui.label(RichText::new(text).size(style::LABEL_FONT).color(pal.desc));
+            }
+        },
+    );
 }
 
 fn problem(ui: &mut egui::Ui, pal: &Palette, text: &str) {
@@ -305,7 +397,7 @@ fn mono(ui: &mut egui::Ui, pal: &Palette, text: &str) {
     });
 }
 
-fn diff(ui: &mut egui::Ui, pal: &Palette, text: &str, max: usize) {
+pub fn diff(ui: &mut egui::Ui, pal: &Palette, text: &str, max: usize) {
     egui::Frame::NONE.fill(pal.code_bg).corner_radius(style::RADIUS_SMALL).inner_margin(egui::Margin::symmetric(0, 4)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         let font = FontId::monospace(style::LABEL_FONT);
@@ -483,6 +575,11 @@ fn composer(wb: &mut Workbench, ui: &mut egui::Ui, pal: &Palette) {
     let focused = ui.memory(|m| m.has_focus(id));
     // Enter sends and Shift+Enter breaks the line; taken before the text field sees it.
     let send = focused && ui.input_mut(|i| !i.modifiers.shift && i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+    if focused {
+        wb.chat_paste_watch(ui.ctx());
+    } else {
+        wb.chat.v_taken = false;
+    }
     let active = wb.chat_active();
     egui::Frame::NONE.inner_margin(egui::Margin { left: 10, right: 10, top: 4, bottom: 10 }).show(ui, |ui| {
         let line = if focused { pal.focus } else { pal.input_border };
@@ -514,6 +611,21 @@ fn composer(wb: &mut Workbench, ui: &mut egui::Ui, pal: &Palette) {
                         wb.chat.files.remove(i);
                     }
                 });
+                ui.add_space(4.0);
+            }
+            if !wb.chat.images.is_empty() {
+                let mut gone = None;
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+                    for (i, p) in wb.chat.images.iter().enumerate() {
+                        if ui.push_id(("image", i), |ui| thumbnail(ui, pal, p, vec2(56.0, 44.0), Some(t("Tirar a imagem")))).inner {
+                            gone = Some(i);
+                        }
+                    }
+                });
+                if let Some(i) = gone {
+                    wb.chat.images.remove(i);
+                }
                 ui.add_space(4.0);
             }
             let te = egui::ScrollArea::vertical()
@@ -548,6 +660,10 @@ fn composer(wb: &mut Workbench, ui: &mut egui::Ui, pal: &Palette) {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
+                let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
+                if icon_button(ui, r, "file-media", t("Anexar imagem (ou cole com Ctrl+V)"), pal) {
+                    wb.actions.push(Action::Run("chat.attachImage".into(), None));
+                }
                 let room = ui.available_width() - 28.0;
                 let model = wb.chat.model_label();
                 let m = chip(ui, "chat-sparkle", &model, t("Assistente e modelo"), pal, room * 0.55);
@@ -561,7 +677,7 @@ fn composer(wb: &mut Workbench, ui: &mut egui::Ui, pal: &Palette) {
                 let r = ui.max_rect();
                 let b = Rect::from_center_size(pos2(r.max.x - 12.0, m.rect.center().y), vec2(24.0, 22.0));
                 let busy = wb.chat.busy.is_some();
-                let can = busy || !wb.chat.input.trim().is_empty();
+                let can = busy || !wb.chat.input.trim().is_empty() || !wb.chat.images.is_empty();
                 let tip = if busy { t("Parar") } else { t("Enviar") };
                 let resp = ui.interact(b, ui.id().with("send"), if can { Sense::click() } else { Sense::hover() }).on_hover_text(tip).named(tip);
                 if can {

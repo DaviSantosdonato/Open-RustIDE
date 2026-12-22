@@ -26,6 +26,7 @@ impl Drop for Env {
 
 fn setup(name: &str) -> Env {
     let lock = crate::i18n::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    rustide_ai::keys::only_in_memory();
     // An empty profile: no update check, nothing of the person's.
     let profile = std::env::temp_dir().join(format!("rustide-ui-profile-{name}-{}", std::process::id()));
     std::fs::create_dir_all(profile.join("User")).unwrap();
@@ -760,6 +761,13 @@ fn chat_with_an_assistant_and_take_a_suggestion() {
     assert!(texts.contains("Pronto.") && texts.contains("notas.txt"), "{texts}");
     assert!(h.query_by_label("Editar notas.txt").is_some(), "the change is shown");
 
+    // What the answer changed goes back at once, and can be made again.
+    for (button, text) in [("Desfazer", "ola\n"), ("Refazer", "mudou\n")] {
+        h.get_by_label(button).simulate_click();
+        h.run_steps(4);
+        assert_eq!(notes(), text);
+    }
+
     // The conversation is kept, and opens again.
     h.get_by_label("Nova conversa").simulate_click();
     h.run_steps(3);
@@ -795,4 +803,104 @@ fn chat_with_an_assistant_and_take_a_suggestion() {
     h.press_key(Key::Tab);
     h.run_steps(2);
     assert_eq!(text(h.state()), format!("mundo\nfim{before}"));
+}
+
+/// The page of providers, a model of a service at work in the chat, and Ctrl+I.
+#[test]
+fn choose_a_provider_with_a_key_and_edit_in_place() {
+    use rustide_protocol_tests::service::Service;
+    let env = setup("provedor");
+    let s = Service::start();
+    let mut h = harness(&env.folder);
+    h.get_by_label("notas.txt").simulate_click();
+    h.run_steps(4);
+    h.state_mut().providers_open(None);
+    h.run_steps(4);
+    for name in ["OpenRouter", "Claude (Anthropic)", "GPT (OpenAI)", "Gemini (Google)"] {
+        assert!(h.query_by_label(name).is_some(), "{name} is not on the page");
+    }
+    h.get_by_label("Buscar provedor").type_text("outro end");
+    h.run_steps(3);
+    assert!(h.query_by_label("OpenRouter").is_none());
+    h.get_by_label("Outro endereço").simulate_click();
+    h.run_steps(3);
+    let connect = |h: &mut Harness<'static, Workbench>, url: &str, key: &str| {
+        h.state_mut().providers.url = url.into();
+        h.state_mut().providers.key = key.into();
+        h.run_steps(2);
+        h.get_by_label("Conectar").simulate_click();
+        h.run_steps(2);
+    };
+    connect(&mut h, "http://exemplo.com/v1", "boa");
+    assert!(h.query_by_label("O endereço precisa começar com https:// (ou ser deste computador).").is_some(), "an open address was taken");
+    connect(&mut h, &s.url, "ruim");
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while h.query_by_label_contains("A chave não foi aceita").is_none() {
+        assert!(std::time::Instant::now() < until);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        h.run_steps(1);
+    }
+    let custom = rustide_ai::service("custom").unwrap();
+    assert!(rustide_ai::keys::find(custom).is_none(), "a key that does not work is not kept");
+    connect(&mut h, &s.url, "boa");
+    wait_for(&mut h, "the models", |w| w.chat.prefs.models.contains_key("custom"));
+    assert!(rustide_ai::keys::find(custom).is_some() && h.state().providers.key.is_empty());
+    h.get_by_label("Modelo A").simulate_click();
+    h.run_steps(4);
+    assert!(h.state().chat.visible && h.state().chat.model_label() == "Modelo A");
+    let on_disk = std::fs::read_to_string(env.profile.join("User").join("chat").join("prefs.json")).unwrap();
+    assert!(!on_disk.contains("boa"), "the key went to a file: {on_disk}");
+
+    // The chat works with it, permission included.
+    h.state_mut().chat.input = "mude as notas".into();
+    h.state_mut().chat_send();
+    h.state_mut().chat_trust(true);
+    wait_for(&mut h, "the permission", |w| !w.chat.asked.is_empty());
+    let notes = || std::fs::read_to_string(env.folder.join("notas.txt")).unwrap();
+    assert_eq!(notes(), "ola\n");
+    h.get_by_label("Permitir").simulate_click();
+    wait_for(&mut h, "the end of the answer", |w| w.chat.busy.is_none());
+    assert_eq!(notes(), "mudou\n");
+
+    // Ctrl+I: nothing is written before a yes, and one undo takes it back.
+    let file = env.folder.join("notas.txt");
+    h.state_mut().open_path(&file, None, false);
+    wait_for(&mut h, "the changed file", |w| w.active_doc_id().is_some_and(|i| w.docs[&i].ed.model.text() == "mudou\n"));
+    let id = h.state().active_doc_id().unwrap();
+    let text = |h: &Harness<'static, Workbench>| h.state().docs[&id].ed.model.text();
+    h.state_mut().chat_command("inlineChat.start", None);
+    h.run_steps(4);
+    h.get_by_label("O que mudar aqui?").type_text("troque");
+    h.run_steps(2);
+    h.press_key(Key::Enter);
+    wait_for(&mut h, "the edit", |w| w.inline_edit.as_ref().is_some_and(|e| e.new.is_some()));
+    assert_eq!(text(&h), "mudou\n");
+    h.get_by_label("Aceitar").simulate_click();
+    h.run_steps(3);
+    assert_eq!(text(&h), "LINHA NOVA\n");
+    h.state_mut().docs.get_mut(&id).unwrap().ed.undo();
+    assert_eq!(text(&h), "mudou\n");
+    h.run_steps(2);
+    h.state_mut().chat_command("inlineChat.start", None);
+    h.run_steps(4);
+    h.press_key(Key::Escape);
+    h.run_steps(3);
+    assert!(h.state().inline_edit.is_none(), "Esc did not close it");
+    assert_eq!(text(&h), "mudou\n");
+}
+
+/// Ctrl+V with an image copied: the window system layer only sends V going up.
+#[test]
+fn an_image_is_attached_and_sent() {
+    let env = setup("imagem");
+    let mut h = harness(&env.folder);
+    let png = env.folder.join("tela.png");
+    image::RgbaImage::from_pixel(8, 8, image::Rgba([9, 9, 9, 255])).save(&png).unwrap();
+    h.state_mut().chat_open();
+    h.state_mut().chat_attach(vec![png]);
+    wait_for(&mut h, "the image", |w| !w.chat.images.is_empty());
+    assert!(h.state().chat.images[0].starts_with(env.profile.join("User").join("chat").join("images")));
+    h.get_by_label("Tirar a imagem").simulate_click();
+    h.run_steps(3);
+    assert!(h.state().chat.images.is_empty());
 }

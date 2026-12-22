@@ -68,6 +68,7 @@ pub fn group_ui(wb: &mut Workbench, ui: &mut egui::Ui, gi: usize) {
         }
         Some(Tab::Settings) => super::settings_view::settings_editor(wb, ui, body),
         Some(Tab::Keybindings) => super::settings_view::keybindings_editor(wb, ui, body),
+        Some(Tab::Providers) => super::providers::show(wb, ui, body),
         Some(Tab::Welcome) => super::settings_view::welcome(wb, ui, body),
         Some(Tab::Extension(ext)) => super::settings_view::extension_details(wb, ui, body, &ext),
         Some(Tab::Diff(id)) => super::diff_view::diff_editor(wb, ui, body, id),
@@ -82,6 +83,7 @@ fn tab_title(wb: &Workbench, t: &Tab) -> (String, bool) {
         Tab::Diff(id) => wb.diffs.get(id).map(|d| d.title.clone()).unwrap_or_default(),
         Tab::Settings => crate::i18n::t("Configurações").into(),
         Tab::Keybindings => crate::i18n::t("Atalhos de teclado").into(),
+        Tab::Providers => crate::i18n::t("Provedores de IA").into(),
         Tab::Welcome => crate::i18n::t("Boas-vindas").into(),
         Tab::Web(id) => wb.webviews.panels.iter().find(|w| &w.id == id).map(|w| w.title.clone()).unwrap_or_default(),
         Tab::Extension(e) => {
@@ -193,6 +195,7 @@ fn tabs_ui(wb: &mut Workbench, ui: &mut egui::Ui, gi: usize, rect: Rect, group: 
             let icon = match &tab {
                 Tab::Settings => "settings-gear",
                 Tab::Keybindings => "keyboard",
+                Tab::Providers => "chat-sparkle",
                 Tab::Extension(_) => "extensions",
                 Tab::Web(_) => "browser",
                 _ => "info",
@@ -1406,6 +1409,7 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
     }
     if active_group {
         ghost_text(wb, ui, id, pos2(cursor_screen.x, cursor_screen.y - lh), lay.content);
+        super::ai_edit::show(wb, ui, id, lay.content, cursor_screen.y);
     }
     completion_widget(wb, ui, id);
     hover_widget(wb, ui, id);
@@ -1464,6 +1468,7 @@ fn text_menu(wb: &mut Workbench, ui: &mut egui::Ui, id: u64) {
             ("Correção rápida...", "editor.action.quickFix"),
         ],
         &[
+            ("Editar com a IA...", "inlineChat.start"),
             ("Explicar com a IA", "chat.explain"),
             ("Corrigir com a IA", "chat.fix"),
             ("Sugerir código aqui", "editor.action.inlineSuggest.trigger"),

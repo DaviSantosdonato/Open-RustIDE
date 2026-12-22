@@ -2,12 +2,14 @@
 //! program installed on this computer (`crates/ai`); this file keeps the conversation, builds
 //! what goes along with each message and keeps the history. `chat_view.rs` draws it.
 
-use super::{Action, Workbench};
-use rustide_ai::{Agent, Answer, Ask, Event, Failure, Kind, Mode, Model, Options, Provider, Status, Tool};
+use super::ai_undo::Turn;
+use super::{chat_images, Action, Severity, Workbench};
+use rustide_ai::{Agent, Answer, Ask, Event, Failure, Image, Kind, Mode, Model, Options, Provider, Status, Tool};
 use rustide_config::paths;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{channel, Receiver};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 /// Conversations kept on disk, for all folders.
@@ -21,12 +23,15 @@ pub enum Entry {
     User {
         text: String,
         with: Vec<String>,
+        images: Vec<PathBuf>,
     },
     Text {
         id: String,
         text: String,
     },
     Tool(Tool),
+    /// The files an answer changed, by its place in `Chat::turns`.
+    Changes(usize),
     Note(String),
     Error(String),
     /// The assistant is not signed in.
@@ -55,6 +60,17 @@ pub struct Chat {
     pub composer: f32,
     /// Files attached by hand, besides the one in the editor.
     pub files: Vec<PathBuf>,
+    /// Images attached: copies in the chat's folder.
+    pub images: Vec<PathBuf>,
+    /// Being made ready on another thread.
+    preparing: Vec<Receiver<Vec<PathBuf>>>,
+    /// V went down or a text was pasted since V last went up: that was no image being pasted.
+    pub v_taken: bool,
+    /// What the answers of this conversation changed, and the one going on.
+    pub turns: Vec<Turn>,
+    turn: Turn,
+    /// For the assistant to know with the next message.
+    news: Vec<String>,
     /// The person took the active file out of the next message.
     pub without_active: bool,
     pub busy: Option<Instant>,
@@ -80,6 +96,8 @@ pub struct Prefs {
     /// Model chosen for each assistant, by its id.
     pub model: BTreeMap<String, String>,
     pub models: BTreeMap<String, Vec<Model>>,
+    /// Addresses the person gave to services.
+    pub urls: BTreeMap<String, String>,
     /// Folders where the assistant may start.
     pub trusted: Vec<PathBuf>,
 }
@@ -92,6 +110,7 @@ impl Prefs {
             provider: Provider::from_id(v["provider"].as_str().unwrap_or("")).unwrap_or_default(),
             model: v["model"].as_object().into_iter().flatten().filter_map(|(k, m)| Some((k.clone(), m.as_str()?.to_string()))).collect(),
             models: v["models"].as_object().into_iter().flatten().map(|(k, l)| (k.clone(), l.as_array().into_iter().flatten().map(model).collect())).collect(),
+            urls: v["urls"].as_object().into_iter().flatten().filter_map(|(k, u)| Some((k.clone(), u.as_str()?.to_string()))).collect(),
             trusted: v["trusted"].as_array().into_iter().flatten().filter_map(|p| p.as_str().map(PathBuf::from)).collect(),
         }
     }
@@ -101,14 +120,19 @@ impl Prefs {
         json!({
             "provider": self.provider.id(),
             "model": self.model,
+            "urls": self.urls,
             "models": self.models.iter().map(|(k, l)| (k.clone(), json!(list(l)))).collect::<serde_json::Map<_, _>>(),
             "trusted": self.trusted.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>(),
         })
     }
 }
 
-fn dir() -> PathBuf {
+pub fn dir() -> PathBuf {
     paths::user_data_dir().join("User").join("chat")
+}
+
+fn images_dir() -> PathBuf {
+    dir().join("images")
 }
 
 fn write_json(path: &Path, v: &Value) {
@@ -131,7 +155,31 @@ impl Chat {
     pub fn load(&mut self) {
         if !std::mem::replace(&mut self.loaded, true) {
             self.prefs = read_json(&dir().join("prefs.json")).map(|v| Prefs::from_json(&v)).unwrap_or_default();
+            std::thread::spawn(|| chat_images::clean(&images_dir()));
         }
+    }
+
+    /// Gets images ready without holding the window.
+    fn attach(&mut self, get: impl FnOnce(&Path) -> Vec<PathBuf> + Send + 'static) {
+        let (tx, rx) = channel();
+        let ctx = self.ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(get(&images_dir()));
+            ctx.request_repaint();
+        });
+        self.preparing.push(rx);
+    }
+
+    /// Takes the images that are ready. With `wait`, all of them.
+    fn attached(&mut self, wait: bool) {
+        let mut list = std::mem::take(&mut self.preparing);
+        list.retain(|rx| {
+            let got = if wait { rx.recv().ok() } else { rx.try_recv().ok() };
+            for p in got.iter().flatten().filter(|p| !self.images.contains(p)).cloned().collect::<Vec<_>>() {
+                self.images.push(p);
+            }
+            got.is_none() && !wait
+        });
     }
 
     /// A made-up conversation for screenshots of the interface (`--screenshot ... chat`).
@@ -145,9 +193,10 @@ impl Chat {
             diff: diff.into(),
             output: String::new(),
             status,
+            changes: Vec::new(),
         };
         let change = "-    pub fn title(&self) -> String {\n+    /// O nome do arquivo, ou o do rascunho.\n+    pub fn title(&self) -> String {\n";
-        self.push(Entry::User { text: "Documente a função title e rode os testes".into(), with: vec!["document.rs:210-218".into()] });
+        self.push(Entry::User { text: "Documente a função title e rode os testes".into(), with: vec!["document.rs:210-218".into()], images: vec![] });
         self.push(Entry::Text { id: "a".into(), text: "Vou ler o arquivo e escrever a documentação de `title`:\n\n```rust\n/// O nome do arquivo.\npub fn title(&self) -> String\n```\n\n- fica **igual** ao resto do arquivo\n- nada muda no comportamento".into() });
         self.push(Entry::Tool(tool("1", Kind::Read, "src/workbench/document.rs", "", Status::Ok)));
         self.push(Entry::Tool(tool("2", Kind::Edit, "src/workbench/document.rs", change, Status::Running)));
@@ -163,7 +212,20 @@ impl Chat {
         self.using = "Sonnet".into();
     }
 
-    fn save_prefs(&self) {
+    /// The same conversation when it is over.
+    pub fn show_example_end(&mut self, file: PathBuf) {
+        self.show_example();
+        self.asked.clear();
+        self.busy = None;
+        if let Some(Entry::Tool(t)) = self.entries.last_mut() {
+            t.status = Status::Ok;
+        }
+        self.push(Entry::Text { id: "b".into(), text: "Pronto: a função está documentada e os testes passaram.".into() });
+        self.turns.push(Turn::example(file));
+        self.push(Entry::Changes(0));
+    }
+
+    pub fn save_prefs(&self) {
         write_json(&dir().join("prefs.json"), &self.prefs.to_json());
     }
 
@@ -191,6 +253,16 @@ impl Chat {
         self.heights.clear();
         self.open_tools.clear();
         self.asked.clear();
+        self.turns.clear();
+        self.turn = Turn::default();
+        self.news.clear();
+    }
+
+    /// Ends the assistant so the next message starts it with what changed (a key, an address).
+    pub fn drop_agent(&mut self, p: Provider) {
+        if self.prefs.provider == p && self.busy.is_none() {
+            self.agent = None;
+        }
     }
 
     /// The name of the model for the button under the message.
@@ -201,7 +273,7 @@ impl Chat {
         match self.prefs.model.get(p) {
             Some(id) => name(id),
             None if !self.using.is_empty() => name(&self.using),
-            None => self.prefs.provider.name().into(),
+            None => super::providers::name_of(self.prefs.provider).into(),
         }
     }
 
@@ -241,13 +313,16 @@ impl Chat {
                     None => {}
                 },
                 Event::Thinking => {}
-                Event::Tool(t) => match self.entries.iter().rposition(|e| matches!(e, Entry::Tool(o) if o.id == t.id)) {
-                    Some(i) => {
-                        self.entries[i] = Entry::Tool(t);
-                        self.changed(i);
+                Event::Tool(t) => {
+                    self.turn.see(&t);
+                    match self.entries.iter().rposition(|e| matches!(e, Entry::Tool(o) if o.id == t.id)) {
+                        Some(i) => {
+                            self.entries[i] = Entry::Tool(t);
+                            self.changed(i);
+                        }
+                        None => self.push(Entry::Tool(t)),
                     }
-                    None => self.push(Entry::Tool(t)),
-                },
+                }
                 Event::Ask(ask) => {
                     let replies = vec![String::new(); ask.questions.len()];
                     self.asked.push(Asked { ask, replies });
@@ -263,7 +338,7 @@ impl Chat {
                     self.agent = None;
                     if self.busy.is_some() {
                         self.settle();
-                        let name = self.prefs.provider.name();
+                        let name = super::providers::name_of(self.prefs.provider);
                         let what = crate::tf!("O {name} fechou antes de terminar.", "{name} closed before finishing.");
                         self.push(Entry::Error(if tail.is_empty() { what } else { format!("{what}\n{tail}") }));
                         ended = true;
@@ -303,6 +378,12 @@ impl Chat {
                     self.changed(i);
                 }
             }
+        }
+        let mut turn = std::mem::take(&mut self.turn);
+        turn.finish();
+        if !turn.is_empty() {
+            self.turns.push(turn);
+            self.push(Entry::Changes(self.turns.len() - 1));
         }
     }
 
@@ -369,14 +450,14 @@ fn kind_id(k: Kind) -> &'static str {
 
 fn entry_json(e: &Entry) -> Option<Value> {
     Some(match e {
-        Entry::User { text, with } => json!({"user": text, "with": with}),
+        Entry::User { text, with, images } => json!({"user": text, "with": with, "images": images.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>()}),
         Entry::Text { text, .. } => json!({"text": text}),
         Entry::Tool(t) => {
             json!({"tool": t.name, "kind": kind_id(t.kind), "subject": t.subject, "diff": t.diff, "output": t.output, "ok": t.status == Status::Ok})
         }
         Entry::Note(n) => json!({"note": n}),
         Entry::Error(n) => json!({"error": n}),
-        Entry::Login | Entry::Missing => return None,
+        Entry::Login | Entry::Missing | Entry::Changes(_) => return None,
     })
 }
 
@@ -384,7 +465,8 @@ fn entry_from(v: &Value) -> Option<Entry> {
     let s = |k: &str| v[k].as_str().map(String::from);
     if let Some(text) = s("user") {
         let with = v["with"].as_array().into_iter().flatten().filter_map(|w| w.as_str().map(String::from)).collect();
-        return Some(Entry::User { text, with });
+        let images = v["images"].as_array().into_iter().flatten().filter_map(|w| w.as_str().map(PathBuf::from)).collect();
+        return Some(Entry::User { text, with, images });
     }
     if let Some(name) = s("tool") {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -398,6 +480,7 @@ fn entry_from(v: &Value) -> Option<Entry> {
             diff: s("diff").unwrap_or_default(),
             output: s("output").unwrap_or_default(),
             status: if v["ok"] == true { Status::Ok } else { Status::Failed },
+            changes: Vec::new(),
         }));
     }
     s("text").map(|text| Entry::Text { id: String::new(), text }).or_else(|| s("note").map(Entry::Note)).or_else(|| s("error").map(Entry::Error))
@@ -483,6 +566,7 @@ impl Workbench {
             names.push(f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
             notes.push(format!("The user attached {}.", self.chat_relative(f)));
         }
+        notes.extend(self.chat.news.iter().cloned());
         (names, notes)
     }
 
@@ -504,14 +588,20 @@ impl Workbench {
 
     /// Sends the message being written.
     pub fn chat_send(&mut self) {
+        self.chat.attached(true);
         let text = self.chat.input.trim().to_string();
-        if text.is_empty() || self.chat.busy.is_some() || self.chat.untrusted.is_some() {
+        if (text.is_empty() && self.chat.images.is_empty()) || self.chat.busy.is_some() || self.chat.untrusted.is_some() {
             return;
         }
         let Some(folder) = self.folder.clone() else {
             self.actions.push(Action::Run("workbench.action.files.openFolder".into(), None));
             return;
         };
+        let p = self.chat.prefs.provider;
+        if matches!(p, Provider::Api(_)) && !self.chat.prefs.model.contains_key(p.id()) {
+            self.providers_open(Some(p));
+            return;
+        }
         if !self.chat.prefs.trusted.contains(&folder) {
             // Once per folder: its settings may run commands as soon as the assistant starts.
             self.chat.untrusted = Some(text);
@@ -544,13 +634,16 @@ impl Workbench {
         }
         let (with, notes) = self.chat_context();
         let full = with_context(&text, &notes);
-        self.chat.push(Entry::User { text, with });
+        let images = std::mem::take(&mut self.chat.images);
+        let sent: Vec<Image> = images.iter().filter_map(|p| Image::read(p, chat_images::media(p)).ok()).collect();
+        self.chat.push(Entry::User { text, with, images });
         self.chat.files.clear();
+        self.chat.news.clear();
         self.chat.without_active = false;
         if self.chat_start(&folder) {
             self.chat.busy = Some(Instant::now());
             if let Some(a) = &mut self.chat.agent {
-                a.send(&full);
+                a.send_with(&full, &sent);
             }
         }
     }
@@ -568,10 +661,12 @@ impl Workbench {
             return true;
         }
         let provider = self.chat.prefs.provider;
-        let Some(program) = self.assistant_program(provider) else {
+        let service = matches!(provider, Provider::Api(_));
+        let Some(program) = self.assistant_program(provider).or_else(|| service.then(PathBuf::new)) else {
             self.chat.push(Entry::Missing);
             return false;
         };
+
         let rattle = crate::install::exe_path().filter(|_| has_bazel(folder));
         let o = Options {
             provider,
@@ -583,6 +678,7 @@ impl Workbench {
             rattle,
             data: dir(),
             bare: None,
+            url: self.chat.prefs.urls.get(provider.id()).cloned().unwrap_or_default(),
         };
         let ctx = self.chat.ctx.clone();
         match Agent::start(&o, move || ctx.request_repaint()) {
@@ -591,7 +687,7 @@ impl Workbench {
                 true
             }
             Err(e) => {
-                let name = provider.name();
+                let name = super::providers::name_of(provider);
                 self.chat.push(Entry::Error(crate::tf!("Não deu para abrir o {name}: {e}", "Couldn't start {name}: {e}")));
                 false
             }
@@ -639,6 +735,7 @@ impl Workbench {
             None => self.chat.prefs.model.remove(p.id()),
         };
         self.chat.using.clear();
+        self.suggest.stop();
         self.chat.save_prefs();
         self.chat.focus = true;
     }
@@ -646,10 +743,23 @@ impl Workbench {
     pub fn chat_model_picker(&mut self) {
         self.chat.load();
         let mut items = Vec::new();
-        for p in Provider::ALL {
+        let providers = Action::Run("workbench.action.chat.providers".into(), None);
+        let more = crate::i18n::t("Claude, GPT, Gemini, OpenRouter e outros, com a sua chave");
+        items.push(super::quick_input::PickItem { label: crate::i18n::t("Escolher o provedor...").into(), detail: more.into(), action: providers });
+        // Services show up once they are connected.
+        let current = self.chat.prefs.provider;
+        let known = |p: &Provider| Provider::INSTALLED.contains(p) || *p == current || self.chat.prefs.model.contains_key(p.id());
+        for p in Provider::all().filter(known) {
+            let action = |m: Option<&str>| Action::Run("chat.setModel".into(), Some(json!({"provider": p.id(), "model": m})));
+            if matches!(p, Provider::Api(_)) {
+                for m in self.chat.prefs.models.get(p.id()).into_iter().flatten() {
+                    let label = format!("{} · {}", super::providers::name_of(p), m.name);
+                    items.push(super::quick_input::PickItem { label, detail: m.detail.clone(), action: action(Some(&m.id)) });
+                }
+                continue;
+            }
             let installed = self.assistant_program(p).is_some();
             let detail = if installed { crate::i18n::t("O modelo configurado nele") } else { crate::i18n::t("Não encontrado neste computador") };
-            let action = |m: Option<&str>| Action::Run("chat.setModel".into(), Some(json!({"provider": p.id(), "model": m})));
             items.push(super::quick_input::PickItem { label: p.name().into(), detail: detail.into(), action: action(None) });
             for m in self.chat.prefs.models.get(p.id()).into_iter().flatten().filter(|m| installed && m.id != "default") {
                 items
@@ -687,7 +797,7 @@ impl Workbench {
             let provider = Provider::from_id(v["provider"].as_str().unwrap_or("")).unwrap_or_default();
             items.push(super::quick_input::PickItem {
                 label: v["title"].as_str().unwrap_or("").into(),
-                detail: provider.name().into(),
+                detail: super::providers::name_of(provider).into(),
                 action: Action::Run("chat.restore".into(), Some(json!(f.file_name().map(|n| n.to_string_lossy().into_owned())))),
             });
         }
@@ -730,7 +840,76 @@ impl Workbench {
         }
     }
 
+    /// Puts images along with the next message.
+    pub fn chat_attach(&mut self, files: Vec<PathBuf>) {
+        self.chat.attach(move |dir| files.iter().filter_map(|f| chat_images::from_file(dir, f)).collect());
+    }
+
+    /// Ctrl+V with an image: the window system layer only tells of pasted texts, so an image is
+    /// noticed by V going up with nothing having come in.
+    pub fn chat_paste_watch(&mut self, ctx: &eframe::egui::Context) {
+        use eframe::egui::{Event, Key};
+        let mut image = false;
+        ctx.input(|i| {
+            for e in &i.raw.events {
+                match e {
+                    Event::Paste(_) | Event::Key { key: Key::V, pressed: true, .. } => self.chat.v_taken = true,
+                    Event::Key { key: Key::V, pressed: false, .. } => image = !std::mem::take(&mut self.chat.v_taken),
+                    _ => {}
+                }
+            }
+        });
+        if image {
+            self.chat.attach(chat_images::from_clipboard);
+        }
+    }
+
+    /// Files dropped on the window: images go to the chat when it is there, the rest opens.
+    pub fn take_dropped(&mut self, ctx: &eframe::egui::Context) {
+        let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().filter_map(|f| f.path.clone()).collect());
+        let (images, rest): (Vec<_>, Vec<_>) = dropped.into_iter().partition(|p| self.chat.visible && chat_images::is_image(p));
+        if !images.is_empty() {
+            self.chat_attach(images);
+            self.chat.focus = true;
+        }
+        for path in rest {
+            self.actions.push(Action::Open { path, pos: None, preview: false });
+        }
+    }
+
+    /// Takes back what an answer changed in files, or makes it again.
+    pub fn chat_undo(&mut self, i: usize) {
+        if self.chat.busy.is_some() {
+            self.status(crate::i18n::t("A IA ainda está respondendo."));
+            return;
+        }
+        let real = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+        let open: Vec<PathBuf> = self.docs.values().filter(|d| d.is_dirty()).filter_map(|d| d.path.as_deref().map(real)).collect();
+        let folder = self.folder.clone().unwrap_or_default();
+        let Some(turn) = self.chat.turns.get_mut(i) else { return };
+        let undo = !turn.undone();
+        let (done, kept) = turn.toggle(|p| open.contains(&real(p)));
+        let names = |l: &[PathBuf]| l.iter().map(|p| p.strip_prefix(&folder).unwrap_or(p).to_string_lossy().replace('\\', "/")).collect::<Vec<_>>().join(", ");
+        if !done.is_empty() {
+            let what = if undo { "undid" } else { "put back" };
+            self.chat.news.push(format!("The user {what} the changes you made to: {}. Read them again before editing.", names(&done)));
+        }
+        if !kept.is_empty() {
+            let l = names(&kept);
+            let text = crate::tf!(
+                "Ficaram como estão, porque mudaram depois ou têm edição não salva: {l}",
+                "Left as they are, because they changed later or have unsaved edits: {l}"
+            );
+            self.notify(Severity::Warning, &text);
+        }
+        if let Some(e) = self.chat.entries.iter().position(|e| *e == Entry::Changes(i)) {
+            self.chat.changed(e);
+        }
+        self.scm.request_refresh();
+    }
+
     pub fn chat_shutdown(&mut self) {
+        self.inline_edit = None;
         self.chat.agent = None;
         self.suggest.stop();
     }
@@ -765,9 +944,29 @@ impl Workbench {
                     self.chat_open();
                 }
             }
+            "workbench.action.chat.providers" => self.providers_open(None),
+            "chat.setUpProvider" => self.providers_open(Some(self.chat.prefs.provider)),
+            "chat.undo" => {
+                if let Some(i) = args.and_then(|a| a.as_u64()) {
+                    self.chat_undo(i as usize);
+                }
+            }
+            "chat.attachImage" => {
+                self.chat_open();
+                if let Some(l) = rfd::FileDialog::new().add_filter(crate::i18n::t("Imagens"), &chat_images::EXTENSIONS).pick_files() {
+                    self.chat_attach(l);
+                }
+            }
+            "chat.pasteImage" => {
+                self.chat_open();
+                self.chat.attach(chat_images::from_clipboard);
+            }
+            "inlineChat.start" => self.edit_start(),
             "chat.attachFile" => {
                 let given = args.and_then(|a| a.as_str()).map(PathBuf::from).or_else(|| self.chat_active().map(|a| a.path));
-                if let Some(p) = given.filter(|p| !self.chat.files.contains(p)) {
+                if let Some(p) = given.as_ref().filter(|p| chat_images::is_image(p)) {
+                    self.chat_attach(vec![p.clone()]);
+                } else if let Some(p) = given.filter(|p| !self.chat.files.contains(p)) {
                     self.chat.files.push(p);
                 }
                 self.chat_open();
@@ -798,6 +997,7 @@ impl Workbench {
             self.chat.folder = None;
             self.chat.files.clear();
         }
+        self.chat.attached(false);
         let Some(a) = &mut self.chat.agent else { return };
         let events = a.poll();
         if events.is_empty() {
@@ -827,14 +1027,23 @@ mod tests {
     use super::*;
 
     fn tool(id: &str, status: Status) -> Tool {
-        Tool { id: id.into(), kind: Kind::Edit, name: "Edit".into(), subject: "a.rs".into(), diff: "-a\n+b\n".into(), output: String::new(), status }
+        Tool {
+            id: id.into(),
+            kind: Kind::Edit,
+            name: "Edit".into(),
+            subject: "a.rs".into(),
+            diff: "-a\n+b\n".into(),
+            output: String::new(),
+            status,
+            changes: Vec::new(),
+        }
     }
 
     #[test]
     fn a_turn_becomes_a_conversation() {
         let _l = crate::i18n::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut c = Chat { loaded: true, busy: Some(Instant::now()), ..Default::default() };
-        c.push(Entry::User { text: "oi".into(), with: vec![] });
+        c.push(Entry::User { text: "oi".into(), with: vec![], images: vec![] });
         let (_, ended) = c.take(vec![
             Event::Text { id: "t1".into(), more: "Va".into() },
             Event::Text { id: "t1".into(), more: "mos".into() },
@@ -848,7 +1057,7 @@ mod tests {
         assert!(matches!(&c.entries[2], Entry::Tool(t) if t.status == Status::Failed));
         assert_eq!(c.entries[3], Entry::Error("limite".into()));
         // The same id in the next turn is another text.
-        c.push(Entry::User { text: "de novo".into(), with: vec![] });
+        c.push(Entry::User { text: "de novo".into(), with: vec![], images: vec![] });
         c.take(vec![Event::Text { id: "t1".into(), more: "Sim".into() }]);
         assert!(matches!(&c.entries[1], Entry::Text { text, .. } if text == "Vamos"));
         assert_eq!(c.heights.len(), c.entries.len());
@@ -857,7 +1066,7 @@ mod tests {
     #[test]
     fn entries_and_choices_survive_the_disk() {
         let list = [
-            Entry::User { text: "oi".into(), with: vec!["a.rs:1-2".into()] },
+            Entry::User { text: "oi".into(), with: vec!["a.rs:1-2".into()], images: vec!["/x.png".into()] },
             Entry::Note("n".into()),
             Entry::Error("e".into()),
             Entry::Text { id: String::new(), text: "t".into() },
@@ -872,6 +1081,7 @@ mod tests {
             provider: Provider::Codex,
             model: [("codex".to_string(), "m".to_string())].into(),
             models: [("codex".to_string(), vec![Model { id: "m".into(), name: "M".into(), detail: "d".into() }])].into(),
+            urls: [("custom".to_string(), "https://a.com/v1".to_string())].into(),
             trusted: vec!["/p".into()],
         };
         assert_eq!(Prefs::from_json(&p.to_json()), p);

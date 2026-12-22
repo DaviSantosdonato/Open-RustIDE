@@ -2,6 +2,12 @@
 
 ## v0.4
 
+- **Escolha seu provedor de IA:** uma página com o Claude Code, o Codex e mais de 20 serviços (OpenRouter, Claude, GPT, Gemini, Grok, DeepSeek, Mistral, Qwen, Kimi, GLM, Groq e outros), modelos no próprio computador (Ollama, LM Studio) e qualquer endereço compatível com a API da OpenAI. Você cola a sua chave, que fica no cofre de senhas do sistema. Valem os mesmos pedidos de permissão. As conversas com esses serviços só foram testadas com um simulador.
+- **Editar com IA no próprio código** (Ctrl+I): a diferença aparece antes, e nada muda sem você aceitar.
+- **Desfazer** (e refazer) de uma vez os arquivos que uma resposta editou. O que comandos mudaram não volta.
+- **Imagens no chat:** colar, arrastar ou anexar.
+- Blocos de código do chat e dos textos Markdown com as cores da linguagem.
+- As sugestões de código e a mensagem do commit usam o provedor escolhido, quando é um serviço com chave.
 - **Chat com IA** (Ctrl+Alt+I), pelo Claude Code ou Codex instalados e com a conta deles. Respostas em tempo real, mudanças com a diferença à vista e pedido de permissão, três modos (perguntar antes, editar sozinha, só planejar), escolha de modelo, histórico e o arquivo aberto como contexto. Pergunta se você confia na pasta antes de abrir a IA nela pela primeira vez. No Codex, mudar arquivos só foi testado com um simulador. Veja `docs/IA.md`.
 - **Sugestões de código com IA** (Alt+\\; Tab aceita), e **mensagem do commit** escrita a partir das mudanças. Usam o Claude Code. `ai.inlineSuggestions` liga as automáticas ou desliga tudo.
 - **Explicar** e **Corrigir com a IA** no menu do botão direito.

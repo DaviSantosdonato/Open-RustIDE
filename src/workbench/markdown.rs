@@ -226,11 +226,107 @@ pub fn insert_id() -> egui::Id {
     egui::Id::new("markdown-insert")
 }
 
-fn code_block(ui: &mut egui::Ui, code: &str, size: f32) {
+/// The theme in use and a number that changes with it.
+type Shared = (u64, std::sync::Arc<std::sync::Mutex<rustide_extensions::theme::Theme>>);
+
+/// Gives the colors of code to the blocks drawn from now on.
+pub fn publish_theme(ctx: &egui::Context, theme: &rustide_extensions::theme::Theme) {
+    let id = egui::Id::new("markdown-theme");
+    let n = ctx.data(|d| d.get_temp::<Shared>(id)).map_or(1, |s| s.0 + 1);
+    ctx.data_mut(|d| d.insert_temp::<Shared>(id, (n, std::sync::Arc::new(std::sync::Mutex::new(theme.clone())))));
+}
+
+/// The id of the language written after the fence.
+fn language(info: &str) -> &str {
+    let name = info.trim().trim_start_matches('{').split([' ', ',', '{', '}', ':']).next().unwrap_or("");
+    match name {
+        "rs" => "rust",
+        "js" | "mjs" | "cjs" => "javascript",
+        "ts" => "typescript",
+        "jsx" => "javascriptreact",
+        "tsx" => "typescriptreact",
+        "py" => "python",
+        "sh" | "bash" | "zsh" | "shell" | "console" => "shellscript",
+        "ps1" | "pwsh" => "powershell",
+        "c++" | "h" | "hpp" | "cc" => "cpp",
+        "c#" | "cs" => "csharp",
+        "golang" => "go",
+        "kt" => "kotlin",
+        "yml" => "yaml",
+        "rb" => "ruby",
+        "rt" => "rattle",
+        n => n,
+    }
+}
+
+type Runs = std::rc::Rc<Vec<(String, Color32)>>;
+
+thread_local! {
+    /// Colored code by its text, and the frame that last used it.
+    static COLORED: std::cell::RefCell<std::collections::HashMap<u64, (u64, Runs)>> = Default::default();
+}
+
+/// The code split in runs of one color.
+fn colored(ctx: &egui::Context, code: &str, language: &str, plain: Color32) -> Runs {
+    use std::hash::{Hash, Hasher};
+    let theme = ctx.data(|d| d.get_temp::<Shared>(egui::Id::new("markdown-theme")));
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (code, language, theme.as_ref().map(|t| t.0), plain.to_array()).hash(&mut h);
+    let (key, frame) = (h.finish(), ctx.cumulative_pass_nr());
+    COLORED.with_borrow_mut(|all| {
+        if let Some((seen, runs)) = all.get_mut(&key) {
+            *seen = frame;
+            return runs.clone();
+        }
+        if all.len() > 200 {
+            all.retain(|_, (seen, _)| *seen + 2 > frame);
+        }
+        let theme = theme.as_ref().map(|t| t.1.lock().unwrap_or_else(|e| e.into_inner()));
+        let color = |scope: &str| theme.as_ref().and_then(|t| t.token_style(scope)?.foreground).map(style::c).unwrap_or(plain);
+        let mut runs: Vec<(String, Color32)> = Vec::new();
+        let mut put = |text: String, c: Color32| match runs.last_mut() {
+            Some((t, k)) if *k == c => t.push_str(&text),
+            _ => runs.push((text, c)),
+        };
+        let mut state = rustide_syntax::State::Normal;
+        for (n, line) in code.split('\n').enumerate() {
+            if n > 0 {
+                put("\n".into(), plain);
+            }
+            let (tokens, next) = rustide_syntax::tokenize_line(language, line, state);
+            state = next;
+            let chars: Vec<char> = line.chars().collect();
+            let mut at = 0;
+            for t in tokens {
+                let (a, b) = (t.start.clamp(at, chars.len()), t.end.min(chars.len()));
+                if a >= b {
+                    continue;
+                }
+                if a > at {
+                    put(chars[at..a].iter().collect(), plain);
+                }
+                put(chars[a..b].iter().collect(), color(t.scope));
+                at = b;
+            }
+            if at < chars.len() {
+                put(chars[at..].iter().collect(), plain);
+            }
+        }
+        let runs = Runs::new(runs);
+        all.insert(key, (frame, runs.clone()));
+        runs
+    })
+}
+
+fn code_block(ui: &mut egui::Ui, code: &str, info: &str, size: f32) {
     let pal = style::of(ui.ctx());
     let block = egui::Frame::NONE.fill(pal.code_bg).corner_radius(style::RADIUS_SMALL).inner_margin(10).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        let mut job = egui::text::LayoutJob::simple(code.to_string(), FontId::monospace(size * 0.93), pal.fg, ui.available_width());
+        let mut job = egui::text::LayoutJob::default();
+        for (text, c) in colored(ui.ctx(), code, language(info), pal.fg).iter() {
+            job.append(text, 0.0, egui::TextFormat::simple(FontId::monospace(size * 0.93), *c));
+        }
+        job.wrap.max_width = ui.available_width();
         job.wrap.break_anywhere = false;
         ui.label(job);
     });
@@ -311,7 +407,7 @@ pub fn show(ui: &mut egui::Ui, text: &str, size: f32, lines: bool) {
             while i < all.len() && !all[i].trim().starts_with(fence) {
                 i += 1;
             }
-            code_block(ui, &all[start..i].join("\n"), size);
+            code_block(ui, &all[start..i].join("\n"), t.trim_start_matches(['`', '~']), size);
             ui.add_space(gap);
             i += 1;
         } else if t.is_empty() {
@@ -397,6 +493,18 @@ fn list_item(t: &str) -> Option<(String, &str)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn code_has_the_colors_of_the_theme() {
+        let ctx = egui::Context::default();
+        publish_theme(&ctx, &rustide_extensions::theme::Theme::default_dark());
+        let code = "/* a\nb */ fn x() {}\n";
+        let runs = colored(&ctx, code, language("rs"), Color32::WHITE);
+        assert_eq!(runs.iter().map(|r| r.0.as_str()).collect::<String>(), code, "no character is lost");
+        assert!(runs[0].0.starts_with("/* a") && runs[0].1 != Color32::WHITE);
+        assert_eq!(colored(&ctx, "fn x", language(""), Color32::WHITE).len(), 1, "an unknown language stays plain");
+        assert_eq!((language("ts {1,3}"), language("Rust")), ("typescript", "Rust"));
+    }
 
     #[test]
     fn inline_marks() {

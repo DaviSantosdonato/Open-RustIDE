@@ -21,7 +21,7 @@ pub struct Session {
     thread: Option<String>,
     turn: Option<String>,
     /// Messages written before the thread was ready.
-    waiting: Vec<String>,
+    waiting: Vec<(String, Vec<Image>)>,
     models: Option<Vec<(String, bool)>>,
     /// Model and provider of the thread, until it is checked against the list.
     unchecked: Option<(String, String)>,
@@ -81,10 +81,14 @@ impl Session {
         }
     }
 
-    fn turn(&mut self, text: &str) -> Value {
+    fn turn(&mut self, text: &str, images: &[Image]) -> Value {
         let (approval, sandbox) = self.policy();
         let sandbox = if sandbox == "read-only" { json!({"type": "readOnly"}) } else { json!({"type": "workspaceWrite"}) };
-        let mut p = json!({"threadId": self.thread, "input": [{"type": "text", "text": text}], "approvalPolicy": approval, "sandboxPolicy": sandbox});
+        let mut input: Vec<Value> = images.iter().map(|i| json!({"type": "localImage", "path": i.path.to_string_lossy()})).collect();
+        if !text.is_empty() {
+            input.push(json!({"type": "text", "text": text}));
+        }
+        let mut p = json!({"threadId": self.thread, "input": input, "approvalPolicy": approval, "sandboxPolicy": sandbox});
         if let Some(m) = &self.o.model {
             p["model"] = json!(m);
         }
@@ -108,8 +112,8 @@ impl Session {
             }
             self.unchecked = None;
         }
-        for t in std::mem::take(&mut self.waiting) {
-            let v = self.turn(&t);
+        for (t, images) in std::mem::take(&mut self.waiting) {
+            let v = self.turn(&t, &images);
             out.push(v);
         }
     }
@@ -171,6 +175,7 @@ impl Session {
             diff: String::new(),
             output: String::new(),
             status: Status::Running,
+            changes: Vec::new(),
         };
         let (tool, pending, questions, remember) = match m["method"].as_str().unwrap_or("") {
             "item/commandExecution/requestApproval" => {
@@ -258,10 +263,26 @@ impl Session {
                 (true, _) => Status::Ok,
                 _ => Status::Running,
             },
+            changes: i["changes"].as_array().into_iter().flatten().flat_map(|c| changed(c, &self.o.cwd)).collect(),
         };
         self.tools.insert(id, t.clone());
         ev.push(Event::Tool(t));
     }
+}
+
+/// The files of one change (two when it moves one) and what they held before.
+fn changed(c: &Value, cwd: &Path) -> Vec<Change> {
+    let Some(path) = c["path"].as_str().map(|p| cwd.join(p)) else { return Vec::new() };
+    let d = c["diff"].as_str().unwrap_or("");
+    let patch = d.starts_with("@@") || d.starts_with("--- ");
+    let moved = c["kind"]["move_path"].as_str().map(|p| Change { path: cwd.join(p), before: Before::Missing });
+    let before = match c["kind"]["type"].as_str() {
+        Some("add") => Before::Missing,
+        Some("delete") if !patch => Before::Text(d.into()),
+        Some("update") if patch && moved.is_none() => Before::Patch(d.into()),
+        _ => Before::Unknown,
+    };
+    [Change { path, before }].into_iter().chain(moved).collect()
 }
 
 /// The lines of one changed file. New and deleted files come as their whole text.
@@ -305,6 +326,10 @@ impl crate::Session for Session {
         let p = &m["params"];
         // Helpers run in threads of their own.
         if p["threadId"].is_string() && self.thread.is_some() && p["threadId"].as_str() != self.thread.as_deref() {
+            // The files they change matter all the same.
+            if p["item"]["type"] == "fileChange" && matches!(method, "item/started" | "item/completed") {
+                self.item(&p["item"], method == "item/completed", &mut ev);
+            }
             return ev;
         }
         match method {
@@ -342,14 +367,14 @@ impl crate::Session for Session {
         ev
     }
 
-    fn send(&mut self, text: &str) -> Vec<Value> {
+    fn send(&mut self, text: &str, images: &[Image]) -> Vec<Value> {
         self.stopping = false;
         self.failure = None;
         if self.thread.is_none() || self.unchecked.is_some() {
-            self.waiting.push(text.into());
+            self.waiting.push((text.into(), images.to_vec()));
             return Vec::new();
         }
-        vec![self.turn(text)]
+        vec![self.turn(text, images)]
     }
 
     fn answer(&mut self, id: &str, a: &Answer) -> Vec<Value> {
@@ -405,7 +430,7 @@ mod tests {
         let cwd = if cfg!(windows) { r"C:\p" } else { "/p" };
         let mut s = Session::new(&Options { provider: Provider::Codex, cwd: cwd.into(), ..Default::default() });
         s.start();
-        assert!(s.send("oi").is_empty(), "nothing goes out before the thread exists");
+        assert!(s.send("oi", &[]).is_empty(), "nothing goes out before the thread exists");
         let mut out = Vec::new();
         let mut ev = s.receive(&json!({"id": 1, "result": {}}), &mut out);
         assert_eq!(out.iter().filter_map(|m| m["method"].as_str()).collect::<Vec<_>>(), ["initialized", "model/list", "thread/start"]);
@@ -442,7 +467,12 @@ mod tests {
         let ev = s.receive(&json!({"method": "item/completed", "params": {"threadId": "th", "item": item("declined")}}), &mut out);
         assert!(matches!(&ev[0], Event::Tool(t) if t.status == Status::Failed));
         // Another thread's news is not ours.
-        assert!(s.receive(&json!({"method": "item/completed", "params": {"threadId": "outra", "item": item("completed")}}), &mut out).is_empty());
+        let text = json!({"type": "agentMessage", "id": "m", "text": "x"});
+        assert!(s.receive(&json!({"method": "item/completed", "params": {"threadId": "outra", "item": text}}), &mut out).is_empty());
+        // But the files it changes are.
+        let ev = s.receive(&json!({"method": "item/completed", "params": {"threadId": "outra", "item": item("completed")}}), &mut out);
+        let Event::Tool(t) = &ev[0] else { panic!("{ev:?}") };
+        assert_eq!(t.changes, [Change { path: file.into(), before: Before::Patch("@@ -1 +1 @@\n-oi\n+ola\n".into()) }]);
     }
 
     #[test]

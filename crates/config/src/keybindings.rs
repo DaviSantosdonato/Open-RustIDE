@@ -234,7 +234,7 @@ pub const DEFAULTS: &[(&str, &str, Option<&str>)] = &[
     ("alt+left", "workbench.action.terminal.focusPreviousPane", Some("terminalFocus")),
     ("alt+right", "workbench.action.terminal.focusNextPane", Some("terminalFocus")),
     ("ctrl+alt+i", "workbench.action.chat.toggle", None),
-    ("ctrl+i", "workbench.action.chat.open", Some("editorTextFocus")),
+    ("ctrl+i", "inlineChat.start", Some("editorTextFocus")),
     ("alt+\\", "editor.action.inlineSuggest.trigger", Some("editorTextFocus")),
     ("ctrl+b", "workbench.action.toggleSidebarVisibility", None),
     ("ctrl+j", "workbench.action.togglePanel", None),

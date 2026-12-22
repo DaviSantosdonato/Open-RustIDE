@@ -3,6 +3,8 @@
 //! request/response matching and the start sequences.
 #![forbid(unsafe_code)]
 
+pub mod service;
+
 use serde_json::Value;
 use std::io::{BufReader, Write};
 

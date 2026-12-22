@@ -43,7 +43,8 @@ O trabalho anda em ciclos curtos: inspecionar, entender, achar o problema, plane
 
 ## IA
 
-- Feito: chat com o Claude Code e o Codex instalados, permissões com a diferença à vista, histórico, sugestões de código e mensagem do commit ([como usar](IA.md)).
+- Feito: chat com o Claude Code e o Codex instalados ou com a chave de outros serviços, permissões com a diferença à vista, desfazer por resposta, imagens, edição no código (Ctrl+I), histórico, sugestões de código e mensagem do commit ([como usar](IA.md)).
+- Falta: testar os serviços com chave de verdade; servidores MCP nesses serviços (no Claude Code e no Codex já funcionam).
 - Falta: imagens no chat, mudar um trecho dentro do próprio editor, desfazer de uma vez tudo que uma resposta mudou, sugestões pelo Codex e cores nos blocos de código do chat.
 - Falta testar com os programas de verdade: mudanças de arquivo pelo Codex, e tudo no Linux e no macOS.
 

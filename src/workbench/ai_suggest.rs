@@ -1,8 +1,9 @@
-//! Code suggestions written ahead of the cursor, and commit messages. Both ask the installed
-//! Claude Code for a short answer, in a process of its own with no tools and nothing saved.
+//! Code suggestions written ahead of the cursor, and commit messages. Both ask for a short
+//! answer in a conversation of its own, with no tools and nothing saved: to the service chosen
+//! in the chat or, when that is an installed assistant, to Claude Code.
 
 use super::{Severity, Workbench};
-use rustide_ai::{Agent, Event, Failure, Options, Provider};
+use rustide_ai::{private, Agent, Event, Failure, Options, Provider};
 use rustide_text::Position;
 use std::time::{Duration, Instant};
 
@@ -59,7 +60,7 @@ impl Suggest {
 }
 
 /// The last `max` bytes or the first ones, on a character boundary.
-fn tail(s: &str, max: usize) -> &str {
+pub fn tail(s: &str, max: usize) -> &str {
     let mut i = s.len().saturating_sub(max);
     while !s.is_char_boundary(i) {
         i += 1;
@@ -67,7 +68,7 @@ fn tail(s: &str, max: usize) -> &str {
     &s[i..]
 }
 
-fn head(s: &str, max: usize) -> &str {
+pub fn head(s: &str, max: usize) -> &str {
     let mut i = s.len().min(max);
     while !s.is_char_boundary(i) {
         i -= 1;
@@ -103,21 +104,29 @@ pub fn tidy(answer: &str, before: &str, after: &str) -> String {
     s.lines().take(40).collect::<Vec<_>>().join("\n")
 }
 
-/// Files whose content is not sent without being asked.
-fn private(name: &str) -> bool {
-    let n = name.to_lowercase();
-    n.starts_with(".env") || n.ends_with(".pem") || n.ends_with(".key") || n.contains("secret") || n.contains("credential")
-}
-
 impl Workbench {
-    fn bare_agent(&self, prompt: &str) -> Result<Agent, String> {
-        let program = self
-            .assistant_program(Provider::Claude)
-            .ok_or_else(|| crate::i18n::t("As sugestões usam o Claude Code, que não foi encontrado neste computador.").to_string())?;
+    /// A conversation with no tools. `quick` is the model of Claude Code for small things; without
+    /// it, the one chosen for the chat.
+    pub fn bare_agent(&mut self, prompt: &str, quick: Option<&str>) -> Result<Agent, String> {
+        self.chat.load();
+        let prefs = &self.chat.prefs;
+        let own = |p: Provider| prefs.model.get(p.id()).cloned();
+        let o = match prefs.provider {
+            p @ Provider::Api(_) => {
+                let model = own(p).ok_or_else(|| crate::i18n::t("Escolha um modelo na página de provedores.").to_string())?;
+                Options { provider: p, model: Some(model), url: prefs.urls.get(p.id()).cloned().unwrap_or_default(), ..Default::default() }
+            }
+            _ => {
+                let program = self
+                    .assistant_program(Provider::Claude)
+                    .ok_or_else(|| crate::i18n::t("Isto usa o Claude Code, que não foi encontrado, ou um provedor com a sua chave.").to_string())?;
+                Options { program, model: quick.map(String::from).or_else(|| own(Provider::Claude)), ..Default::default() }
+            }
+        };
         // Away from the project: what the folder configures does not run here.
         let cwd = rustide_config::paths::user_data_dir();
         let _ = std::fs::create_dir_all(&cwd);
-        let o = Options { program, cwd, model: Some("haiku".into()), bare: Some(prompt.into()), ..Default::default() };
+        let o = Options { cwd, bare: Some(prompt.into()), ..o };
         let ctx = self.chat.ctx.clone();
         Agent::start(&o, move || ctx.request_repaint()).map_err(|e| e.to_string())
     }
@@ -166,7 +175,7 @@ impl Workbench {
         }
         if self.suggest.agent.is_none() {
             self.suggest.used = 0;
-            match self.bare_agent(PROMPT) {
+            match self.bare_agent(PROMPT, Some("haiku")) {
                 Ok(a) => self.suggest.agent = Some(a),
                 Err(e) => return self.suggest_failed(&e),
             }
@@ -204,7 +213,7 @@ impl Workbench {
                     self.suggest.waiting = None;
                     match fail.filter(|_| !dropped) {
                         Some(Failure::Login) => {
-                            let t = crate::i18n::t("O Claude Code não está conectado à sua conta. Abra o chat para entrar.");
+                            let t = crate::i18n::t("A IA não aceitou a sua conta ou chave. Abra o chat para entrar.");
                             self.suggest_failed(t);
                         }
                         Some(Failure::Said(s)) => self.suggest_failed(&s),
@@ -318,7 +327,7 @@ impl Workbench {
         }
         let files: String = list.iter().take(200).map(|c| format!("{} {}\n", c.status.letter(), c.path.display())).collect();
         let recent: String = repo.log(5).iter().map(|c| format!("{}\n", c.message.lines().next().unwrap_or(""))).collect();
-        match self.bare_agent(COMMIT_PROMPT) {
+        match self.bare_agent(COMMIT_PROMPT, Some("haiku")) {
             Ok(mut a) => {
                 a.send(&format!("Recent commits:\n{recent}\nFiles:\n{files}\nChanges:\n{}", head(&diff, DIFF)));
                 self.suggest.commit = Some(a);
@@ -339,7 +348,7 @@ impl Workbench {
                     self.suggest.commit = None;
                     return;
                 }
-                Event::Done(Some(Failure::Login)) => crate::i18n::t("O Claude Code não está conectado à sua conta. Abra o chat para entrar.").to_string(),
+                Event::Done(Some(Failure::Login)) => crate::i18n::t("A IA não aceitou a sua conta ou chave. Abra o chat para entrar.").to_string(),
                 Event::Done(Some(Failure::Said(s))) | Event::Exited(s) => s,
                 _ => continue,
             };
