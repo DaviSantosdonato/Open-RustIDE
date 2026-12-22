@@ -5,6 +5,7 @@
 //! same) under [`root`], in the path they have there: `<root>/ana@exemplo.com/home/ana/loja`.
 //! That path alone says which computer and folder it is ([`place`]).
 
+use super::container;
 use super::remote::{Host, Output, Place};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{self, BufRead, BufReader, Read, Write};
@@ -168,6 +169,9 @@ pub struct Line {
 }
 
 fn line(host: &str, terminal: bool, login: bool, script: &str) -> Line {
+    if let Some(name) = container::of(host) {
+        return container::line(name, terminal, login, script);
+    }
     let setup = SETUP.read().unwrap();
     let program = setup.program.clone().unwrap_or_else(|| {
         // The one of Windows talks to its own agent; another may come first on the PATH.
@@ -200,6 +204,9 @@ fn line(host: &str, terminal: bool, login: bool, script: &str) -> Line {
 
 /// The person's own shell in a folder of there, for a terminal.
 pub fn shell(host: &str, path: &str) -> Line {
+    if container::of(host).is_some() {
+        return line(host, true, false, &container::shell(path));
+    }
     let script = format!("cd {} 2>/dev/null; export COLORTERM=truecolor TERM_PROGRAM=open-rustide; exec \"${{SHELL:-sh}}\" -l", quote(path));
     line(host, true, false, &script)
 }
@@ -224,7 +231,7 @@ pub fn stream(host: &str, script: &str, input: &[u8]) -> io::Result<Output> {
     }
     let o = super::remote::feed(&mut connection(host, false, script), input)?;
     // What `ssh` itself answers when it does not connect.
-    if o.code == 255 {
+    if o.code == 255 || (o.code != 0 && container::of(host).is_some() && container::refused(&o.err)) {
         Err(io::Error::new(io::ErrorKind::NotConnected, reason(&o.err)))
     } else {
         Ok(o)

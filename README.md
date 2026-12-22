@@ -31,6 +31,7 @@
 - **Terminal integrado,** que se divide em painéis, com busca e escolha do programa. Ctrl+clique abre endereços e `arquivo:linha`.
 - **Pastas do WSL, no Windows:** abra um projeto que fica no Linux do WSL. O terminal, as tarefas, o Git, as linguagens e a depuração rodam lá dentro. As extensões, o Claude Code e o Codex continuam no Windows. [Como usar](docs/WSL.md).
 - **Pastas de outro computador, por SSH:** edite aqui um projeto que fica em um servidor. O terminal, o Git, os testes, as linguagens e a depuração rodam lá. O editor guarda uma cópia dos arquivos neste computador e mantém os dois lados iguais, sem sobrescrever o que mudou nos dois. [Como usar](docs/SSH.md).
+- **Projetos em contêineres,** com o Docker: a pasta abre em um contêiner, pelo `devcontainer.json` do projeto ou por uma imagem que você escolhe. O terminal, as tarefas, os testes e as linguagens rodam lá dentro, e o editor mostra o que vai rodar antes de começar. [Como usar](docs/CONTEINERES.md).
 - **Extensões:** busca e instala do [Open VSX](https://open-vsx.org), com logo, nota, downloads e a página de cada uma. Elas se atualizam sozinhas. Temas, linguagens e boa parte da API do VS Code já funcionam. O código delas roda em Node.js, num processo separado; sem o Node, o resto do editor funciona igual.
 - **Chat com IA, com o provedor que você escolher:** abre no botão **IA**, no alto da janela. Usa o Claude Code ou o Codex que você já tem instalado, ou a sua chave do OpenRouter, Claude, GPT, Gemini, Grok, DeepSeek e outros, ou modelos no seu computador (Ollama, LM Studio). A IA mostra cada mudança antes de fazer, e você permite ou recusa. Aceita imagens, e **Desfazer** volta os arquivos que uma resposta editou. O código e as mensagens vão para o provedor escolhido. [Como usar](docs/IA.md).
 - **Editar com IA no próprio código:** Ctrl+I, diga o que mudar, veja a diferença e aceite.
@@ -52,6 +53,8 @@
 ![Um projeto do WSL aberto, com os testes rodando no terminal do Linux](docs/imagens/wsl.png)
 
 ![Um projeto de outro computador aberto por SSH, com os testes rodando no terminal de lá](docs/imagens/ssh.png)
+
+![Um projeto aberto em um contêiner, com os testes rodando no terminal de lá](docs/imagens/conteiner.png)
 
 ![A página de provedores de IA, com a logo de cada serviço](docs/imagens/provedores.png)
 
@@ -109,6 +112,7 @@ Um workspace Rust em que só o crate da raiz conhece a interface, feita com [egu
 | `rustide-rattle` | crates Rattle e o servidor MCP para as IAs |
 | `rustide-extensions` | temas, manifestos e instalação de extensões |
 | `rustide-remote` | a cópia das pastas de outro computador, igual dos dois lados |
+| `rustide-container` | ler o `devcontainer.json` e preparar o contêiner de uma pasta |
 | `rustide-update` | atualização do app |
 | `rustide-protocol-tests` | servidores de teste dos protocolos |
 | `extension-host/` | o processo em Node.js que roda o código das extensões |
@@ -120,6 +124,7 @@ Um workspace Rust em que só o crate da raiz conhece a interface, feita com [egu
 - [Conflitos do Git](docs/CONFLITOS.md): os três painéis, passo a passo
 - [Pastas do WSL](docs/WSL.md): como preparar o Linux, o que roda nele e o que foi testado
 - [Pastas por SSH](docs/SSH.md): como abrir, como a cópia funciona, o que roda lá e o que foi testado
+- [Contêineres](docs/CONTEINERES.md): como abrir, o que é lido do `devcontainer.json` e o que foi testado
 - [Rattle para as IAs](docs/MCP.md): o servidor MCP, como ligar e o que cada resposta quer dizer
 - [Decisões](docs/DECISOES.md): por que cada coisa é assim
 - [Roteiro](docs/ROADMAP.md): o que está feito e o que falta

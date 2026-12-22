@@ -27,6 +27,7 @@ rustide-rattle = { path = "crates/rattle" }
 rustide-ai = { path = "crates/ai" }
 rustide-testing = { path = "crates/testing" }
 rustide-remote = { path = "crates/remote" }
+rustide-container = { path = "crates/container" }
 
 # The workbench: the only crate that depends on the UI toolkit.
 [package]
@@ -50,6 +51,7 @@ rustide-rattle.workspace = true
 rustide-ai.workspace = true
 rustide-testing.workspace = true
 rustide-remote.workspace = true
+rustide-container.workspace = true
 image = { version = "0.25", default-features = false, features = ["png", "ico", "jpeg", "webp", "gif"] }
 serde_json.workspace = true
 regex.workspace = true

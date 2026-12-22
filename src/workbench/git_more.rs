@@ -360,7 +360,7 @@ impl Workbench {
                 }
                 let Some(parent) = ask.pick_folder() else { return };
                 // For a folder inside WSL, the Git there is the one used.
-                let git = rustide_rpc::which("git").or(rustide_rpc::remote::place(&parent).map(|_| "git".into()));
+                let git = rustide_rpc::which("git").or(rustide_rpc::remote::git_place(&parent).map(|_| "git".into()));
                 let Some(git) = git else {
                     self.notify(Severity::Error, crate::i18n::t("O Git não foi encontrado. Instale o Git ou indique o caminho em \"git.path\"."));
                     return;

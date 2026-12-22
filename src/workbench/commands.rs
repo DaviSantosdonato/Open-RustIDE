@@ -95,6 +95,12 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("workbench.action.openRecent", "Arquivo: abrir recente..."),
     ("remote-wsl.openFolder", "WSL: abrir pasta no WSL..."),
     ("workbench.action.remote.showMenu", "Remoto: mostrar as opções da conexão"),
+    ("remote-containers.reopenInContainer", "Contêineres: reabrir a pasta em um contêiner"),
+    ("remote-containers.openFolder", "Contêineres: abrir uma pasta em um contêiner..."),
+    ("remote-containers.reopenLocally", "Contêineres: reabrir a pasta neste computador"),
+    ("remote-containers.rebuildContainer", "Contêineres: refazer o contêiner"),
+    ("remote-containers.attachToRunningContainer", "Contêineres: abrir a pasta de um contêiner que está rodando..."),
+    ("remote-containers.openDevContainerFile", "Contêineres: abrir o devcontainer.json"),
     ("remote-ssh.openFolder", "SSH: abrir pasta de outro computador..."),
     ("remote-ssh.reconnect", "SSH: conectar de novo"),
     ("remote-ssh.openConfig", "SSH: abrir o arquivo de configuração do SSH"),
@@ -371,6 +377,9 @@ impl Workbench {
         use rustide_files::ops::{apply, FileOp};
         if action == "_update.install" {
             self.install_update();
+            return;
+        }
+        if self.container_answer(action) {
             return;
         }
         if action == "deleteProfile" {
@@ -1228,6 +1237,7 @@ impl Workbench {
             }
             c if self.wsl_command(c, args.as_ref()) => {}
             c if self.ssh_command(c, args.as_ref()) => {}
+            c if self.container_command(c, args.as_ref()) => {}
             other if self.is_ext_command(other) => {
                 if let Some(h) = self.ext_host.as_mut() {
                     h.execute(other, args);

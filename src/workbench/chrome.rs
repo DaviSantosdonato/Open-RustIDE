@@ -60,6 +60,7 @@ pub fn title_bar(wb: &mut Workbench, ctx: &egui::Context) {
                         run(wb, ui, crate::i18n::t("Abrir pasta no WSL..."), "remote-wsl.openFolder");
                     }
                     run(wb, ui, crate::i18n::t("Abrir pasta de outro computador (SSH)..."), "remote-ssh.openFolder");
+                    run(wb, ui, crate::i18n::t("Abrir pasta em um contêiner..."), "remote-containers.openFolder");
                     run(wb, ui, crate::i18n::t("Abrir recente..."), "workbench.action.openRecent");
                     run(wb, ui, crate::i18n::t("Fechar pasta"), "workbench.action.closeFolder");
                     ui.separator();
@@ -78,7 +79,7 @@ pub fn title_bar(wb: &mut Workbench, ctx: &egui::Context) {
                 });
                 ui.menu_button(crate::i18n::t("Editar"), |ui| {
                     run(wb, ui, crate::i18n::t("Desfazer"), "undo");
-                    run(wb, ui, crate::i18n::t("Refazer"), "redo");
+                    run(wb, ui, crate::i18n::t("Refazer o contêiner"), "redo");
                     ui.separator();
                     run(wb, ui, crate::i18n::t("Localizar"), "actions.find");
                     run(wb, ui, crate::i18n::t("Substituir"), "editor.action.startFindReplaceAction");
@@ -591,7 +592,7 @@ pub fn status_bar(wb: &mut Workbench, ctx: &egui::Context) {
             {
                 let menu = Some("workbench.action.remote.showMenu");
                 let under = ui.painter().add(egui::Shape::Noop);
-                let (from, tip) = (x, crate::i18n::t("Abrir uma pasta do WSL ou de outro computador"));
+                let (from, tip) = (x, crate::i18n::t("Abrir uma pasta do WSL, de outro computador ou de um contêiner"));
                 match &place {
                     Some(p) => {
                         let (label, tip) = super::ssh::corner(wb, p);
@@ -775,12 +776,18 @@ pub fn dialogs(wb: &mut Workbench, ctx: &egui::Context) {
                         crate::i18n::t("Descartar")
                     } else if action.starts_with("git:") {
                         crate::i18n::t("Enviar")
+                    } else if action == "_container.open" {
+                        crate::i18n::t("Abrir no contêiner")
+                    } else if action == "_container.rebuild" {
+                        crate::i18n::t("Refazer o contêiner")
+                    } else if action.starts_with("_update") {
+                        crate::i18n::t("Atualizar")
                     } else {
                         crate::i18n::t("Apagar")
                     };
                     // Destructive confirmations are red; an update is the ordinary primary action.
-                    let yes = if action.starts_with("_update") {
-                        style::button(ui, crate::i18n::t("Atualizar"), true, None).clicked()
+                    let yes = if action.starts_with('_') {
+                        style::button(ui, yes_label, true, None).clicked()
                     } else {
                         ui.add(egui::Button::new(RichText::new(yes_label).color(egui::Color32::WHITE)).fill(pal.error).min_size(vec2(84.0, 26.0))).clicked()
                     };

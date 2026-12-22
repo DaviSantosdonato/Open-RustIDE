@@ -1,0 +1,11 @@
+[package]
+name = "rustide-container"
+description = "Reads the devcontainer.json of a folder and gets its container running, with Docker or Podman."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+rustide-config.workspace = true
+rustide-rpc.workspace = true
+serde_json.workspace = true

@@ -2,6 +2,7 @@
 
 ## v0.4
 
+- **Projetos em contêineres (Docker):** **Arquivo > Abrir pasta em um contêiner...**, ou o botão no canto da barra de baixo. Usa o `devcontainer.json` do projeto (imagem, Dockerfile ou Compose) ou cria um com a imagem que você escolher, e mostra o que vai rodar antes de começar. O terminal, as tarefas, os testes, os servidores de linguagem e os comandos da IA rodam lá dentro. Também abre a pasta de um contêiner que já está rodando. `features` ainda não é lido. Veja `docs/CONTEINERES.md`.
 - **Mais perto do VS Code, tela por tela:** as configurações e os atalhos abrem em uma janela por cima do editor (Esc fecha, **Abrir como aba** volta ao jeito antigo, e `workbench.editor.useModal` desliga), com as **Mais usadas** no começo. Foram refeitas a tela de boas-vindas, a do editor vazio, a paleta de comandos e a lista de extensões.
 - **Personalizar layout,** no alto da janela: esconde as barras ou troca a lateral de lado.
 - A tela de boas-vindas pode deixar de abrir sozinha, pela caixa no pé dela ou por `workbench.startupEditor`.

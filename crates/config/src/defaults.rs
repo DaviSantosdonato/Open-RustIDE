@@ -99,6 +99,7 @@ pub fn registry() -> Vec<SettingDef> {
         s!("remote.SSH.path", "", "Programa ssh a usar. Vazio: o do sistema."),
         s!("remote.SSH.exclude", [], "Pastas de outro computador que não são copiadas para este, pelo nome, além das que as ferramentas enchem (node_modules, target, .venv...)."),
         s!("remote.SSH.maxFileSizeMB", 5, "Arquivos maiores que isto, em MB, ficam só no outro computador."),
+        s!("dev.containers.dockerPath", "", "Programa dos contêineres. Vazio: o Docker do sistema ou, sem ele, o Podman."),
         s!("git.autofetch", false, "Buscar atualizações do remoto de tempos em tempos."),
         s!("git.autofetchPeriod", 180, "Segundos entre essas buscas."),
         s!("git.decorations.enabled", true, "Colorir arquivos pelo estado no Git."),

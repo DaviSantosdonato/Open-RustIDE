@@ -117,7 +117,7 @@ pub fn parse_status(root: &Path, out: &str) -> RepoStatus {
 /// in a terminal: a private address fails instead of waiting forever.
 fn run_git(git: &Path, dir: &Path, args: &[&str], input: &[u8]) -> Result<Output, String> {
     let env = [("GIT_OPTIONAL_LOCKS", "0"), ("LC_ALL", "C"), ("GIT_TERMINAL_PROMPT", "0")];
-    let r = if let Some(at) = remote::place(dir) {
+    let r = if let Some(at) = remote::git_place(dir) {
         let program: Vec<&str> = std::iter::once("git").chain(args.iter().copied()).collect();
         remote::output(&at, &env, &program, input)
     } else {
@@ -148,11 +148,11 @@ impl Repository {
     pub fn open(dir: &Path, git_path: Option<&str>) -> Option<Repository> {
         let git = match git_path {
             Some(p) if !p.is_empty() => PathBuf::from(p),
-            _ if remote::place(dir).is_some() => "git".into(),
+            _ if remote::git_place(dir).is_some() => "git".into(),
             _ => rustide_rpc::which("git")?,
         };
         let root = text(run_git(&git, dir, &["rev-parse", "--show-toplevel"], &[]).ok()?).ok()?.trim().to_string();
-        let root = match remote::place(dir) {
+        let root = match remote::git_place(dir) {
             Some(at) => at.host.local(&root),
             None => PathBuf::from(root),
         };
@@ -278,7 +278,7 @@ impl Repository {
 
     fn state_file(&self, name: &str) -> Option<PathBuf> {
         let p = self.run(&["rev-parse", "--git-path", name]).ok()?;
-        Some(match remote::place(&self.root) {
+        Some(match remote::git_place(&self.root) {
             Some(at) if p.starts_with('/') => at.host.local(p.trim()),
             _ => self.root.join(p.trim()),
         })

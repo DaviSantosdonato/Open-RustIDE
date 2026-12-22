@@ -306,6 +306,12 @@ impl Workbench {
             }
             return;
         }
+        if reply.as_ref().and_then(|r| r.as_str()).is_some_and(|r| r.starts_with("_container.")) {
+            if let (Some(r), Some(_)) = (reply.as_ref().and_then(|r| r.as_str()), &picked) {
+                self.container_answer(r);
+            }
+            return;
+        }
         if let (Some(id), Some(h)) = (reply, self.ext_host.as_ref().filter(|h| h.alive)) {
             h.reply(&id, json!(picked));
         }

@@ -961,7 +961,7 @@ Abrir esta pasta	Open This Folder
 Abrir o arquivo de configuração do SSH	Open the SSH Configuration File
 Abrir pasta de outro computador (SSH)...	Open Folder on Another Computer (SSH)...
 Abrir pasta deste computador...	Open Folder on This Computer...
-Abrir uma pasta do WSL ou de outro computador	Open a folder in WSL or on another computer
+Abrir uma pasta do WSL, de outro computador ou de um contêiner	Open a folder in WSL, on another computer or in a container
 Arquivo de configuração do SSH. Vazio: o do seu usuário, ~/.ssh/config.	SSH configuration file. Empty: your user's own, ~/.ssh/config.
 Arquivos maiores que isto, em MB, ficam só no outro computador.	Files larger than this, in MB, stay only on the other computer.
 Conectar de novo	Reconnect
@@ -1022,3 +1022,43 @@ Exibir: barra de atividades	View: Toggle Activity Bar
 O que aparece ao abrir sem nenhum arquivo.	What shows when it opens with no file.
 Abrir configurações e atalhos numa janela por cima do editor (some) ou numa aba (off).	Open settings and shortcuts in a window over the editor (some) or in a tab (off).
 Outros computadores	Other Computers
+Abrir pasta em um contêiner...	Open Folder in a Container...
+Abrir no contêiner	Open in Container
+Refazer o contêiner	Rebuild the Container
+Reabrir a pasta em um contêiner	Reopen the Folder in a Container
+Reabrir a pasta neste computador	Reopen the Folder on This Computer
+Abrir a pasta de um contêiner que está rodando...	Open the Folder of a Running Container...
+Abrir o devcontainer.json	Open devcontainer.json
+Contêineres: reabrir a pasta em um contêiner	Containers: Reopen the Folder in a Container
+Contêineres: abrir uma pasta em um contêiner...	Containers: Open a Folder in a Container...
+Contêineres: reabrir a pasta neste computador	Containers: Reopen the Folder on This Computer
+Contêineres: refazer o contêiner	Containers: Rebuild the Container
+Contêineres: abrir a pasta de um contêiner que está rodando...	Containers: Open the Folder of a Running Container...
+Contêineres: abrir o devcontainer.json	Containers: Open devcontainer.json
+Contêineres	Containers
+Contêiner	Container
+Comandos que rodam dentro dele:	Commands that run inside it:
+Acesso a mais neste computador:	Extra access to this computer:
+Pedidos do arquivo que o editor não faz:	Requests in the file that the editor doesn't do:
+Ele vê e muda os arquivos desta pasta. Só abra projetos em que você confia.	It sees and changes the files of this folder. Only open projects you trust.
+Pasta para abrir em um contêiner	Folder to open in a container
+Esta pasta não está em um contêiner	This folder isn't in a container
+O contêiner é apagado e feito de novo: o que você instalou dentro dele à mão se perde. A pasta do projeto fica.	The container is deleted and made again: what you installed in it by hand is lost. The project folder stays.
+Esta pasta não tem um devcontainer.json	This folder has no devcontainer.json
+Só pastas deste computador abrem em um contêiner. Esta fica no WSL, em outro computador ou já dentro de um.	Only folders of this computer open in a container. This one is in WSL, on another computer or already inside one.
+Escolha o que o contêiner deve ter (cria .devcontainer/devcontainer.json)	Choose what the container should have (creates .devcontainer/devcontainer.json)
+Procurando contêineres...	Looking for containers...
+Ligando o Docker...	Starting Docker...
+Ligar o Docker	Start Docker
+Parando...	Stopping...
+O Docker não foi encontrado. Instale o Docker Desktop ou o Podman, ou indique o programa em "dev.containers.dockerPath".	Docker wasn't found. Install Docker Desktop or Podman, or set the program in "dev.containers.dockerPath".
+O Docker está instalado, mas desligado.	Docker is installed, but not running.
+Nenhum contêiner está rodando.	No container is running.
+Escolha o contêiner	Choose the container
+A configuração mudou depois que este contêiner foi feito. Para usar a nova, rode "Contêineres: refazer o contêiner".	The configuration changed after this container was made. To use the new one, run "Containers: Rebuild the Container".
+Esta pasta tem uma configuração de contêiner (devcontainer.json).	This folder has a container configuration (devcontainer.json).
+Reabrir no contêiner	Reopen in Container
+esse contêiner não existe mais	that container no longer exists
+o contêiner está parado	the container is stopped
+o Docker está desligado	Docker isn't running
+Programa dos contêineres. Vazio: o Docker do sistema ou, sem ele, o Podman.	Program for containers. Empty: the system's Docker or, without it, Podman.

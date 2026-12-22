@@ -51,7 +51,10 @@ impl ScmState {
         let folder = folder.to_path_buf();
         let look = move || {
             let r = Repository::open(&folder, Some(&gp));
-            let no_git = r.is_none() && gp.is_empty() && !super::wsl::has_program(&folder, "git");
+            let no_git = r.is_none()
+                && gp.is_empty()
+                && rustide_rpc::which("git").is_none()
+                && !rustide_rpc::remote::git_place(&folder).is_some_and(|at| rustide_rpc::remote::has(&at, "git"));
             (r, no_git)
         };
         // Starting Git takes tens of milliseconds, and much more on another computer: the window

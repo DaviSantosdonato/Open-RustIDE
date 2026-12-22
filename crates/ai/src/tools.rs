@@ -4,7 +4,7 @@
 use crate::*;
 use rustide_files::glob::{rel_path, GlobSet};
 use rustide_files::search::{gitignore, list_files, search, SearchQuery};
-use rustide_rpc::remote::{self, Host};
+use rustide_rpc::remote;
 use serde_json::json;
 use std::io::Read;
 use std::process::{Command, Stdio};
@@ -309,8 +309,8 @@ fn command(line: &str, secs: u64, cwd: &Path, stop: &AtomicBool) -> Result<Strin
     let mut c = if let Some(at) = remote::place(cwd) {
         // Ending `wsl.exe` or `ssh` does not end what runs there: the end of its input tells it to stop.
         let guard = "exec 3<&0; sh -c \"$1\" </dev/null 3<&- & p=$!; (cat <&3 >/dev/null; kill -s TERM -- -$$) 2>/dev/null & w=$!; wait $p; r=$?; kill $w 2>/dev/null; exit $r";
-        // By SSH each command already has a session of its own.
-        let own: &[&str] = if matches!(at.host, Host::Ssh(_)) { &[] } else { &["setsid", "-w"] };
+        // By SSH, or in a container, each command already has a session of its own.
+        let own: &[&str] = if at.host.link().is_some() { &[] } else { &["setsid", "-w"] };
         remote::command(&at, true, &[], &[own, &["sh", "-c", guard, "sh", line]].concat())
     } else if cfg!(windows) {
         let mut c = Command::new("powershell");
@@ -385,7 +385,7 @@ mod tests {
     #[ignore]
     fn wsl_commands_run_and_stop_in_linux() {
         let distro = std::env::var("RUSTIDE_WSL").unwrap();
-        let d = Host::Wsl(distro).local("/tmp");
+        let d = remote::Host::Wsl(distro).local("/tmp");
         assert_eq!(command("pwd; uname -s; cat", 60, &d, &Default::default()).unwrap(), "/tmp\nLinux");
         assert!(command("exit 3", 60, &d, &Default::default()).unwrap_err().contains("exit code 3"));
         let t = Instant::now();

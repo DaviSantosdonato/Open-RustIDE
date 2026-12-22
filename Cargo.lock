@@ -3272,6 +3272,7 @@ dependencies = [
  "rfd",
  "rustide-ai",
  "rustide-config",
+ "rustide-container",
  "rustide-dap",
  "rustide-extensions",
  "rustide-files",
@@ -3925,6 +3926,15 @@ name = "rustide-config"
 version = "0.4.0"
 dependencies = [
  "regex",
+ "serde_json",
+]
+
+[[package]]
+name = "rustide-container"
+version = "0.4.0"
+dependencies = [
+ "rustide-config",
+ "rustide-rpc",
  "serde_json",
 ]
 

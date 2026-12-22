@@ -1,9 +1,9 @@
-//! Folders that are not of this system: inside WSL ([`super::wsl`]) or in another computer, by SSH
-//! ([`super::ssh`]). Programs for them run there and see the paths of there; the files are opened
+//! Folders that are not of this system: inside WSL ([`super::wsl`]), in another computer, by SSH
+//! ([`super::ssh`]), or in a container ([`super::container`]). Programs for them run there and see the paths of there; the files are opened
 //! here by a path of this computer. Nothing here applies to other folders: [`place`] says which
 //! ones are far.
 
-use super::{ssh, wsl};
+use super::{container, ssh, wsl};
 use serde_json::Value;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -15,7 +15,10 @@ pub enum Host {
     /// A distribution of WSL.
     Wsl(String),
     /// Another computer, as `ssh` names it (`ana@exemplo.com`, a name of its settings file).
+    /// or a container, by the name of its connection.
     Ssh(String),
+    /// A container that sees the folder of this computer.
+    Container(String),
 }
 
 /// Where a folder or file is, as its own system sees it.
@@ -35,7 +38,14 @@ pub struct Output {
 
 /// The system and the path of a folder or file that is far; `None` for one of this computer.
 pub fn place(p: &Path) -> Option<Place> {
-    wsl::place(p).or_else(|| ssh::place(p))
+    let shared = || container::place(p).map(|(name, path)| Place { host: Host::Container(name), path });
+    wsl::place(p).or_else(shared).or_else(|| ssh::place(p))
+}
+
+/// Where the Git of a folder runs. For one that a container sees too it is the one of this
+/// computer, which has the account and the keys of the person.
+pub fn git_place(p: &Path) -> Option<Place> {
+    place(p).filter(|at| !matches!(at.host, Host::Container(_)))
 }
 
 impl Host {
@@ -44,27 +54,52 @@ impl Host {
         match self {
             Host::Wsl(d) => wsl::to_windows(d, path),
             Host::Ssh(h) => ssh::to_local(h, path),
+            Host::Container(n) => container::to_local(n, path).unwrap_or_else(|| ssh::to_local(&container::link(n), path)),
         }
     }
 
     pub fn is(&self, other: &Host) -> bool {
         match (self, other) {
             (Host::Wsl(a), Host::Wsl(b)) => a.eq_ignore_ascii_case(b),
-            (a, b) => a == b,
+            (a, b) => a.link() == b.link(),
         }
     }
 
     pub fn name(&self) -> &str {
         match self {
-            Host::Wsl(n) | Host::Ssh(n) => n,
+            Host::Wsl(n) | Host::Ssh(n) | Host::Container(n) => n,
         }
     }
 
-    /// How the paths of there begin when written here.
-    fn heads(&self) -> Vec<String> {
+    /// The name of its connections, in [`ssh`].
+    pub fn link(&self) -> Option<String> {
         match self {
-            Host::Wsl(d) => vec![format!("{}{d}", wsl::HOST), format!(r"\\wsl$\{d}")],
-            Host::Ssh(h) => ssh::head(h).into_iter().flat_map(|p| [p.replace('\\', "/"), p]).collect(),
+            Host::Wsl(_) => None,
+            Host::Ssh(h) => Some(h.clone()),
+            Host::Container(n) => Some(container::link(n)),
+        }
+    }
+
+    /// The container, when it is one.
+    pub fn container(&self) -> Option<&str> {
+        match self {
+            Host::Wsl(_) => None,
+            Host::Ssh(h) => container::of(h),
+            Host::Container(n) => Some(n),
+        }
+    }
+
+    /// How the paths of there begin when written here, and there.
+    fn heads(&self) -> Vec<(String, String)> {
+        let both = |p: String, there: &str| [(p.replace('\\', "/"), there.to_string()), (p, there.to_string())];
+        match self {
+            Host::Wsl(d) => vec![(format!("{}{d}", wsl::HOST), String::new()), (format!(r"\\wsl$\{d}"), String::new())],
+            Host::Ssh(h) => ssh::head(h).into_iter().flat_map(|p| both(p, "")).collect(),
+            Host::Container(n) => {
+                let own = container::open().filter(|o| o.name == *n).map(|o| (o.here.to_string_lossy().into_owned(), o.there));
+                let copy = ssh::head(&container::link(n)).map(|p| (p, String::new()));
+                own.into_iter().chain(copy).flat_map(|(p, there)| both(p, &there)).collect()
+            }
         }
     }
 }
@@ -73,7 +108,7 @@ impl Host {
 fn may_have_path(s: &str, host: &Host) -> bool {
     match host {
         Host::Wsl(_) => s.contains(r"\\"),
-        Host::Ssh(_) => s.contains(['/', '\\']),
+        _ => s.contains(['/', '\\']),
     }
 }
 
@@ -84,7 +119,7 @@ pub fn localize(text: &str, host: &Host) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     'text: while !rest.is_empty() {
-        for h in &heads {
+        for (h, there) in &heads {
             let Some(after) = rest.get(..h.len()).filter(|s| s.eq_ignore_ascii_case(h)).map(|_| &rest[h.len()..]) else { continue };
             // Not the head of another name (`Ubuntu` and `Ubuntu-24.04`).
             if !after.is_empty() && !after.starts_with(['\\', '/', '"', '\'', ' ']) {
@@ -97,7 +132,7 @@ pub fn localize(text: &str, host: &Host) -> String {
                 None => !out.is_empty() && c.is_whitespace() || c == '"' || c == '\'' || c == '\n',
             });
             let (path, next) = after.split_at(end.unwrap_or(after.len()));
-            out.push_str(if path.is_empty() { "/" } else { "" });
+            out.push_str(if path.is_empty() && there.is_empty() { "/" } else { there });
             out.push_str(&path.replace('\\', "/"));
             rest = next;
             continue 'text;
@@ -114,7 +149,7 @@ pub fn localize(text: &str, host: &Host) -> String {
 pub fn command(at: &Place, login: bool, env: &[(&str, &str)], program: &[&str]) -> Command {
     match &at.host {
         Host::Wsl(d) => wsl::wsl(&wsl::args(d, &at.path, login, env, program)),
-        Host::Ssh(h) => ssh::command(h, &at.path, login, env, program),
+        h => ssh::command(&h.link().unwrap_or_default(), &at.path, login, env, program),
     }
 }
 
@@ -122,11 +157,11 @@ pub fn command(at: &Place, login: bool, env: &[(&str, &str)], program: &[&str]) 
 /// already open, so it takes a moment and not a second.
 pub fn output(at: &Place, env: &[(&str, &str)], program: &[&str], input: &[u8]) -> io::Result<Output> {
     match &at.host {
-        Host::Ssh(h) => ssh::run(h, &ssh::script(&at.path, env, program), input),
         Host::Wsl(_) => {
             let mut c = command(at, false, env, program);
             feed(&mut c, input)
         }
+        h => ssh::run(&h.link().unwrap_or_default(), &ssh::script(&at.path, env, program), input),
     }
 }
 
@@ -156,15 +191,20 @@ pub fn has(at: &Place, program: &str) -> bool {
             let find = ["sh", "-lc", "command -v \"$1\"", "sh", program];
             output(at, &[], &find, &[]).is_ok_and(|o| o.code == 0)
         }
-        Host::Ssh(h) => ssh::has(h, program),
+        h => ssh::has(&h.link().unwrap_or_default(), program),
     }
+}
+
+/// The connection and the path of a file of another computer or of a container.
+fn linked(p: &Path) -> Option<(String, String)> {
+    place(p).and_then(|at| Some((at.host.link()?, at.path)))
 }
 
 /// Whether a file or folder exists. In another computer, that includes what is not copied here.
 pub fn exists(p: &Path) -> bool {
     p.exists()
-        || match place(p) {
-            Some(Place { host: Host::Ssh(h), path }) => ssh::run(&h, &format!("test -e {}", ssh::quote(&path)), &[]).is_ok_and(|o| o.code == 0),
+        || match linked(p) {
+            Some((h, path)) => ssh::run(&h, &format!("test -e {}", ssh::quote(&path)), &[]).is_ok_and(|o| o.code == 0),
             _ => false,
         }
 }
@@ -172,15 +212,15 @@ pub fn exists(p: &Path) -> bool {
 /// Deletes a file here and there.
 pub fn remove(p: &Path) {
     let _ = std::fs::remove_file(p);
-    if let Some(Place { host: Host::Ssh(h), path }) = place(p) {
+    if let Some((h, path)) = linked(p) {
         let _ = ssh::run(&h, &format!("rm -f {}", ssh::quote(&path)), &[]);
     }
 }
 
 /// The content of a file, in the same way as [`exists`].
 pub fn read(p: &Path) -> io::Result<Vec<u8>> {
-    match (std::fs::read(p), place(p)) {
-        (Err(e), Some(Place { host: Host::Ssh(h), path })) => {
+    match (std::fs::read(p), linked(p)) {
+        (Err(e), Some((h, path))) => {
             let o = ssh::run(&h, &format!("cat {}", ssh::quote(&path)), &[])?;
             if o.code == 0 {
                 Ok(o.out)

@@ -1728,3 +1728,204 @@ fn the_layout_picker_hides_the_status_bar() {
     h.run_steps(3);
     assert_eq!(h.state().settings.string("workbench.startupEditor"), "none");
 }
+
+/// Tests with a real container: `RUSTIDE_CONTAINER_IMAGE` is an image with Python that is already
+/// on this computer. What they make has the label of the editor and is deleted at the end.
+struct Made(std::path::PathBuf);
+
+impl Drop for Made {
+    fn drop(&mut self) {
+        let name = rustide_container::container_name(&self.0);
+        let docker = |a: &[&str]| std::process::Command::new("docker").args(a).output();
+        let _ = docker(&["rm", "-f", &name]);
+        if let Ok(o) = docker(&["images", "-q", &name]) {
+            String::from_utf8_lossy(&o.stdout).split_whitespace().for_each(|i| drop(docker(&["rmi", i])));
+        }
+        let _ = docker(&["compose", "-p", &name, "down", "-t", "1"]);
+        rustide_rpc::container::set_open(None);
+    }
+}
+
+fn container_project(name: &str, config: &str) -> (Env, std::path::PathBuf, Made) {
+    let env = setup(name);
+    let own = serde_json::json!({ "update.check": false, "lsp.servers": { "python": ["python3", "/tmp/srv.py"] } });
+    std::fs::write(env.profile.join("User").join("settings.json"), own.to_string()).unwrap();
+    let folder = env.folder.join("loja nova");
+    std::fs::create_dir_all(folder.join(".devcontainer")).unwrap();
+    let image = std::env::var("RUSTIDE_CONTAINER_IMAGE").expect("RUSTIDE_CONTAINER_IMAGE");
+    std::fs::write(folder.join(".devcontainer").join("devcontainer.json"), config.replace("IMAGEM", &image)).unwrap();
+    std::fs::write(folder.join("a.py"), "x = 41\nx += 1\nprint(x)\n").unwrap();
+    std::fs::write(
+        folder.join("test_a.py"),
+        "import unittest\n\nclass T(unittest.TestCase):\n    def test_certo(self):\n        self.assertEqual(1, 1)\n\n    def test_errado(self):\n        self.assertEqual(1, 2)\n",
+    )
+    .unwrap();
+    let folder = rustide_git::strip_unc(&std::fs::canonicalize(&folder).unwrap());
+    let made = Made(folder.clone());
+    (env, folder, made)
+}
+
+fn screens(wb: &Workbench) -> String {
+    wb.terminals.iter().map(|t| t.term.screen.lock().unwrap().text_between((0, 0), (200, 0))).collect()
+}
+
+/// The question, the commands of the configuration, a terminal, the tests, the libraries of
+/// there, and back to this computer.
+#[test]
+#[ignore = "needs Docker and an image with Python"]
+fn a_folder_in_a_container() {
+    let config = r#"{ // um comentário
+        "name": "Loja", "image": "IMAGEM", "containerEnv": {"DE_LA": "sim"},
+        "remoteEnv": {"MEU": "${containerEnv:DE_LA}-remoto"},
+        "postCreateCommand": "echo $MEU > /tmp/criado; echo fim-da-criacao", "postStartCommand": ["false"]
+    }"#;
+    let (_env, folder, _made) = container_project("conteiner", config);
+    let mut h = harness(&folder);
+    // The offer, and the question before anything runs.
+    h.get_by_label("Reabrir no contêiner").simulate_click();
+    h.run_steps(3);
+    h.get_by_label_contains("echo $MEU > /tmp/criado");
+    assert!(rustide_rpc::container::open().is_none());
+    h.get_by_label("Abrir no contêiner").simulate_click();
+    wait_ssh(&mut h, "the container", &|w| w.far_place().is_some());
+    assert_eq!(h.state().far_place().unwrap().path, "/workspaces/loja nova");
+    h.get_by_label_contains("Contêiner: Loja");
+    assert!(h.state().output.iter().any(|l| l.1.contains("fim-da-criacao")));
+    assert!(h.state().notifications.iter().any(|n| n.text.contains("falhou no contêiner: false")));
+
+    // A terminal, with the path of a file of this computer in the command.
+    let line = format!("uname; echo \"=$MEU=$(cat /tmp/criado)\"; python3 \"{}\"; which python3", folder.join("a.py").display());
+    h.state_mut().run_in_terminal(&line, None);
+    wait_ssh(&mut h, "the terminal", &|w| {
+        let s = screens(w);
+        ["Linux", "=sim-remoto=sim-remoto", "42", "/usr/local/bin/python3"].iter().all(|t| s.lines().any(|l| l.trim() == *t))
+    });
+
+    // The tests of the project run there and point at the files of here.
+    h.state_mut().actions.push(super::Action::Run("testing.runAll".into(), None));
+    wait_ssh(&mut h, "the tests", &|w| w.testing.board.count().total == 2);
+    h.state_mut().actions.push(super::Action::Run("testing.runAll".into(), None));
+    wait_ssh(&mut h, "the results", &|w| !w.testing.running() && w.testing.took.is_some());
+    let c = h.state().testing.board.count();
+    assert_eq!((c.passed, c.failed), (1, 1));
+
+    // Git is the one of this computer, and a library of there opens to be read.
+    assert!(rustide_rpc::remote::git_place(&folder).is_none());
+    let lib = h.state().far_place().unwrap().host.local("/usr/local/lib/python3.13/abc.py");
+    h.state_mut().open_path(&lib, None, false);
+    h.run_steps(3);
+    assert!(h.state().active_doc_id().is_some_and(|id| h.state().docs[&id].ed.model.text().contains("ABCMeta")), "{lib:?}");
+
+    // Back here, the container stops; again, it is the same one and nothing is asked.
+    let name = rustide_container::container_name(&folder);
+    h.state_mut().actions.push(super::Action::Run("remote-containers.reopenLocally".into(), None));
+    h.run_steps(4);
+    assert!(h.state().far_place().is_none());
+    let state = || {
+        let o = std::process::Command::new("docker").args(["inspect", "-f", "{{.State.Status}}", &name]).output().unwrap();
+        String::from_utf8_lossy(&o.stdout).trim().to_string()
+    };
+    wait_ssh(&mut h, "the end of it", &|_| state() == "exited");
+    h.state_mut().actions.push(super::Action::Run("remote-containers.reopenInContainer".into(), None));
+    wait_ssh(&mut h, "the same container", &|w| w.far_place().is_some());
+    assert!(h.state().dialog.is_none());
+    let far = |c: &str| String::from_utf8(rustide_rpc::ssh::stream(&rustide_rpc::container::link(&name), c, &[]).unwrap().out).unwrap();
+    let there = std::thread::scope(|s| s.spawn(|| far("cat /tmp/criado")).join().unwrap());
+    assert_eq!(there, "sim-remoto\n");
+
+    // Closing the editor stops it too.
+    drop(h);
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while state() != "exited" {
+        assert!(std::time::Instant::now() < until, "it is still running");
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
+/// A Dockerfile that brings a language server, and the container made again.
+#[test]
+#[ignore = "needs Docker and an image with Python"]
+fn servers_in_a_container() {
+    let config = r#"{"build": {"dockerfile": "Dockerfile", "args": {"BASE": "IMAGEM"}}, "workspaceFolder": "/app"}"#;
+    let (_env, folder, _made) = container_project("conteiner servidores", config);
+    let server = r#"import sys, json
+def send(m):
+    b = json.dumps(m).encode()
+    sys.stdout.buffer.write(b"Content-Length: %d\r\n\r\n" % len(b) + b); sys.stdout.buffer.flush()
+while True:
+    n = 0
+    while (l := sys.stdin.buffer.readline()) not in (b"\r\n", b""):
+        if l.lower().startswith(b"content-length:"): n = int(l.split(b":")[1])
+    if not n: break
+    m = json.loads(sys.stdin.buffer.read(n))
+    if m.get("method") == "initialize": send({"jsonrpc": "2.0", "id": m["id"], "result": {"capabilities": {"textDocumentSync": 1}}})
+    elif m.get("method") == "textDocument/didOpen":
+        u = m["params"]["textDocument"]["uri"]
+        open(u.replace("file://", "").replace("%20", " "))
+        send({"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": {"uri": u, "diagnostics": [{"range": {"start": {"line": 1, "character": 0}, "end": {"line": 1, "character": 1}}, "message": "de " + u}]}})
+    elif "id" in m: send({"jsonrpc": "2.0", "id": m["id"], "result": None})
+"#;
+    std::fs::write(folder.join(".devcontainer").join("srv.py"), server).unwrap();
+    std::fs::write(folder.join(".devcontainer").join("Dockerfile"), "ARG BASE\nFROM $BASE\nCOPY srv.py /tmp/srv.py\n").unwrap();
+    let mut h = harness(&folder);
+    h.state_mut().actions.push(super::Action::Run("remote-containers.reopenInContainer".into(), None));
+    h.run_steps(3);
+    h.get_by_label("Abrir no contêiner").simulate_click();
+    wait_ssh(&mut h, "the container", &|w| w.far_place().is_some());
+    let a = folder.join("a.py");
+    h.state_mut().open_path(&a, None, false);
+    wait_ssh(&mut h, "the server", &|w| w.problems.get(&a).is_some_and(|p| p.iter().any(|d| d.message == "de file:///app/a.py")));
+
+    // Another configuration: it says so, and making it again asks first.
+    let file = folder.join(".devcontainer").join("Dockerfile");
+    std::fs::write(&file, "ARG BASE\nFROM $BASE\nCOPY srv.py /tmp/srv.py\nRUN echo nova > /tmp/nova\n").unwrap();
+    h.state_mut().actions.push(super::Action::Run("remote-containers.rebuildContainer".into(), None));
+    h.run_steps(3);
+    h.get_by_label("Refazer o contêiner").simulate_click();
+    h.run_steps(3);
+    wait_ssh(&mut h, "the new container", &|w| w.far_place().is_some());
+    h.state_mut().run_in_terminal("cat /tmp/nova", None);
+    wait_ssh(&mut h, "what the new one has", &|w| screens(w).lines().any(|l| l.trim() == "nova"));
+    let o = std::process::Command::new("docker").args(["images", "-q", &rustide_container::container_name(&folder)]).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&o.stdout).lines().count(), 1, "the image of the first one is gone");
+}
+
+/// Compose, and a running container opened by its name, with its files copied.
+#[test]
+#[ignore = "needs Docker and an image with Python"]
+fn compose_and_a_running_container() {
+    let config = r#"{"dockerComposeFile": "compose.yml", "service": "app", "workspaceFolder": "/app"}"#;
+    let (_env, folder, _made) = container_project("conteiner compose", config);
+    let image = std::env::var("RUSTIDE_CONTAINER_IMAGE").unwrap();
+    let compose = format!(
+        "services:\n  app:\n    image: {image}\n    command: sleep infinity\n    init: true\n    working_dir: /srv/dentro\n    volumes:\n      - ..:/app\n"
+    );
+    std::fs::write(folder.join(".devcontainer").join("compose.yml"), compose).unwrap();
+    let mut h = harness(&folder);
+    h.state_mut().actions.push(super::Action::Run("remote-containers.reopenInContainer".into(), None));
+    h.run_steps(3);
+    h.get_by_label("Abrir no contêiner").simulate_click();
+    wait_ssh(&mut h, "the service", &|w| w.far_place().is_some());
+    let name = h.state().far_place().unwrap().host.name().to_string();
+    assert_eq!(h.state().far_place().unwrap().path, "/app");
+
+    let link = rustide_rpc::container::link(&name);
+    let far = |c: &str| {
+        let o = std::thread::scope(|s| s.spawn(|| rustide_rpc::ssh::stream(&link, c, &[]).unwrap()).join().unwrap());
+        String::from_utf8(o.out).unwrap()
+    };
+    far("printf 'y = 1\\n' > /srv/dentro/b.py");
+    h.state_mut().actions.push(super::Action::Run("remote-containers.attachToRunningContainer".into(), Some(serde_json::json!(name))));
+    wait_ssh(&mut h, "its folders", &|w| w.quick.is_some());
+    // The container cannot stop when the folder of here closes: it is still in use.
+    h.get_by_label_contains("Abrir esta pasta").simulate_click();
+    wait_ssh(&mut h, "the copy", &|w| w.far_place().is_some_and(|p| p.path == "/srv/dentro"));
+    h.get_by_label_contains(&format!("Contêiner: {name}"));
+    let b = h.state().folder.clone().unwrap().join("b.py");
+    h.state_mut().open_path(&b, None, false);
+    h.run_steps(3);
+    let id = h.state().active_doc_id().unwrap();
+    h.state_mut().docs.get_mut(&id).unwrap().ed.set_text("y = 2\n");
+    assert!(h.state_mut().save_doc(id, false));
+    wait_ssh(&mut h, "the file there", &|_| far("cat /srv/dentro/b.py") == "y = 2\n");
+}

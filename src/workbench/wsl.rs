@@ -1,4 +1,4 @@
-//! Folders inside WSL: choosing one, the corner of the status bar that says where the window is,
+//! Folders inside WSL: choosing one, the menu of all the places a folder can be in, the corner of the status bar that says where the window is,
 //! and what changes for terminals and debuggers there. Paths and processes are in `rustide_rpc::wsl`.
 
 use super::quick_input::PickItem;
@@ -35,7 +35,17 @@ impl Workbench {
                 if cfg!(windows) {
                     add("Abrir pasta no WSL...", "remote-wsl.openFolder");
                 }
-                if let Some(at) = self.far_place() {
+                let shared = rustide_rpc::container::open().is_some();
+                if !shared {
+                    add("Reabrir a pasta em um contêiner", "remote-containers.reopenInContainer");
+                }
+                add("Abrir a pasta de um contêiner que está rodando...", "remote-containers.attachToRunningContainer");
+                if shared {
+                    add("Novo terminal", "workbench.action.terminal.new");
+                    add("Reabrir a pasta neste computador", "remote-containers.reopenLocally");
+                    add("Refazer o contêiner", "remote-containers.rebuildContainer");
+                    add("Abrir o devcontainer.json", "remote-containers.openDevContainerFile");
+                } else if let Some(at) = self.far_place() {
                     add("Novo terminal", "workbench.action.terminal.new");
                     add("Abrir pasta deste computador...", "workbench.action.files.openFolder");
                     if matches!(at.host, Host::Ssh(_)) {
@@ -118,8 +128,8 @@ impl Workbench {
 fn shell_in(at: &Place) -> Shell {
     let distro = match &at.host {
         Host::Wsl(d) => d,
-        Host::Ssh(h) => {
-            let l = ssh::shell(h, &at.path);
+        h => {
+            let l = ssh::shell(&h.link().unwrap_or_default(), &at.path);
             return (l.program.to_string_lossy().into_owned(), l.args, l.env);
         }
     };

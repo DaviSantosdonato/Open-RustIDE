@@ -5,6 +5,7 @@
 //! never blocks on the child.
 #![forbid(unsafe_code)]
 
+pub mod container;
 pub mod remote;
 pub mod ssh;
 pub mod wsl;

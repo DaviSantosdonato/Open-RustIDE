@@ -7,6 +7,7 @@ use super::quick_input::PickItem;
 use super::{style, Action, Dialog, Severity, Workbench};
 use eframe::egui::{self, vec2, RichText, Stroke};
 use rustide_remote::{Event, Mirror, Options};
+use rustide_rpc::container;
 use rustide_rpc::remote::{Host, Place};
 use rustide_rpc::ssh::{self, ask};
 use serde_json::{json, Value};
@@ -71,6 +72,10 @@ impl Remote {
         }
     }
 
+    pub fn ctx(&self) -> &egui::Context {
+        &self.ctx
+    }
+
     /// What `ssh` is asking now.
     #[cfg(test)]
     pub fn question(&self) -> Option<&str> {
@@ -96,23 +101,33 @@ impl Remote {
     }
 }
 
+/// How a person knows it: a container goes by its own name.
+fn shown(host: &str) -> &str {
+    container::of(host).unwrap_or(host)
+}
+
 /// The corner of the status bar: where the window is, and how the connection goes.
 pub fn corner(wb: &Workbench, at: &Place) -> (String, String) {
     let h = match &at.host {
         Host::Wsl(d) => return (format!("$(remote) WSL: {d}"), crate::tf!("Esta pasta fica no {d} do WSL", "This folder is in {d} on WSL")),
+        Host::Container(n) => return super::containers::corner(wb, n, &at.path),
         Host::Ssh(h) => h,
+    };
+    let (kind, h) = match container::of(h) {
+        Some(n) => (crate::i18n::t("Contêiner"), n),
+        None => ("SSH", h.as_str()),
     };
     match (&wb.ssh.offline, wb.ssh.conflicts.len()) {
         (Some(why), _) => (
-            format!("$(remote) SSH: {h} $(debug-disconnect)"),
+            format!("$(remote) {kind}: {h} $(debug-disconnect)"),
             crate::tf!(
                 "Sem conexão com {h}. O que você salvar vai para lá quando ela voltar.\n{why}",
                 "No connection to {h}. What you save goes there when it is back.\n{why}"
             ),
         ),
-        (None, 0) => (format!("$(remote) SSH: {h}"), crate::tf!("Esta pasta fica em {h}: {}", "This folder is on {h}: {}", at.path)),
+        (None, 0) => (format!("$(remote) {kind}: {h}"), crate::tf!("Esta pasta fica em {h}: {}", "This folder is on {h}: {}", at.path)),
         (None, n) => {
-            (format!("$(remote) SSH: {h} $(warning) {n}"), crate::tf!("Arquivos que mudaram aqui e em {h}: {n}", "Files changed here and on {h}: {n}"))
+            (format!("$(remote) {kind}: {h} $(warning) {n}"), crate::tf!("Arquivos que mudaram aqui e em {h}: {n}", "Files changed here and on {h}: {n}"))
         }
     }
 }
@@ -120,6 +135,7 @@ pub fn corner(wb: &Workbench, at: &Place) -> (String, String) {
 impl Workbench {
     /// What `ssh` uses. Only the person's own settings count: a folder does not choose programs.
     fn ssh_setup(&mut self) {
+        self.container_setup();
         let own = |k: &str| self.settings.user.values.get(k).and_then(|v| v.as_str().map(str::trim).filter(|s| !s.is_empty()).map(PathBuf::from));
         ssh::set_program(own("remote.SSH.path"), own("remote.SSH.configFile"));
         static ASK: Once = Once::new();
@@ -160,7 +176,7 @@ impl Workbench {
             "remote-ssh.reconnect" => match &self.ssh.mirror {
                 Some(m) => {
                     m.reconnect();
-                    let h = m.host.clone();
+                    let h = shown(&m.host).to_string();
                     self.status(&crate::tf!("Conectando em {h}...", "Connecting to {h}..."));
                 }
                 None => self.status(crate::i18n::t("Nenhuma pasta de outro computador está aberta")),
@@ -191,7 +207,7 @@ impl Workbench {
         let mut names = ssh::hosts();
         for f in &self.recent {
             if let Some(Place { host: Host::Ssh(h), .. }) = ssh::place(f) {
-                if !names.contains(&h) {
+                if !names.contains(&h) && container::of(&h).is_none() {
                     names.push(h);
                 }
             }
@@ -218,16 +234,18 @@ impl Workbench {
     }
 
     /// Connects and lists a folder, the home of the person first.
-    fn ssh_look(&mut self, host: String, path: Option<String>) {
+    pub fn ssh_look(&mut self, host: String, path: Option<String>) {
         if !ssh::valid(&host) {
             return;
         }
         self.ssh_setup();
-        self.ssh.opening = Some(Opening { text: crate::tf!("Conectando em {host}...", "Connecting to {host}..."), bytes: (0, 0) });
+        self.ssh.opening = Some(Opening { text: crate::tf!("Conectando em {}...", "Connecting to {}...", shown(&host)), bytes: (0, 0) });
         let (tx, rx) = channel();
         let ctx = self.ssh.ctx.clone();
         std::thread::spawn(move || {
-            let r = path.map_or_else(|| ssh::home(&host), Ok).and_then(|p| ssh::folders(&host, &p));
+            // Of a container, the folder its programs start in.
+            let first = || if container::of(&host).is_some() { Ok(".".into()) } else { ssh::home(&host) };
+            let r = path.map_or_else(first, Ok).and_then(|p| ssh::folders(&host, &p));
             let _ = tx.send((host, r));
             ctx.request_repaint();
         });
@@ -251,10 +269,11 @@ impl Workbench {
             });
         }
         items.extend(inside.iter().map(|n| PickItem { label: n.clone(), detail: String::new(), action: go("remote-ssh.openFolder", join(n)) }));
-        self.open_picker(&crate::tf!("Escolha a pasta em {host}: {path}", "Choose the folder on {host}: {path}"), items);
+        self.open_picker(&crate::tf!("Escolha a pasta em {}: {path}", "Choose the folder on {}: {path}", shown(&host)), items);
     }
 
     fn ssh_failed(&mut self, host: &str, why: &str) {
+        let host = shown(host);
         self.log("SSH", &format!("{host}: {why}"));
         self.notify(Severity::Error, &crate::tf!("Não deu para conectar em {host}: {}", "Couldn't connect to {host}: {}", plain(why)));
     }
@@ -277,7 +296,7 @@ impl Workbench {
         let opt = Options { skip, max_file: (mb * 1e6) as u64, ..Default::default() };
         let ctx = self.ssh.ctx.clone();
         self.ssh.mirror = Mirror::start(&host, &at.path, opt, move || ctx.request_repaint());
-        self.ssh.opening = Some(Opening { text: crate::tf!("Abrindo {} em {host}...", "Opening {} on {host}...", at.path), bytes: (0, 0) });
+        self.ssh.opening = Some(Opening { text: crate::tf!("Abrindo {} em {}...", "Opening {} on {}...", at.path, shown(&host)), bytes: (0, 0) });
         false
     }
 
@@ -305,8 +324,9 @@ impl Workbench {
         let held: HashSet<PathBuf> = self.docs.values().filter(|d| d.is_dirty()).filter_map(|d| d.path.clone()).filter(|p| p.starts_with(&root)).collect();
         m.hold(held);
         let news: Vec<Event> = m.rx.try_iter().collect();
+        let host = shown(&host);
         for e in news {
-            self.ssh_news(e, &host, &root);
+            self.ssh_news(e, host, &root);
         }
         // Not there after a while: the server hears of it anyway.
         let late: Vec<_> = self.ssh.waiting.iter().filter(|w| w.2.elapsed() > Duration::from_secs(8)).cloned().collect();
@@ -489,7 +509,7 @@ impl Workbench {
             return;
         };
         let read = |p: &Path| rustide_files::read_text(p).map(|t| t.0).unwrap_or_default();
-        let host = self.ssh.mirror.as_ref().map(|m| m.host.clone()).unwrap_or_default();
+        let host = self.ssh.mirror.as_ref().map(|m| shown(&m.host).to_string()).unwrap_or_default();
         self.open_diff(path, &read(&t), &read(path), &host, crate::i18n::t("Este computador"));
     }
 
@@ -522,6 +542,12 @@ fn plain(why: &str) -> String {
     let has = |s: &str| why.contains(s);
     let t = if has("IDENTIFICATION HAS CHANGED") || has("Host key verification failed") {
         crate::i18n::t("a identificação dele não foi confirmada, ou não é a mesma da última vez")
+    } else if has("No such container") {
+        crate::i18n::t("esse contêiner não existe mais")
+    } else if has("is not running") {
+        crate::i18n::t("o contêiner está parado")
+    } else if has("Docker daemon") || has("docker API") {
+        crate::i18n::t("o Docker está desligado")
     } else if has("Permission denied") || has("Too many authentication") {
         crate::i18n::t("a senha ou a chave não foi aceita")
     } else if has("Could not resolve") {
@@ -538,7 +564,7 @@ fn plain(why: &str) -> String {
     t.to_string()
 }
 
-fn card(wb: &Workbench, ctx: &egui::Context, id: &str, at: egui::Align2, off: egui::Vec2, width: f32, add: impl FnOnce(&mut egui::Ui)) {
+pub fn card(wb: &Workbench, ctx: &egui::Context, id: &str, at: egui::Align2, off: egui::Vec2, width: f32, add: impl FnOnce(&mut egui::Ui)) {
     let frame = egui::Frame::window(&ctx.style())
         .fill(wb.pal.widget_bg)
         .stroke(Stroke::new(1.0_f32, wb.pal.widget_border))
@@ -581,7 +607,7 @@ pub fn show(wb: &mut Workbench, ctx: &egui::Context) {
     }
     let Some(path) = wb.active_doc_id().and_then(|id| wb.docs.get(&id)).and_then(|d| d.path.clone()) else { return };
     let Some(gone) = wb.ssh.conflicts.get(&path).copied() else { return };
-    let host = wb.ssh.mirror.as_ref().map(|m| m.host.clone()).unwrap_or_default();
+    let host = wb.ssh.mirror.as_ref().map(|m| shown(&m.host).to_string()).unwrap_or_default();
     let mut pick = None;
     // In the middle: messages show up at the right.
     card(wb, ctx, "ssh-conflict", egui::Align2::CENTER_BOTTOM, vec2(0.0, -44.0), 520.0, |ui| {

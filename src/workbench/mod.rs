@@ -14,6 +14,7 @@ pub mod chat_images;
 pub mod chat_view;
 pub mod chrome;
 pub mod commands;
+pub mod containers;
 pub mod debug;
 pub mod diff_view;
 pub mod document;
@@ -319,6 +320,7 @@ pub struct Workbench {
     /// What was asked of WSL.
     pub wsl_rx: Option<std::sync::mpsc::Receiver<wsl::Found>>,
     pub ssh: ssh::Remote,
+    pub containers: containers::Containers,
     pub problems: BTreeMap<PathBuf, Vec<rustide_lsp::Diagnostic>>,
     /// Open sections of the Extensions view: installed, popular, search results.
     pub ext_sections: [bool; 3],
@@ -482,6 +484,7 @@ impl Workbench {
             recent: recent_folders(),
             wsl_rx: None,
             ssh: ssh::Remote::start(ctx),
+            containers: Default::default(),
             problems: BTreeMap::new(),
             ext_sections: [true; 3],
             history_open: true,
@@ -551,6 +554,10 @@ impl Workbench {
             self.panel_height = 170.0;
             self.actions.push(Action::Run("workbench.action.debug.start".into(), None));
             self.shot_wait_debug = Some(Instant::now());
+            return;
+        }
+        if scene == "conteiner" || scene == "conteiner-pergunta" {
+            self.container_scene(scene == "conteiner-pergunta");
             return;
         }
         if scene == "ssh" || scene == "ssh-conflito" {
@@ -1042,6 +1049,7 @@ impl Workbench {
 
     pub fn open_folder(&mut self, folder: PathBuf) {
         let folder = std::fs::canonicalize(&folder).map(|p| rustide_git::strip_unc(&p)).unwrap_or(folder);
+        self.container_leave(Some(&folder));
         // One of another computer opens when its copy is ready.
         if !self.ssh_ready(&folder) {
             return;
@@ -1076,6 +1084,7 @@ impl Workbench {
         }
         self.debug.load_launch(&folder);
         self.log("Open RustIDE", &format!("Pasta aberta: {}", folder.display()));
+        self.container_offer(&folder);
     }
 
     /// Opens a folder in place of the current one; only what was not saved stays open.
@@ -1096,6 +1105,7 @@ impl Workbench {
         self.scm = Default::default();
         self.lsp = Default::default();
         self.ssh_leave();
+        self.container_leave(None);
     }
 
     pub fn find_doc_by_path(&self, p: &Path) -> Option<u64> {
@@ -1789,6 +1799,7 @@ impl Workbench {
         self.merge_tick();
         self.wsl_tick();
         self.ssh_tick(ctx);
+        self.container_tick();
         self.run_tick(ctx);
         self.testing_tick(ctx);
         self.ext_more_tick(ctx);
@@ -1990,6 +2001,7 @@ impl eframe::App for Workbench {
         quick_input::show(self, ctx);
         chrome::dialogs(self, ctx);
         ssh::show(self, ctx);
+        containers::show(self, ctx);
         chrome::notifications(self, ctx);
         if self.custom_frame {
             chrome::window_edges(self, ctx);
@@ -2048,7 +2060,7 @@ impl Workbench {
             let has = self.active_doc().is_some_and(|d| !d.inlay.is_empty() && (!d.lenses.server.is_empty() || t.elapsed() > Duration::from_secs(20)));
             !has && t.elapsed() < Duration::from_secs(180)
         });
-        let ssh_pending = self.ssh_scene_tick();
+        let ssh_pending = self.ssh_scene_tick() || self.container_scene_tick();
         let mut tests_pending = false;
         if let Some(t) = self.shot_wait_tests {
             let c = self.testing.board.count();

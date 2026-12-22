@@ -3,7 +3,7 @@
 use crate::find::slashes;
 use crate::read::{real, unique, Reader};
 use crate::{Hit, Kind, Test};
-use rustide_rpc::remote::{self, Host};
+use rustide_rpc::remote;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -100,7 +100,7 @@ pub fn python(dir: &Path) -> String {
         for v in [".venv", "venv"] {
             let p = d.join(v).join(exe);
             // A link of Linux does not open from Windows; what is beside it does.
-            if p.is_file() || (inside.is_some() && remote::exists(&d.join(v).join("pyvenv.cfg"))) {
+            if p.is_file() || (inside.is_some() && remote::exists(&d.join(v).join("pyvenv.cfg")) && !d.join(v).join("Scripts").is_dir()) {
                 return remote::place(&p).map_or_else(|| p.to_string_lossy().into_owned(), |x| x.path);
             }
         }
@@ -280,8 +280,8 @@ fn follow(job: &Job, stop: &AtomicBool, each: &mut dyn FnMut(&str)) -> Result<i3
     let env = [("CARGO_TERM_COLOR", "never"), ("NO_COLOR", "1"), ("PYTHONUNBUFFERED", "1"), ("PYTHONIOENCODING", "utf-8")];
     let (pipe, write) = std::io::pipe().map_err(fail)?;
     let mut c = if let Some(at) = remote::place(&job.dir) {
-        // By SSH each command already has a session of its own.
-        let own: &[&str] = if matches!(at.host, Host::Ssh(_)) { &[] } else { &["setsid", "-w"] };
+        // By SSH, or in a container, each command already has a session of its own.
+        let own: &[&str] = if at.host.link().is_some() { &[] } else { &["setsid", "-w"] };
         let program: Vec<&str> = own.iter().copied().chain(["sh", "-c", GUARD, "sh", &job.program]).chain(job.args.iter().map(String::as_str)).collect();
         let mut c = remote::command(&at, true, &env, &program);
         c.stdin(Stdio::piped());
