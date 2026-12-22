@@ -55,7 +55,7 @@ O código das extensões já roda em Node.js, num processo separado (`extension-
 
 - Painéis web: `registerWebviewViewProvider` (na barra lateral) e o Linux (WebKitGTK). `createWebviewPanel` no Windows e no macOS e as árvores próprias: feitos.
 - `onWillSaveTextDocument`: o editor salva sem esperar pelas extensões.
-- Notebooks, testes (`tests`), comentários e autenticação.
+- Notebooks, testes de extensões (`tests`), comentários e autenticação.
 - Rattle: testar a verificação (Bazel) e o servidor MCP com o compilador de verdade, num Linux. (Servidor MCP para as IAs: feito, ver `docs/MCP.md`.) (Erros em Problemas: feito.) (Digitar símbolos com `\to`, `\N`, `\lambda`: feito.)
 
 ## Interface e plataformas

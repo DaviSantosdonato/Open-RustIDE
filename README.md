@@ -23,6 +23,7 @@
 - **Projeto:** explorador de arquivos, abas que se arrastam e se fixam, editores lado a lado, comparar arquivos, abrir arquivo ou símbolo pelo nome (Ctrl+P e Ctrl+T), paleta de comandos e busca em todos os arquivos, com substituição.
 - **Linguagens:** erros e avisos, sugestões, ir para a definição ou só espiar, referências, quem chama a função, renomear, formatar ao salvar, organizar importações, cores pelo sentido do código e **Run** ao lado de cada teste, pelo protocolo LSP. Basta ter instalado o servidor da linguagem, como o rust-analyzer.
 - **Depuração:** breakpoints, parar em exceções, rodar até o cursor, pilha de chamadas, variáveis (também ao passar o mouse) e console, pelo protocolo DAP.
+- **Painel de testes:** acha os testes de Rust, Python, Go e JavaScript, roda todos ou um só e mostra a falha na própria linha. Dá para depurar um teste (Rust e Python) ou pedir para a IA corrigir. [Como usar](docs/TESTES.md).
 - **Tarefas:** rodam no terminal, e os erros que elas mostram vão para Problemas.
 - **Git:** ver, preparar e descartar mudanças, commit, amend, branches, rebase, tags, clonar, pull e push, comparação lado a lado e histórico. Conflitos se resolvem com um clique, no próprio texto.
 - **Terminal integrado,** que se divide em painéis, com busca e escolha do programa. Ctrl+clique abre endereços e `arquivo:linha`.
@@ -40,6 +41,8 @@
 ![O chat pedindo permissão para mudar um arquivo, ao lado do código](docs/imagens/chat.png)
 
 ![Um arquivo Rust com Run ao lado da função principal e de cada teste](docs/imagens/rodar.png)
+
+![O painel de testes, com a falha mostrada na linha do código](docs/imagens/testes.png)
 
 ![Um projeto do WSL aberto, com os testes rodando no terminal do Linux](docs/imagens/wsl.png)
 
@@ -88,6 +91,7 @@ Um workspace Rust em que só o crate da raiz conhece a interface, feita com [egu
 | `rustide-files` | árvore de arquivos e busca no projeto |
 | `rustide-syntax` | cores do código |
 | `rustide-rpc`, `rustide-lsp` e `rustide-dap` | conversa com servidores de linguagem e depuradores |
+| `rustide-testing` | achar, rodar e ler os testes de um projeto |
 | `rustide-git` | Git |
 | `rustide-terminal` | terminal |
 | `rustide-ai` | conversa com o Claude Code, o Codex e os serviços de IA |
@@ -100,6 +104,7 @@ Um workspace Rust em que só o crate da raiz conhece a interface, feita com [egu
 ## Documentação
 
 - [IA no editor](docs/IA.md): chat, provedores e chaves, sugestões, permissões e o que é enviado
+- [Painel de testes](docs/TESTES.md): atalhos, linguagens e limites
 - [Pastas do WSL](docs/WSL.md): como preparar o Linux, o que roda nele e o que foi testado
 - [Rattle para as IAs](docs/MCP.md): o servidor MCP, como ligar e o que cada resposta quer dizer
 - [Decisões](docs/DECISOES.md): por que cada coisa é assim

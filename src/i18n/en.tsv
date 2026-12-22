@@ -892,3 +892,39 @@ Git: commit	Git: Commit
 Git: pull	Git: Pull
 Git: push	Git: Push
 Git: fetch	Git: Fetch
+Testes	Testing
+Testes parados.	Tests stopped.
+O código dos testes não compilou ou não carregou. O motivo está na saída.	The test code didn't compile or load. The reason is in the output.
+Depurar um teste funciona em Rust e Python.	Debugging a test works in Rust and Python.
+Preparando o teste para depurar…	Preparing the test for debugging…
+Nenhum teste neste arquivo.	No tests in this file.
+Mostrar a saída dos testes	Show Test Output
+Procurar testes de novo	Refresh Tests
+Parar os testes	Cancel Test Run
+Rodar todos os testes	Run All Tests
+Rodar de novo os que falharam	Rerun Failed Tests
+Abra uma pasta para ver os testes dela.	Open a folder to see its tests.
+Procurando testes…	Looking for tests…
+Nenhum teste encontrado nesta pasta.	No tests found in this folder.
+O painel reconhece testes de Rust, Python (pytest e unittest), Go, Vitest, Jest e node:test.	The view knows tests in Rust, Python (pytest and unittest), Go, Vitest, Jest and node:test.
+Só os que falharam	Only failed tests
+Filtrar testes	Filter tests
+Nenhum teste com esse filtro.	No tests match this filter.
+Rodar o teste	Run Test
+Depurar o teste	Debug Test
+Exibir: testes	View: Testing
+Teste: rodar todos os testes	Test: Run All Tests
+Teste: rodar o teste do cursor	Test: Run Test at Cursor
+Teste: rodar os testes do arquivo	Test: Run Tests in Current File
+Teste: depurar o teste do cursor	Test: Debug Test at Cursor
+Teste: rodar de novo os que falharam	Test: Rerun Failed Tests
+Teste: repetir a última execução	Test: Rerun Last Run
+Teste: parar os testes	Test: Cancel Test Run
+Teste: procurar testes de novo	Test: Refresh Tests
+Teste: mostrar a saída	Test: Show Output
+Mostrar ao lado do código o botão de rodar e o resultado de cada teste.	Show the run button and the result of each test beside the code.
+Salvar os arquivos abertos antes de rodar os testes.	Save the open files before running tests.
+passou	passed
+passaram	passed
+falhou	failed
+falharam	failed

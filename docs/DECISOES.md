@@ -64,6 +64,8 @@ Logos e READMEs de extensões são baixados do registro em segundo plano, só qu
 
 ## Testes
 
+- **O painel de testes lê o código em vez de perguntar aos programas:** a lista aparece na hora, sem compilar nem rodar nada do projeto ao abrir uma pasta. O preço é não ver testes criados por macros.
+- **Os resultados vêm da saída normal de cada programa** (`cargo`, pytest, unittest) ou do relatório dele (Go, Vitest, Jest e Node). `cargo test -p rustide-testing` roda projetos pequenos de verdade; o CI tem Go, Python e Node. Vitest e Jest: `RUSTIDE_JS=<pasta> cargo test -p rustide-testing -- --ignored vitest`.
 - Cada crate testa a própria lógica (`cargo test --workspace`).
 - O mesmo crate tem um assistente roteirizado que fala os protocolos do Claude Code e do Codex. Com os programas de verdade: `cargo test -p rustide-protocol-tests --test assistant -- --ignored` (usa a sua conta).
 - `rustide-protocol-tests` tem um servidor de linguagem e um adaptador de depuração roteirizados, escritos em Rust, que falam o protocolo de verdade pelo stdio. Os testes usam os clientes reais contra eles: abertura, fila antes do `initialize`, diagnósticos, hover, completar, definição, referências, formatar, renomear, símbolos, pedidos vindos do servidor, a sequência de início da depuração, parada em breakpoint, pilha, escopos, variáveis, avaliar, continuar até o fim e erro ao iniciar.

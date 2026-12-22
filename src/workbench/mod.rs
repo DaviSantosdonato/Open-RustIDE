@@ -42,6 +42,7 @@ pub mod settings_view;
 pub mod sidebar;
 pub mod snippets;
 pub mod style;
+pub mod testing;
 #[cfg(test)]
 mod ui_tests;
 pub mod unicode_input;
@@ -113,6 +114,7 @@ pub enum View {
     Scm,
     Debug,
     Extensions,
+    Testing,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -219,6 +221,8 @@ pub struct Workbench {
     pub scm: scm::ScmState,
     pub lsp: lsp::LspManager,
     pub debug: debug::DebugState,
+    pub testing: testing::Testing,
+    shot_wait_tests: Option<Instant>,
     pub terminals: Vec<TermTab>,
     pub active_terminal: usize,
     pub output: Vec<(String, String)>,
@@ -398,6 +402,8 @@ impl Workbench {
             scm: Default::default(),
             lsp: Default::default(),
             debug: Default::default(),
+            testing: Default::default(),
+            shot_wait_tests: None,
             terminals: Vec::new(),
             active_terminal: 0,
             output: Vec::new(),
@@ -538,6 +544,22 @@ impl Workbench {
             self.panel_height = 170.0;
             self.actions.push(Action::Run("workbench.action.debug.start".into(), None));
             self.shot_wait_debug = Some(Instant::now());
+            return;
+        }
+        if scene == "testes" {
+            // A small Rust project with one test that fails, run for real.
+            let dir = std::env::temp_dir().join("open-rustide-testes");
+            let _ = std::fs::create_dir_all(dir.join("src"));
+            let _ = std::fs::create_dir_all(dir.join("tests"));
+            let _ = std::fs::write(dir.join("Cargo.toml"), "[package]\nname = \"loja\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[workspace]\n");
+            let src = "/// O total de uma compra, com desconto em porcentagem.\npub fn total(precos: &[f64], desconto: f64) -> f64 {\n    let soma: f64 = precos.iter().sum();\n    soma - desconto\n}\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n\n    #[test]\n    fn soma_os_precos() {\n        assert_eq!(total(&[10.0, 5.5], 0.0), 15.5);\n    }\n\n    #[test]\n    fn carrinho_vazio() {\n        assert_eq!(total(&[], 0.0), 0.0);\n    }\n\n    #[test]\n    fn desconto_de_dez_por_cento() {\n        assert_eq!(total(&[200.0], 10.0), 180.0);\n    }\n}\n";
+            let _ = std::fs::write(dir.join("src").join("lib.rs"), src);
+            let _ = std::fs::write(dir.join("tests").join("compra.rs"), "#[test]\nfn compra_simples() {\n    assert_eq!(loja::total(&[1.0, 2.0], 0.0), 3.0);\n}\n\n#[test]\n#[ignore = \"lento\"]\nfn mil_compras() {}\n");
+            self.open_folder(dir.clone());
+            self.open_path(&self.folder.clone().unwrap_or(dir).join("src").join("lib.rs"), None, false);
+            self.view = View::Testing;
+            self.panel_visible = false;
+            self.shot_wait_tests = Some(Instant::now());
             return;
         }
         let here = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -1636,6 +1658,9 @@ impl Workbench {
             if let Some(t) = &mut self.tree {
                 t.refresh();
             }
+            for Change::Changed(p) | Change::Added(p) | Change::Deleted(p) in &changes {
+                self.testing.file_changed(p);
+            }
             for c in &changes {
                 if let Change::Changed(p) = c {
                     if let Some(id) = self.find_doc_by_path(p) {
@@ -1675,6 +1700,7 @@ impl Workbench {
         self.clone_tick();
         self.wsl_tick();
         self.run_tick(ctx);
+        self.testing_tick(ctx);
         self.ext_more_tick(ctx);
         for g in &mut self.groups {
             g.settle_pins();
@@ -1901,6 +1927,7 @@ impl eframe::App for Workbench {
             self.save_session();
             self.lsp.shutdown_all();
             self.chat_shutdown();
+            self.testing.shutdown();
             if let Some(h) = self.ext_host.as_mut() {
                 h.shutdown();
             }
@@ -1929,6 +1956,14 @@ impl Workbench {
             let has = self.active_doc().is_some_and(|d| !d.inlay.is_empty() && (!d.lenses.server.is_empty() || t.elapsed() > Duration::from_secs(20)));
             !has && t.elapsed() < Duration::from_secs(180)
         });
+        let mut tests_pending = false;
+        if let Some(t) = self.shot_wait_tests {
+            let c = self.testing.board.count();
+            tests_pending = (self.testing.running() || self.testing.took.is_none()) && t.elapsed() < Duration::from_secs(120);
+            if c.total > 0 && !self.testing.running() && self.testing.took.is_none() {
+                self.actions.push(Action::Run("testing.runAll".into(), None));
+            }
+        }
         let debug_pending = self.shot_wait_debug.map(|t| !(self.debug.stopped() && !self.debug.variables.is_empty()) && t.elapsed() < Duration::from_secs(60));
         let market_pending = self.shot_wait_market.map(|t| {
             (self.market.searching || self.market.results.is_empty() || !self.market_idle())
@@ -2005,6 +2040,7 @@ impl Workbench {
             && tree_pending != Some(true)
             && lsp_pending != Some(true)
             && debug_pending != Some(true)
+            && !tests_pending
             && ext_pending != Some(true)
             && market_pending != Some(true)
             && code_pending != Some(true)

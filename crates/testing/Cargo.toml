@@ -1,0 +1,12 @@
+[package]
+name = "rustide-testing"
+description = "Finds the tests of a project, runs them with the project's own tool and reads the results."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+regex.workspace = true
+rustide-files.workspace = true
+rustide-rpc.workspace = true

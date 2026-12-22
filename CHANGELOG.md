@@ -2,6 +2,7 @@
 
 ## v0.4
 
+- **Painel de testes:** acha os testes de Rust, Python (pytest e unittest), Go, Vitest, Jest e `node --test`, roda todos, um grupo ou um só, e mostra o resultado na lista, na margem e na linha que falhou. Depura testes de Rust e Python, e **Corrigir com a IA** manda a falha para o chat. Atalhos com Ctrl+;. Veja `docs/TESTES.md`.
 - **Botão da IA** colorido e com nome, no alto da janela.
 - **Pastas do WSL** (Windows): **Arquivo > Abrir pasta no WSL...** ou o botão no canto da barra de baixo. O terminal, as tarefas, o Git, os servidores de linguagem, os depuradores e os comandos da IA rodam no Linux. As extensões, o Claude Code e o Codex continuam no Windows. Testado com o Ubuntu 26.04, Rust e Python. Veja `docs/WSL.md`.
 - **Logos oficiais dos provedores de IA** na página de provedores, na lista de modelos e no chat.

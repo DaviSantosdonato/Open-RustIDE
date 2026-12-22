@@ -92,13 +92,13 @@ impl SearchState {
     }
 }
 
-fn header(ui: &mut egui::Ui, pal: &Palette, title: &str) -> Rect {
+pub(super) fn header(ui: &mut egui::Ui, pal: &Palette, title: &str) -> Rect {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), style::PART_TITLE_HEIGHT), Sense::hover());
     ui.painter().text(pos2(r.min.x + 12.0, r.center().y), Align2::LEFT_CENTER, title, style::semibold(style::LABEL_FONT), pal.sidebar_fg);
     r
 }
 
-fn header_button(ui: &mut egui::Ui, pal: &Palette, r: Rect, slot: usize, icon: Icon, tip: &str) -> bool {
+pub(super) fn header_button(ui: &mut egui::Ui, pal: &Palette, r: Rect, slot: usize, icon: Icon, tip: &str) -> bool {
     // Section buttons show while the pointer is over the section or one has keyboard focus; view
     // headers always. Hidden ones still exist, so keyboard and screen reader users reach them.
     let b = Rect::from_center_size(pos2(r.max.x - 19.0 - slot as f32 * 26.0, r.center().y), vec2(22.0, 22.0));
@@ -166,6 +166,7 @@ pub fn show(wb: &mut Workbench, ctx: &egui::Context) {
                 View::Scm => scm(wb, &mut child),
                 View::Debug => debug(wb, &mut child),
                 View::Extensions => extensions(wb, &mut child),
+                View::Testing => super::testing::view(wb, &mut child),
             }
             wb.side_card = Some(wb.side_card.map_or(card, |a| a.union(card)));
             // The content lives in a child ui; claim the card so the panel keeps its width.
@@ -503,7 +504,7 @@ fn empty_note(ui: &mut egui::Ui, pal: &Palette, text: &str) {
 }
 
 /// Draws `text` from `x`, cut with an ellipsis before `max_x`.
-fn row_text(ui: &egui::Ui, x: f32, y: f32, max_x: f32, text: &str, font: FontId, color: Color32) {
+pub(super) fn row_text(ui: &egui::Ui, x: f32, y: f32, max_x: f32, text: &str, font: FontId, color: Color32) {
     let mut job = egui::text::LayoutJob::single_section(text.to_string(), egui::TextFormat::simple(font, color));
     job.wrap = egui::text::TextWrapping::truncate_at_width((max_x - x).max(20.0));
     let g = ui.painter().layout_job(job);

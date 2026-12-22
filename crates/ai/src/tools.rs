@@ -356,7 +356,7 @@ fn command(line: &str, secs: u64, cwd: &Path, stop: &AtomicBool) -> Result<Strin
         }
     };
     if end.is_err() {
-        process::end_tree(child, true);
+        rustide_rpc::end_tree(child, true);
     }
     // Something it left running may hold the output open.
     let until = Instant::now() + Duration::from_secs(1);

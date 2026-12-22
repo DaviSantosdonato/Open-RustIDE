@@ -135,6 +135,8 @@ pub fn registry() -> Vec<SettingDef> {
             ["own", "all", "off"]
         ),
         s!("extensions.disabled", [], "Extensões que não rodam código, pelo identificador. Vale para o perfil em uso."),
+        s!("testing.gutterEnabled", true, "Mostrar ao lado do código o botão de rodar e o resultado de cada teste."),
+        s!("testing.saveBeforeTest", true, "Salvar os arquivos abertos antes de rodar os testes."),
         s!("debug.adapters", {
             "lldb": ["lldb-dap"],
             "cppdbg": ["OpenDebugAD7"],

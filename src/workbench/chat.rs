@@ -827,6 +827,11 @@ impl Workbench {
                 text.push_str(&f);
             }
         }
+        self.chat_ask(text);
+    }
+
+    /// Opens the chat and sends a question written by the editor.
+    pub fn chat_ask(&mut self, text: String) {
         self.chat_open();
         if self.chat.busy.is_some() {
             self.status(crate::i18n::t("A IA ainda está respondendo."));

@@ -114,6 +114,7 @@ pub fn title_bar(wb: &mut Workbench, ctx: &egui::Context) {
                     run(wb, ui, crate::i18n::t("Buscar"), "workbench.view.search");
                     run(wb, ui, crate::i18n::t("Controle de versão"), "workbench.view.scm");
                     run(wb, ui, crate::i18n::t("Rodar"), "workbench.view.debug");
+                    run(wb, ui, crate::i18n::t("Testes"), "workbench.view.testing.focus");
                     run(wb, ui, crate::i18n::t("Extensões"), "workbench.view.extensions");
                     run(wb, ui, "Chat", "workbench.action.chat.toggle");
                     ui.separator();
@@ -407,12 +408,14 @@ pub fn activity_bar(wb: &mut Workbench, ctx: &egui::Context) {
             icons::paint(ui.painter(), Rect::from_center_size(a.center(), egui::Vec2::splat(style::ACTIVITY_ICON)), icon, col);
         };
         let updates = wb.market.updates.len();
+        let failed = wb.testing.board.count().failed;
         let items = [
             (View::Explorer, Icon::Files, crate::i18n::t("Explorador (Ctrl+Shift+E)"), 0),
             (View::Search, Icon::Search, crate::i18n::t("Buscar (Ctrl+Shift+F)"), 0),
             (View::Scm, Icon::Scm, crate::i18n::t("Controle de versão (Ctrl+Shift+G)"), wb.scm.change_count()),
             (View::Debug, Icon::Debug, crate::i18n::t("Rodar e depurar (Ctrl+Shift+D)"), 0),
             (View::Extensions, Icon::Extensions, crate::i18n::t("Extensões (Ctrl+Shift+X)"), updates),
+            (View::Testing, Icon::Beaker, crate::i18n::t("Testes"), failed),
         ];
         for (i, (view, icon, tip, badge)) in items.into_iter().enumerate() {
             let a = slot(i as f32, false);

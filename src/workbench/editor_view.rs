@@ -537,6 +537,14 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
         Some(p) => wb.debug.bp_options.iter().filter(|((bp, _), _)| *bp == p).map(|((_, l), o)| (*l, o.clone())).collect(),
         None => Default::default(),
     };
+    // Tests of this file: line, state; and the failures shown at the end of their lines.
+    let of_tests = wb.docs.get(&id).and_then(|d| d.path.clone()).filter(|_| wb.settings.bool("testing.gutterEnabled", true));
+    let tests: Vec<(usize, rustide_testing::State)> =
+        of_tests.iter().flat_map(|p| wb.testing.board.in_file(p)).map(|i| (i.test.line, i.result.state)).collect();
+    let failures: Vec<(usize, String)> = match &of_tests {
+        Some(p) => wb.testing.board.items.iter().filter_map(|i| i.result.at.as_ref().filter(|a| a.0 == *p).map(|a| (a.1, i.result.brief.clone()))).collect(),
+        None => Vec::new(),
+    };
     // Light bulb on the cursor line: (line, has a quick fix).
     let bulb = wb
         .lightbulb
@@ -672,6 +680,15 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
         let touches = |h: &rustide_text::diff::Hunk, l: usize| (h.new_start..h.new_start + h.new_len.max(1)).contains(&l);
         gutter.context_menu(|ui| {
             let line: usize = ui.ctx().data(|d| d.get_temp(menu_line)).unwrap_or(0);
+            if tests.iter().any(|t| t.0 == line) {
+                for (label, cmd) in [(crate::i18n::t("Rodar o teste"), "testing.runAtCursor"), (crate::i18n::t("Depurar o teste"), "testing.debugAtCursor")] {
+                    if style::menu_item(ui, label, "").clicked() {
+                        actions.push(Action::Run(cmd.into(), Some(serde_json::json!({"path": path.to_string_lossy(), "line": line}))));
+                        ui.close_menu();
+                    }
+                }
+                ui.separator();
+            }
             if doc.hunks.iter().any(|h| touches(h, line)) {
                 for (label, cmd) in [
                     (crate::i18n::t("Preparar só esta alteração"), "git.stageSelectedRanges"),
@@ -704,6 +721,9 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
             let line = pos_at(doc, p).line;
             if p.x < lay.glyph_left + 18.0 && bulb.is_some_and(|(l, _)| l == line) {
                 actions.push(Action::Run("_lightbulb.open".into(), None));
+            } else if p.x < lay.glyph_left + 18.0 && of_tests.is_some() && tests.iter().any(|t| t.0 == line) && !breakpoints.contains(&line) {
+                let at = serde_json::json!({"path": of_tests.as_ref().map(|p| p.to_string_lossy()), "line": line});
+                actions.push(Action::Run("testing.runAtCursor".into(), Some(at)));
             } else if p.x < lay.glyph_left + 18.0 {
                 actions.push(Action::Run("editor.debug.action.toggleBreakpoint".into(), Some(serde_json::json!({"line": line, "doc": id}))));
             } else {
@@ -1121,7 +1141,10 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
             }
         }
         // Blame of the cursor line, while the blame matches this version of the text.
-        if row.is_last() && line == cursor_line && doc.blame.0 == doc.version() && !suggested {
+        let failure = failures.iter().find(|f| f.0 == line).filter(|_| row.is_last() && !suggested);
+        if let Some((_, text)) = failure {
+            tp.text(pos2(x0 + text_w + cw * 3.0, y + lh / 2.0), Align2::LEFT_CENTER, text, FontId::proportional(wb.font_size * 0.9), pal.test_failed);
+        } else if row.is_last() && line == cursor_line && doc.blame.0 == doc.version() && !suggested {
             if let Some(b) = doc.blame.1.get(line).and_then(super::blame::label) {
                 tp.text(
                     pos2(x0 + text_w + cw * if doc.folds.contains_key(&line) { 6.0 } else { 3.0 }, y + lh / 2.0),
@@ -1237,6 +1260,10 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
                     painter.circle_filled(c, r, pal.breakpoint);
                 }
             }
+        } else if let Some((_, state)) = tests.iter().find(|t| t.0 == line) {
+            let c = pos2(lay.glyph_left + 9.0, y + lh / 2.0);
+            let over = gutter.hover_pos().is_some_and(|p| p.x < lay.glyph_left + 18.0 && (p.y - c.y).abs() <= lh / 2.0);
+            super::testing::paint_mark(ui, c, (lh * 0.8).min(16.0), *state, over, &pal);
         }
         if debug_line.as_ref().map(|(p, l)| doc.path.as_deref() == Some(p.as_path()) && *l == line).unwrap_or(false) {
             let cx = lay.glyph_left + 9.0;
@@ -1252,7 +1279,7 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
     if let Some(p) = gutter.hover_pos() {
         if p.x < lay.glyph_left + 18.0 {
             let row = ((p.y - rect.min.y + doc.scroll.y) / lh).floor() as usize;
-            if row < rows && !breakpoints.contains(&view.row(row).line) {
+            if row < rows && !breakpoints.contains(&view.row(row).line) && !tests.iter().any(|t| t.0 == view.row(row).line) {
                 let y = rect.min.y + view.first_row(view.row(row).line) as f32 * lh - doc.scroll.y;
                 painter.circle_filled(pos2(lay.glyph_left + 9.0, y + lh / 2.0), (lh * 0.28).min(5.0), pal.breakpoint.gamma_multiply(0.4));
             }

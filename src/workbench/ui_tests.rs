@@ -415,6 +415,17 @@ fn select_and_copy_in_the_terminal() {
         return;
     }
     h.run_steps(4);
+    // The shell draws its prompt when it is ready: writing before that would be erased.
+    let text = |h: &Harness<'static, Workbench>| h.state().terminals[0].term.screen.lock().unwrap().text_between((0, 0), (30, 0));
+    let (start, mut last, mut since) = (std::time::Instant::now(), text(&h), std::time::Instant::now());
+    while start.elapsed().as_secs() < 10 && (last.trim().is_empty() || since.elapsed().as_millis() < 500) {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        h.step();
+        let now = text(&h);
+        if now != last {
+            (last, since) = (now, std::time::Instant::now());
+        }
+    }
     // Straight to the screen, so the test does not depend on the shell.
     let paint = |h: &Harness<'static, Workbench>| {
         let mut s = h.state().terminals[0].term.screen.lock().unwrap();
@@ -1178,5 +1189,101 @@ fn debuggers_inside_wsl() {
         wait_wsl(&mut h, "the debugger to end", &|wb| !wb.debug.active());
     }
     h.state_mut().terminals.clear();
+    h.state_mut().lsp.shutdown_all();
+}
+
+/// The Testing view with a real Rust project: found, run, shown in the tree, in the margin and at
+/// the line that failed; then one alone, after an edit that was not saved.
+#[test]
+fn testing_view_runs_the_projects_tests() {
+    use rustide_testing::State;
+    let env = setup("testes");
+    std::fs::create_dir_all(env.folder.join("src")).unwrap();
+    std::fs::write(env.folder.join("Cargo.toml"), "[package]\nname = \"painel\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[workspace]\n").unwrap();
+    let file = env.folder.join("src").join("lib.rs");
+    std::fs::write(&file, "#[test]\nfn vai_bem() {}\n\n#[test]\nfn vai_mal() {\n    assert_eq!(1, 2, \"conta errada\");\n}\n\nmacro_rules! feito {\n    ($n:ident) => {\n        #[test]\n        fn $n() { panic!() }\n    };\n}\nfeito!(escondido);\n").unwrap();
+    let mut h = harness(&env.folder);
+    let wait = |h: &mut Harness<Workbench>, what: &str, done: &dyn Fn(&Workbench) -> bool| {
+        let t = std::time::Instant::now();
+        while !done(h.state()) {
+            assert!(t.elapsed().as_secs() < 90, "{what}: {:?}", h.state().output);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            h.run_steps(1);
+        }
+        h.run_steps(3);
+    };
+    h.get_by_label("Testes").simulate_click();
+    wait(&mut h, "found", &|w| w.testing.board.items.len() == 2);
+    h.get_by_label("vai_mal");
+    h.get_by_label("Rodar todos os testes").simulate_click();
+    h.run_steps(3);
+    wait(&mut h, "ran", &|w| !w.testing.running() && w.testing.took.is_some());
+    let states = |w: &Workbench| w.testing.board.items.iter().map(|i| i.result.state).collect::<Vec<_>>();
+    assert_eq!(states(h.state()), [State::Passed, State::Failed]);
+
+    // One made by a macro is not in the list, but its failure is told.
+    assert!(h.state().notifications.iter().any(|n| n.text.contains("escondido")));
+    // What it says opens the line that failed.
+    let said = h.state().testing.board.items[1].result.brief.clone();
+    assert!(said.contains("conta errada"), "{said}");
+    h.get_by_label(&said).simulate_click();
+    h.run_steps(4);
+    assert_eq!(h.state_mut().active_doc().unwrap().ed.primary().head.line, 5);
+
+    // A new test typed in the editor shows up before saving, and saving comes with running it.
+    let id = h.state().active_doc_id().unwrap();
+    h.state_mut().docs.get_mut(&id).unwrap().ed.set_text("#[test]\nfn vai_mal() {}\n\n#[test]\nfn novo() {}\n");
+    wait(&mut h, "typed", &|w| w.testing.board.items.iter().any(|i| i.test.title() == "novo"));
+    let at = serde_json::json!({"path": h.state().docs[&id].path.as_ref().unwrap().to_string_lossy(), "line": 1});
+    h.state_mut().testing.took = None;
+    h.state_mut().actions.push(super::Action::Run("testing.runAtCursor".into(), Some(at)));
+    h.run_steps(3);
+    wait(&mut h, "ran one", &|w| !w.testing.running() && w.testing.took.is_some());
+    assert_eq!(states(h.state()), [State::Passed, State::Unknown]);
+    assert!(!h.state().docs[&id].is_dirty());
+    drop(h);
+    let _ = std::fs::remove_dir_all(&env.folder);
+}
+
+/// Tests of a folder inside WSL: found, run by the Linux tools, stopped and debugged.
+#[test]
+#[ignore = "needs a WSL distribution with the tools"]
+fn testing_inside_wsl() {
+    use rustide_testing::State;
+    let _env = setup("wsl-testes");
+    let (_, folder) = wsl_project("testes");
+    std::fs::create_dir_all(folder.join("tests")).unwrap();
+    std::fs::write(
+        folder.join("tests/geral.rs"),
+        "#[test]\nfn bem() {\n    let x = 41 + 1;\n    assert_eq!(x, 42);\n}\n\n#[test]\nfn mal() {\n    panic!(\"de proposito\");\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        folder.join("tests/test_conta.py"),
+        "import unittest\n\nclass Conta(unittest.TestCase):\n    def test_um(self):\n        y = 7\n        self.assertEqual(y, 7)\n",
+    )
+    .unwrap();
+    let mut h = harness(&folder);
+    let folder = h.state().folder.clone().unwrap();
+    // Reading a folder inside WSL waits for someone to look at the view.
+    assert!(h.state().testing.board.items.is_empty());
+    h.get_by_label("Testes").simulate_click();
+    wait_wsl(&mut h, "the tests to be found", &|w| w.testing.board.items.len() == 3);
+    h.state_mut().run_tests(vec![0, 1, 2]);
+    wait_wsl(&mut h, "the tests to run", &|w| !w.testing.running() && w.testing.took.is_some());
+    let got: Vec<_> = h.state().testing.board.items.iter().map(|i| (i.test.title().to_string(), i.result.state, i.result.at.clone())).collect();
+    let rust = folder.join("tests").join("geral.rs");
+    let python = folder.join("tests").join("test_conta.py");
+    assert_eq!(got, [("bem".into(), State::Passed, None), ("mal".into(), State::Failed, Some((rust.clone(), 8))), ("test_um".into(), State::Passed, None)]);
+    for (file, test, line, name, value) in [(rust, 1, 3, "x", "42"), (python, 3, 5, "y", "7")] {
+        h.state_mut().toggle_breakpoint(&file, line);
+        let at = serde_json::json!({"path": file.to_string_lossy(), "line": test});
+        h.state_mut().actions.push(super::Action::Run("testing.debugAtCursor".into(), Some(at)));
+        wait_wsl(&mut h, "the debugger to stop", &|wb| wb.debug.stopped() && !wb.debug.frames.is_empty());
+        assert_eq!(h.state().debug.frames[0].path.as_deref(), Some(file.as_path()));
+        wait_wsl(&mut h, "the values", &|wb| wb.debug.variables.values().flatten().any(|v| v.name == name && v.value == value));
+        h.state_mut().debug.client.as_mut().unwrap().disconnect();
+        wait_wsl(&mut h, "the debugger to end", &|wb| !wb.debug.active());
+    }
     h.state_mut().lsp.shutdown_all();
 }

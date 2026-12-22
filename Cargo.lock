@@ -3272,6 +3272,7 @@ dependencies = [
  "rustide-rpc",
  "rustide-syntax",
  "rustide-terminal",
+ "rustide-testing",
  "rustide-text",
  "rustide-update",
  "serde_json",
@@ -3999,6 +4000,16 @@ version = "0.4.0"
 dependencies = [
  "portable-pty",
  "vte",
+]
+
+[[package]]
+name = "rustide-testing"
+version = "0.4.0"
+dependencies = [
+ "regex",
+ "rustide-files",
+ "rustide-rpc",
+ "serde_json",
 ]
 
 [[package]]

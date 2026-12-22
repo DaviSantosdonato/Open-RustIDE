@@ -26,6 +26,7 @@ pub const SKIP_SHELL: &[&str] = &[
     "workbench.view.scm",
     "workbench.view.debug",
     "workbench.view.extensions",
+    "workbench.view.testing.focus",
     "workbench.action.terminal.focusFind",
     "workbench.action.debug.restart",
     "workbench.action.debug.start",
@@ -113,6 +114,16 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("workbench.view.scm", "Exibir: controle de versão"),
     ("workbench.view.debug", "Exibir: rodar e depurar"),
     ("workbench.view.extensions", "Exibir: extensões"),
+    ("workbench.view.testing.focus", "Exibir: testes"),
+    ("testing.runAll", "Teste: rodar todos os testes"),
+    ("testing.runAtCursor", "Teste: rodar o teste do cursor"),
+    ("testing.runCurrentFile", "Teste: rodar os testes do arquivo"),
+    ("testing.debugAtCursor", "Teste: depurar o teste do cursor"),
+    ("testing.reRunFailTests", "Teste: rodar de novo os que falharam"),
+    ("testing.reRunLastRun", "Teste: repetir a última execução"),
+    ("testing.cancelRun", "Teste: parar os testes"),
+    ("testing.refreshTests", "Teste: procurar testes de novo"),
+    ("testing.showMostRecentOutput", "Teste: mostrar a saída"),
     ("workbench.actions.view.problems", "Exibir: problemas"),
     ("workbench.action.output.toggleOutput", "Exibir: saída"),
     ("workbench.files.action.showActiveFileInExplorer", "Arquivo: mostrar no explorador"),
@@ -1090,6 +1101,7 @@ impl Workbench {
                 }
             }
             c if self.chat_command(c, args.as_ref()) => {}
+            c if self.testing_command(c, args.as_ref()) => {}
             c if self.more_command(ctx, c, &args) => {}
             c if self.git_more_command(c, &args) => {}
             c if self.run_more_command(c, &args) => {}

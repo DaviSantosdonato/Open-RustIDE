@@ -108,42 +108,7 @@ impl Drop for Process {
     fn drop(&mut self) {
         self.tx = None;
         if let Some(child) = self.child.take() {
-            end_tree(child, false);
+            rustide_rpc::end_tree(child, false);
         }
     }
-}
-
-/// Ends a program and what it started. `group`: it leads a process group of its own (not Windows).
-pub fn end_tree(mut child: Child, group: bool) {
-    if matches!(child.try_wait(), Ok(Some(_))) {
-        return;
-    }
-    // The program may be a script that started the real one: end both. The request goes out
-    // before this returns, so it also works when the app is closing.
-    let pid = child.id().to_string();
-    let mut end = if cfg!(windows) {
-        let mut c = Command::new("taskkill");
-        c.args(["/T", "/F", "/PID", &pid]);
-        c
-    } else {
-        let mut c = Command::new("kill");
-        c.args(["-TERM", "--", &if group { format!("-{pid}") } else { pid }]);
-        c
-    };
-    rustide_rpc::no_console_window(&mut end);
-    let asked = end.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
-    std::thread::spawn(move || {
-        if let Ok(mut a) = asked {
-            let _ = a.wait();
-        }
-        let until = Instant::now() + Duration::from_secs(3);
-        while Instant::now() < until {
-            if matches!(child.try_wait(), Ok(Some(_))) {
-                return;
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        }
-        let _ = child.kill();
-        let _ = child.wait();
-    });
 }
