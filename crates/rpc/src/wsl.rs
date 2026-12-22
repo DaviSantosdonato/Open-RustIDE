@@ -189,7 +189,6 @@ fn walk(v: &mut Value, key: &str, f: &impl Fn(&str, &str) -> Option<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     #[test]
     fn paths_go_and_come_back() {
@@ -232,6 +231,7 @@ mod tests {
     #[test]
     #[cfg(windows)]
     fn messages_are_translated_and_texts_are_not() {
+        use serde_json::json;
         let win = r"\\wsl.localhost\Ubuntu\home\a b\x.rs";
         let mut m = json!({"uri": crate::path_to_uri(Path::new(win)), "text": win, "args": ["--at", win], "n": 1});
         outbound(&mut m, "Ubuntu");
