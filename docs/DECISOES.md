@@ -29,11 +29,13 @@ Escolhidos para que quem vem de outro editor se sinta em casa desde o primeiro m
 | Busca em arquivos | até 20 000 resultados |
 | Terminal | 1 000 linhas de histórico |
 | Git | `git status -z -uall` com `GIT_OPTIONAL_LOCKS=0` (não trava o repositório de outros programas) |
-| Medidas da janela | título 40 px, barra de ícones 52 px, abas 38 px, linhas de lista 24 px, barra de status 26 px |
+| Medidas da janela | título 35 px, barra de ícones 44 px, abas 32 px, linhas de lista 22 px, barra de status 28 px |
 
 ## Visual
 
-Segue o [Open-Build](https://github.com/OpenWorld-lab/Open-Build): temas padrão **Open World Escuro** e **Open World Claro** (mais o **Open World Meia-noite**, em preto puro) com as cores de `brand/tokens.json`, cantos de 16/14/10/8 px, sombras da marca e fonte Segoe UI na interface. As cores de sintaxe também saem da paleta da marca. A logo (colchetes de código com um cursor ciano) é desenhada por código a partir de uma geometria só (`src/brand.rs`), então o ícone da janela, a barra de título e os arquivos exportados (`open-rustide --export-icon pasta`) são sempre idênticos.
+Segue o visual do VS Code, medido no [código oficial](https://github.com/microsoft/vscode): alturas, espaços, cantos (8/6/4 px) e cores, que vêm das mesmas chaves de tema. O padrão é o tema **Dark 2026**; os temas da Open World (**Escuro**, **Claro** e **Meia-noite**) continuam na lista. Os temas do VS Code são MIT, os ícones da interface são os Codicons (CC BY 4.0) e os de arquivo são os do Seti (MIT); os créditos estão em `assets/icons/LICENSES.md` e `crates/extensions/themes/LICENSE.md`. O desenho é todo nosso, em Rust, e nada usa a marca da Microsoft: a logo (um caranguejo com olhos ciano) é desenhada por código a partir de uma geometria só (`src/brand.rs` e `src/brand_crab.rs`), então o ícone da janela, o do executável, a barra de título e os arquivos exportados (`open-rustide --export-icon pasta`) são sempre idênticos.
+
+Logos e READMEs de extensões são baixados do registro em segundo plano, só quando aparecem na tela. Só entram endereços `https`, com limite de tamanho.
 
 ## Onde fazemos diferente de propósito
 

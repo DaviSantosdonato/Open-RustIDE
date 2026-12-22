@@ -335,6 +335,7 @@ Refatorar	Refactor
 Refazer	Redo
 Remover espaços no fim das linhas	Trim Trailing Whitespace
 Renomear	Rename
+Reiniciar agora	Restart now
 Renomear símbolo	Rename Symbol
 Renomear...	Rename...
 Rodar	Run
@@ -490,3 +491,32 @@ Habilitar	Enable
 Desabilitar	Disable
 Extensões que não rodam código, pelo identificador. Vale para o perfil em uso.	Extensions that don't run code, by identifier. Applies to the profile in use.
 Desabilitada neste perfil: o código dela não roda.	Disabled in this profile: its code does not run.
+Atualizações	Updates
+Detalhes	Details
+Downloads	Downloads
+Escolha as cores; cada tema aparece enquanto você escolhe.	Pick the colors; each theme shows while you choose.
+Esta extensão não tem README.	This extension has no README.
+Fonte, salvamento automático, terminal e o resto.	Font, auto save, terminal and the rest.
+Identificador	Identifier
+Instalação	Installation
+Nenhuma configuração encontrada	No settings found
+Origem	Source
+Os mesmos do VS Code, e dá para trocar.	The same as VS Code's, and you can change them.
+Recursos	Features
+Temas, linguagens e ferramentas do Open VSX.	Themes, languages and tools from Open VSX.
+Usuário	User
+Versão	Version
+instalada aqui	installed here
+lida do VS Code	read from VS Code
+Copiar o identificador	Copy the identifier
+Instaladas	Installed
+O Git não foi encontrado. Instale o Git ou indique o caminho em "git.path".	Git was not found. Install Git or set its path in "git.path".
+Populares	Popular
+arquivos a ignorar	files to exclude
+arquivos a incluir	files to include
+criar um launch.json	create a launch.json
+ex.: *.ts, src/**/exclude	e.g. *.ts, src/**/exclude
+ex.: *.ts, src/**/include	e.g. *.ts, src/**/include
+Terminal	Terminal
+Mostrar em Extensões as mais baixadas do registro.	Show the registry's most downloaded extensions in Extensions.
+Não deu para reabrir; feche e abra o editor.	Couldn't reopen; close and open the editor.

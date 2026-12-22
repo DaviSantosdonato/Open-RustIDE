@@ -2176,6 +2176,8 @@ dependencies = [
  "num-traits",
  "png 0.18.1",
  "tiff",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -2988,7 +2990,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "open-rustide"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "arboard",
  "eframe",
@@ -3011,7 +3013,9 @@ dependencies = [
  "rustide-text",
  "rustide-update",
  "serde_json",
+ "ttf-parser",
  "winit",
+ "winresource",
  "wry",
 ]
 
@@ -3631,7 +3635,7 @@ dependencies = [
 
 [[package]]
 name = "rustide-config"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "regex",
  "serde_json",
@@ -3639,7 +3643,7 @@ dependencies = [
 
 [[package]]
 name = "rustide-dap"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "rustide-rpc",
  "serde_json",
@@ -3647,7 +3651,7 @@ dependencies = [
 
 [[package]]
 name = "rustide-extensions"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "rustide-config",
  "serde_json",
@@ -3657,7 +3661,7 @@ dependencies = [
 
 [[package]]
 name = "rustide-files"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "regex",
  "serde_json",
@@ -3666,14 +3670,14 @@ dependencies = [
 
 [[package]]
 name = "rustide-git"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "rustide-rpc",
 ]
 
 [[package]]
 name = "rustide-lsp"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "rustide-rpc",
  "serde_json",
@@ -3681,7 +3685,7 @@ dependencies = [
 
 [[package]]
 name = "rustide-protocol-tests"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "rustide-dap",
  "rustide-lsp",
@@ -3691,14 +3695,14 @@ dependencies = [
 
 [[package]]
 name = "rustide-rpc"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "rustide-syntax"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "fancy-regex",
  "serde_json",
@@ -3706,7 +3710,7 @@ dependencies = [
 
 [[package]]
 name = "rustide-terminal"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "portable-pty",
  "vte",
@@ -3714,14 +3718,14 @@ dependencies = [
 
 [[package]]
 name = "rustide-text"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "regex",
 ]
 
 [[package]]
 name = "rustide-update"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "serde_json",
  "sha2 0.10.9",
@@ -5659,6 +5663,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "80d0f4e272c85def139476380b12f9ac60926689dd2e01d4923222f40580869d"
 dependencies = [
  "winapi",
+]
+
+[[package]]
+name = "winresource"
+version = "0.1.34"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a2bc6d36480b829272a5bdabf08e6dca8004761c1da7e35efef800540c66221b"
+dependencies = [
+ "version_check",
 ]
 
 [[package]]

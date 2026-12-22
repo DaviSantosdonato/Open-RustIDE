@@ -211,7 +211,8 @@ impl Workbench {
             }
             self.shown_group = self.active_group;
         }
-        let gap = style::GAP;
+        let gap = 1.0;
+        style::card_bg(ui.painter(), rect, self.pal.editor_bg);
         let cols = columns(&self.groups);
         let widths: Vec<f32> = cols.iter().map(|c| self.groups[c.start].width).collect();
         let xs = share(rect.width(), gap, &widths);
@@ -226,13 +227,12 @@ impl Workbench {
             if gi >= self.groups.len() {
                 break;
             }
-            style::card_bg(ui.painter(), r, self.pal.editor_bg);
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r).id_salt(("group", gi)));
             child.set_clip_rect(r);
             self.group_in(&mut child, gi);
-            style::card_finish(ui.painter(), r, self.pal.base, self.pal.card_border);
         }
         self.dividers(ui, rect, &cols, &rects);
+        style::card_finish(ui.painter(), rect, self.pal.base, self.pal.card_border);
     }
 
     fn group_in(&mut self, ui: &mut egui::Ui, gi: usize) {
@@ -262,24 +262,20 @@ impl Workbench {
         }
     }
 
-    /// The gaps between groups: drag to resize, double click to even out.
+    /// The lines between groups: drag to resize, double click to even out.
     fn dividers(&mut self, ui: &mut egui::Ui, area: Rect, cols: &[std::ops::Range<usize>], rects: &[Rect]) {
         // Closing a tab while drawing may have changed the groups; next frame has them right.
         if rects.len() != self.groups.len() {
             return;
         }
-        let gap = style::GAP;
-        let accent = self.pal.accent;
+        let (line, accent) = (self.pal.group_border, self.pal.focus);
         let bar = |ui: &mut egui::Ui, id: egui::Id, r: Rect, vertical: bool| -> (f32, bool) {
-            let resp = ui.interact(r, id, egui::Sense::click_and_drag());
+            // The line is thin; a little to each side of it can be grabbed too.
+            let resp = ui.interact(r.expand2(if vertical { vec2(2.0, 0.0) } else { vec2(0.0, 2.0) }), id, egui::Sense::click_and_drag());
+            ui.painter().rect_filled(r, 0.0, line);
             if resp.hovered() || resp.dragged() {
                 ui.ctx().set_cursor_icon(if vertical { egui::CursorIcon::ResizeHorizontal } else { egui::CursorIcon::ResizeVertical });
-                let c = r.center();
-                let stroke = egui::Stroke::new(2.0_f32, accent);
-                match vertical {
-                    true => ui.painter().vline(c.x, egui::Rangef::new(c.y - 24.0, c.y + 24.0), stroke),
-                    false => ui.painter().hline(egui::Rangef::new(c.x - 24.0, c.x + 24.0), c.y, stroke),
-                };
+                ui.painter().rect_filled(resp.rect.shrink2(if vertical { vec2(0.5, 0.0) } else { vec2(0.0, 0.5) }), 0.0, accent);
             }
             let d = if resp.dragged() { resp.drag_delta() } else { Vec2::ZERO };
             (if vertical { d.x } else { d.y }, resp.double_clicked())
@@ -292,7 +288,7 @@ impl Workbench {
         };
         for (k, w) in cols.windows(2).enumerate() {
             let (a, b) = (w[0].start, w[1].start);
-            let r = Rect::from_min_max(pos2(rects[a].max.x, area.min.y), pos2(rects[a].max.x + gap, area.max.y));
+            let r = Rect::from_min_max(pos2(rects[a].max.x, area.min.y), pos2(rects[a].max.x + 1.0, area.max.y));
             let (d, even) = bar(ui, egui::Id::new(("group-col", k)), r, true);
             if d != 0.0 {
                 let (x, y) = pass(self.groups[a].width, self.groups[b].width, (rects[a].width(), rects[b].width()), d);
@@ -304,7 +300,7 @@ impl Workbench {
         }
         for c in cols {
             for i in c.start..c.end.saturating_sub(1) {
-                let r = Rect::from_min_max(pos2(rects[i].min.x, rects[i].max.y), pos2(rects[i].max.x, rects[i].max.y + gap));
+                let r = Rect::from_min_max(pos2(rects[i].min.x, rects[i].max.y), pos2(rects[i].max.x, rects[i].max.y + 1.0));
                 let (d, even) = bar(ui, egui::Id::new(("group-row", i)), r, false);
                 if d != 0.0 {
                     let (x, y) = pass(self.groups[i].height, self.groups[i + 1].height, (rects[i].height(), rects[i + 1].height()), d);

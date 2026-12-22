@@ -74,7 +74,8 @@ pub fn registry() -> Vec<SettingDef> {
         s!("terminal.integrated.fontSize", 0, "Fonte do terminal (0 = a mesma do editor)."),
         s!("terminal.integrated.defaultProfile.windows", "PowerShell", "Shell no Windows.", ["PowerShell", "Command Prompt", "Git Bash"]),
         s!("terminal.integrated.cursorBlinking", false, "Piscar o cursor do terminal."),
-        s!("workbench.colorTheme", "Open World Escuro", "Tema de cor."),
+        s!("workbench.colorTheme", "Dark 2026", "Tema de cor."),
+        s!("workbench.iconTheme", "vs-seti", "Ícones dos arquivos.", ["vs-seti", "material-icon-theme"]),
         s!("workbench.editor.enablePreview", true, "Um clique abre o arquivo em aba de pré-visualização."),
         s!("workbench.sideBar.location", "left", "Lado da barra lateral.", ["left", "right"]),
         s!("workbench.statusBar.visible", true, "Mostrar a barra de status."),
@@ -106,8 +107,14 @@ pub fn registry() -> Vec<SettingDef> {
             "json": ["vscode-json-language-server", "--stdio"]
         }, "Comando do servidor de cada linguagem."),
         s!("workbench.language", "pt-BR", "Idioma da interface. Interface language.", ["pt-BR", "en"]),
-        s!("update.check", true, "Uma vez por dia, procura uma versão nova do Open RustIDE no GitHub e oferece instalar."),
+        s!("update.check", true, "Ao abrir e a cada 30 minutos, procura uma versão nova do Open RustIDE no GitHub."),
+        s!(
+            "update.auto",
+            true,
+            "Baixa e instala a versão nova sozinho, em segundo plano. Ela vale na próxima vez que o editor abrir. Desligado, pergunta antes."
+        ),
         s!("extensions.autoCheckUpdates", true, "Ao abrir Extensões, procura versões novas das extensões instaladas no registro."),
+        s!("extensions.showPopular", true, "Mostrar em Extensões as mais baixadas do registro."),
         s!("extensions.registry.url", "https://open-vsx.org", "Registro aberto onde a busca de extensões procura e de onde baixa os pacotes."),
         s!(
             "extensions.runCode",

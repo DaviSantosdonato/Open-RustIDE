@@ -91,7 +91,7 @@ pub fn pick(releases: &Value, current: &str, suffix: &str) -> Option<Release> {
 fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new()
         .timeout_connect(std::time::Duration::from_secs(10))
-        .timeout(std::time::Duration::from_secs(300))
+        .timeout(std::time::Duration::from_secs(900))
         .user_agent(concat!("open-rustide/", env!("CARGO_PKG_VERSION")))
         .build()
 }
@@ -139,6 +139,48 @@ pub fn download(r: &Release, dest: &Path) -> Result<(), String> {
     std::fs::rename(&tmp, dest).map_err(|e| e.to_string())
 }
 
+/// How a replaced executable is named while its process may still be running.
+fn aside_prefix(exe: &Path) -> String {
+    format!("{}.old-", exe.file_name().unwrap_or_default().to_string_lossy())
+}
+
+/// Puts `new` in the place of `exe`, even while `exe` is running: the old file is renamed aside
+/// (Windows allows that for a running program) and comes back if the new one can't take its place.
+/// The path stays the same, so shortcuts keep working.
+pub fn swap_in(new: &Path, exe: &Path) -> Result<(), String> {
+    let fail = |e: std::io::Error| format!("Não deu para trocar {}: {e}", exe.display());
+    let dir = exe.parent().ok_or("Pasta do executável inválida")?;
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let tag = format!("{}-{stamp}", std::process::id());
+    let fresh = dir.join(format!("{}.new-{tag}", exe.file_name().unwrap_or_default().to_string_lossy()));
+    let aside = dir.join(format!("{}{tag}", aside_prefix(exe)));
+    // Copied first: the download may be on another disk, and a rename never leaves half a file.
+    if let Err(e) = std::fs::copy(new, &fresh) {
+        let _ = std::fs::remove_file(&fresh);
+        return Err(fail(e));
+    }
+    let done = std::fs::rename(exe, &aside).and_then(|_| {
+        std::fs::rename(&fresh, exe).inspect_err(|_| {
+            let _ = std::fs::rename(&aside, exe);
+        })
+    });
+    if done.is_err() {
+        let _ = std::fs::remove_file(&fresh);
+    }
+    done.map_err(fail)?;
+    remove_leftovers(exe);
+    Ok(())
+}
+
+/// Deletes the executables replaced by past updates. One still running stays for the next time.
+pub fn remove_leftovers(exe: &Path) {
+    let prefix = aside_prefix(exe);
+    let Some(entries) = exe.parent().and_then(|d| std::fs::read_dir(d).ok()) else { return };
+    for e in entries.flatten().filter(|e| e.file_name().to_string_lossy().starts_with(&prefix)) {
+        let _ = std::fs::remove_file(e.path());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -168,6 +210,31 @@ mod tests {
         assert_eq!((r.version.as_str(), r.sha256.as_deref(), r.page.as_str()), ("0.3.0", Some("abcd"), "https://example.org/r/0.3.0"));
         assert_eq!(pick(&v, "0.2.0", "-linux-x64").unwrap().version, "0.4.0");
         assert_eq!(pick(&v, "0.4.0", "-windows-x64.exe"), None);
+    }
+
+    /// The names the release workflow uses carry no version, so the README can link to them.
+    #[test]
+    fn picks_files_named_without_the_version() {
+        let v = json!([{"tag_name": "v0.4.9", "assets": [{"name": "open-rustide-windows-x64.exe", "browser_download_url": "https://example.org/a"}]}]);
+        assert_eq!(pick(&v, "0.4.8", "-windows-x64.exe").unwrap().version, "0.4.9");
+    }
+
+    #[test]
+    fn swaps_the_executable_in_place() {
+        let dir = std::env::temp_dir().join(format!("rustide-swap-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("app")).unwrap();
+        let (new, exe) = (dir.join("novo.bin"), dir.join("app").join("app.exe"));
+        std::fs::write(&new, b"v2").unwrap();
+        std::fs::write(&exe, b"v1").unwrap();
+        std::fs::write(dir.join("app").join("outro.txt"), b"fica").unwrap();
+        swap_in(&new, &exe).unwrap();
+        assert_eq!(std::fs::read(&exe).unwrap(), b"v2");
+        assert_eq!(std::fs::read_dir(dir.join("app")).unwrap().count(), 2, "only the app and the unrelated file");
+        // A download that is gone leaves the app as it was.
+        assert!(swap_in(&dir.join("nada.bin"), &exe).is_err());
+        assert_eq!(std::fs::read(&exe).unwrap(), b"v2");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

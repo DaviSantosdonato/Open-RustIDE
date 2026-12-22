@@ -17,6 +17,12 @@ pub struct Listing {
     pub downloads: u64,
     pub verified: bool,
     pub download_url: String,
+    /// Addresses of its logo and README, when it has them.
+    pub icon_url: Option<String>,
+    pub readme_url: Option<String>,
+    /// Average of its reviews, from 1 to 5, and how many there are.
+    pub rating: Option<f32>,
+    pub reviews: u64,
 }
 
 fn encode(s: &str) -> String {
@@ -34,6 +40,18 @@ fn agent() -> ureq::Agent {
         .timeout(std::time::Duration::from_secs(120))
         .user_agent("open-rustide")
         .build()
+}
+
+fn https(v: &Value) -> Option<String> {
+    v.as_str().filter(|u| u.starts_with("https://")).map(String::from)
+}
+
+/// Downloads a small file (a logo, a README), up to `cap` bytes.
+pub fn fetch(url: &str, cap: u64) -> Result<Vec<u8>, String> {
+    let resp = agent().get(url).timeout(std::time::Duration::from_secs(20)).call().map_err(|e| e.to_string())?;
+    let mut v = Vec::new();
+    resp.into_reader().take(cap).read_to_end(&mut v).map_err(|e| e.to_string())?;
+    Ok(v)
 }
 
 pub fn parse_search(v: &Value) -> Vec<Listing> {
@@ -56,13 +74,26 @@ pub fn parse_search(v: &Value) -> Vec<Listing> {
                 downloads: e["downloadCount"].as_u64().unwrap_or(0),
                 verified: e["verified"] == true,
                 download_url,
+                icon_url: https(&e["files"]["icon"]),
+                readme_url: https(&e["files"]["readme"]),
+                rating: e["averageRating"].as_f64().map(|r| r as f32),
+                reviews: e["reviewCount"].as_u64().unwrap_or(0),
             })
         })
         .collect()
 }
 
 pub fn search(base: &str, query: &str) -> Result<Vec<Listing>, String> {
-    let url = format!("{}/api/-/search?query={}&size=30&sortBy=relevance", base.trim_end_matches('/'), encode(query.trim()));
+    list(base, &format!("query={}&size=30&sortBy=relevance", encode(query.trim())))
+}
+
+/// The most downloaded extensions.
+pub fn popular(base: &str) -> Result<Vec<Listing>, String> {
+    list(base, "size=20&sortBy=downloadCount&sortOrder=desc")
+}
+
+fn list(base: &str, params: &str) -> Result<Vec<Listing>, String> {
+    let url = format!("{}/api/-/search?{params}", base.trim_end_matches('/'));
     let text = agent().get(&url).call().map_err(|e| format!("a busca falhou: {e}"))?.into_string().map_err(|e| e.to_string())?;
     let v: Value = serde_json::from_str(&text).map_err(|e| format!("resposta inválida do registro: {e}"))?;
     Ok(parse_search(&v))
@@ -121,7 +152,7 @@ mod tests {
     fn search_response() {
         let v: Value = serde_json::from_str(
             r#"{"extensions":[
-            {"namespace":"esbenp","name":"prettier-vscode","displayName":"Prettier","description":"Formatter","version":"12.4.0","downloadCount":10,"verified":true,"files":{"download":"https://open-vsx.org/x.vsix"}},
+            {"namespace":"esbenp","name":"prettier-vscode","displayName":"Prettier","description":"Formatter","version":"12.4.0","downloadCount":10,"verified":true,"averageRating":4.5,"files":{"download":"https://open-vsx.org/x.vsix","icon":"https://open-vsx.org/i.png","readme":"http://plain/r.md"}},
             {"namespace":"old","name":"x","version":"1","deprecated":true,"files":{"download":"https://a/b.vsix"}},
             {"namespace":"bad","name":"y","version":"1","files":{"download":"http://insecure/b.vsix"}}]}"#,
         )
@@ -129,6 +160,7 @@ mod tests {
         let l = parse_search(&v);
         assert_eq!(l.len(), 1);
         assert_eq!((l[0].id.as_str(), l[0].version.as_str(), l[0].verified), ("esbenp.prettier-vscode", "12.4.0", true));
+        assert_eq!((l[0].icon_url.as_deref(), &l[0].readme_url, l[0].rating), (Some("https://open-vsx.org/i.png"), &None, Some(4.5)));
         assert_eq!(encode("a b/ç"), "a%20b%2F%C3%A7");
         assert!(is_newer("1.10.0", "1.9.3") && is_newer("2.0.0", "2.0.0-beta") && !is_newer("1.0", "1.0.0") && !is_newer("0.9.9", "1.0.0"));
     }

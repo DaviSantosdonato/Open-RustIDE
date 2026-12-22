@@ -2,23 +2,22 @@
 //! exported icon files always match. Follows the Open World logo recipe (Open-Build
 //! `brand/BRAND.md`): a cream rounded square, one dark symbol, one cyan detail, flat.
 //!
-//! Symbol: a pair of code angle brackets with a cyan text cursor between them.
+//! Symbol: a crab with cyan eyes. Its outline is in `brand_crab.rs`.
+
+use crate::brand_crab::OUTLINE;
 
 /// Canvas the geometry is written in (the recipe's 512 px square).
 pub const CANVAS: f32 = 512.0;
 /// Corner radius of the square on the canvas (112 of 512, per the recipe).
 pub const CORNER: f32 = 112.0;
-/// Stroke width of every line on the canvas.
-pub const STROKE: f32 = 46.0;
 
 pub const CREAM: [u8; 3] = [0xf9, 0xf8, 0xf4];
 pub const INK: [u8; 3] = [0x1b, 0x1f, 0x27];
 pub const CYAN: [u8; 3] = [0x00, 0xe5, 0xff];
 
-/// The dark strokes: the two angle brackets, as polylines with round caps and joins.
-pub const BRACKETS: [[(f32, f32); 3]; 2] = [[(186.0, 160.0), (96.0, 256.0), (186.0, 352.0)], [(326.0, 160.0), (416.0, 256.0), (326.0, 352.0)]];
-/// The cyan cursor: one vertical segment with round caps.
-pub const CURSOR: [(f32, f32); 2] = [(256.0, 176.0), (256.0, 336.0)];
+/// The eyes: vertical segments with round caps, `EYE` wide.
+const EYES: [[(f32, f32); 2]; 2] = [[(208.0, 261.8), (208.0, 283.0)], [(304.0, 261.8), (304.0, 283.0)]];
+const EYE: f32 = 28.0;
 
 fn dist_to_segment(p: (f32, f32), a: (f32, f32), b: (f32, f32)) -> f32 {
     let (vx, vy) = (b.0 - a.0, b.1 - a.1);
@@ -41,27 +40,50 @@ fn coverage(signed: f32, aa: f32) -> f32 {
     (0.5 - signed / aa).clamp(0.0, 1.0)
 }
 
-/// Renders the mark as straight (not premultiplied) RGBA, `size` × `size` pixels.
-pub fn icon_rgba(size: u32) -> Vec<u8> {
+/// Signed distance to the crab's outline (negative inside).
+fn dist_to_crab(p: (f32, f32)) -> f32 {
+    let mut near = f32::MAX;
+    let mut inside = false;
+    let mut a = OUTLINE[OUTLINE.len() - 1];
+    for &b in &OUTLINE {
+        near = near.min(dist_to_segment(p, a, b));
+        if (a.1 > p.1) != (b.1 > p.1) && p.0 < (b.0 - a.0) * (p.1 - a.1) / (b.1 - a.1) + a.0 {
+            inside = !inside;
+        }
+        a = b;
+    }
+    if inside {
+        -near
+    } else {
+        near
+    }
+}
+
+/// Renders the mark as straight (not premultiplied) RGBA, `size` × `size` pixels. Without
+/// `back` there is no square: the crab alone, on nothing.
+pub fn render(size: u32, back: Option<[u8; 3]>, ink: [u8; 3], eyes: [u8; 3]) -> Vec<u8> {
     let scale = CANVAS / size as f32;
     let mut out = Vec::with_capacity((size * size * 4) as usize);
     for y in 0..size {
         for x in 0..size {
             let p = ((x as f32 + 0.5) * scale, (y as f32 + 0.5) * scale);
-            let square = coverage(dist_to_square(p), scale);
-            let ink = BRACKETS.iter().flat_map(|l| l.windows(2)).map(|s| dist_to_segment(p, s[0], s[1])).fold(f32::MAX, f32::min);
-            let ink = coverage(ink - STROKE / 2.0, scale);
-            let cyan = coverage(dist_to_segment(p, CURSOR[0], CURSOR[1]) - STROKE / 2.0, scale);
-            let mut rgb = [0f32; 3];
-            for (i, c) in rgb.iter_mut().enumerate() {
-                let base = CREAM[i] as f32;
-                let with_ink = base + (INK[i] as f32 - base) * ink;
-                *c = with_ink + (CYAN[i] as f32 - with_ink) * cyan;
+            let crab = coverage(dist_to_crab(p), scale);
+            let eye = coverage(EYES.iter().map(|e| dist_to_segment(p, e[0], e[1])).fold(f32::MAX, f32::min) - EYE / 2.0, scale);
+            let alpha = if back.is_some() { coverage(dist_to_square(p), scale) } else { crab };
+            for i in 0..3 {
+                let under = back.map_or(ink[i], |b| b[i]) as f32;
+                let c = under + (ink[i] as f32 - under) * crab;
+                out.push((c + (eyes[i] as f32 - c) * eye).round() as u8);
             }
-            out.extend_from_slice(&[rgb[0].round() as u8, rgb[1].round() as u8, rgb[2].round() as u8, (square * 255.0).round() as u8]);
+            out.push((alpha * 255.0).round() as u8);
         }
     }
     out
+}
+
+/// The mark in its own colours.
+pub fn icon_rgba(size: u32) -> Vec<u8> {
+    render(size, Some(CREAM), INK, CYAN)
 }
 
 /// Writes `open-rustide.png` (512 px) and `open-rustide.ico` (16 to 256 px) into `dir`.
@@ -88,22 +110,31 @@ mod tests {
     }
 
     #[test]
-    fn corners_are_transparent_and_center_is_cyan() {
+    fn a_dark_crab_with_cyan_eyes_on_a_cream_square() {
         let s = 64;
         let img = icon_rgba(s);
         assert_eq!(img.len(), (s * s * 4) as usize);
-        assert_eq!(px(&img, s, 0, 0)[3], 0);
+        assert_eq!(px(&img, s, 0, 0)[3], 0, "transparent corner");
         assert_eq!(px(&img, s, s - 1, s - 1)[3], 0);
-        assert_eq!(px(&img, s, s / 2, s / 2), [CYAN[0], CYAN[1], CYAN[2], 255]);
+        assert_eq!(px(&img, s, 26, 34), [CYAN[0], CYAN[1], CYAN[2], 255], "left eye");
+        assert_eq!(px(&img, s, 38, 34), [CYAN[0], CYAN[1], CYAN[2], 255], "right eye");
+        assert_eq!(px(&img, s, 32, 34), [INK[0], INK[1], INK[2], 255], "body");
+        assert_eq!(px(&img, s, 32, 12), [CREAM[0], CREAM[1], CREAM[2], 255], "between the claws");
     }
 
     #[test]
-    fn bracket_tip_is_ink_and_background_is_cream() {
+    fn without_the_square_only_the_crab_shows() {
         let s = 64;
-        let img = icon_rgba(s);
-        // Left bracket tip at (96, 256) on the canvas.
-        assert_eq!(px(&img, s, 12, 32), [INK[0], INK[1], INK[2], 255]);
-        // Between bracket and cursor, above the brackets' middle.
-        assert_eq!(px(&img, s, 32, 12), [CREAM[0], CREAM[1], CREAM[2], 255]);
+        let img = render(s, None, INK, CYAN);
+        assert_eq!(px(&img, s, 32, 12)[3], 0);
+        assert_eq!(px(&img, s, 32, 34), [INK[0], INK[1], INK[2], 255]);
+    }
+
+    /// The files in `assets/` are what `--export-icon` writes today.
+    #[test]
+    fn the_exported_icon_is_up_to_date() {
+        let png = image::load_from_memory(include_bytes!("../assets/open-rustide.png")).unwrap().to_rgba8();
+        assert_eq!((png.width(), png.height()), (512, 512));
+        assert!(png.as_raw() == &icon_rgba(512), "run open-rustide --export-icon assets");
     }
 }

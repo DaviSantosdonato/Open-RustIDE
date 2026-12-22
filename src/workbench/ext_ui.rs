@@ -136,7 +136,7 @@ pub fn menu_ui(ui: &mut egui::Ui, entries: &[MenuEntry]) -> Option<String> {
         if i == 0 || entries[i - 1].group != e.group {
             ui.separator();
         }
-        if ui.button(&e.title).clicked() {
+        if super::style::menu_item(ui, &e.title, "").clicked() {
             picked = Some(e.command.clone());
             ui.close_menu();
         }
@@ -298,6 +298,12 @@ impl Workbench {
 
     /// Answers an extension's message: the button picked, or none when it was closed.
     pub fn answer_message(&mut self, reply: Option<Value>, picked: Option<String>) {
+        if reply.as_ref().is_some_and(|r| r == super::updates::RESTART) {
+            if picked.is_some() {
+                self.restart_updated();
+            }
+            return;
+        }
         if let (Some(id), Some(h)) = (reply, self.ext_host.as_ref().filter(|h| h.alive)) {
             h.reply(&id, json!(picked));
         }

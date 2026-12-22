@@ -77,7 +77,10 @@ pub fn percent_decode(s: &str) -> String {
 
 /// The file a request asks for, if it lies inside one of the allowed folders.
 pub fn allowed_file(url_path: &str, roots: &[PathBuf]) -> Option<PathBuf> {
-    let p = PathBuf::from(percent_decode(url_path.trim_start_matches('/')));
+    let p = percent_decode(url_path);
+    let p = p.trim_start_matches('/');
+    // The leading slash of a Unix path may reach us encoded or not; either way it is the root.
+    let p = if cfg!(windows) { PathBuf::from(p) } else { Path::new("/").join(p) };
     let p = std::fs::canonicalize(&p).ok()?;
     roots.iter().filter_map(|r| std::fs::canonicalize(r).ok()).any(|r| p.starts_with(&r)).then_some(p)
 }
@@ -364,6 +367,9 @@ mod tests {
         let enc = |p: &Path| p.to_string_lossy().bytes().map(|b| format!("%{b:02X}")).collect::<String>();
         let roots = vec![dir.join("ext")];
         assert!(allowed_file(&format!("/{}", enc(&dir.join("ext").join("a.js"))), &roots).is_some());
+        // The same path with its slashes left alone, as `Uri.toString` writes them.
+        let plain = dir.join("ext").join("a.js").to_string_lossy().replace('\\', "/");
+        assert!(allowed_file(&format!("/{plain}"), &roots).is_some(), "{plain}");
         assert!(allowed_file(&format!("/{}", enc(&dir.join("fora.txt"))), &roots).is_none());
         assert!(allowed_file(&format!("/{}", enc(&dir.join("ext").join("..").join("fora.txt"))), &roots).is_none());
         let _ = std::fs::remove_dir_all(dir);

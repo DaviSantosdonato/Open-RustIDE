@@ -931,7 +931,7 @@ impl Workbench {
                 if p["remove"] != true && p["visible"] == true {
                     h.status_items.push(StatusItem {
                         id: sid,
-                        text: status_text(p["text"].as_str().unwrap_or("")),
+                        text: p["text"].as_str().unwrap_or("").trim().to_string(),
                         tooltip: p["tooltip"].as_str().unwrap_or("").to_string(),
                         command: p["command"].as_str().map(String::from),
                         args: p["args"].clone(),
@@ -1089,29 +1089,6 @@ fn message_severity(p: &Value) -> Severity {
         Some("warning") => Severity::Warning,
         _ => Severity::Info,
     }
-}
-
-/// A status item's text with VS Code's `$(icon)` names as the marks the status bar draws;
-/// names it has no drawing for are left out.
-fn status_text(text: &str) -> String {
-    let mut out = String::new();
-    let mut rest = text;
-    while let Some(i) = rest.find("$(") {
-        let Some(len) = rest[i..].find(')') else { break };
-        out.push_str(&rest[..i]);
-        out.push_str(match rest[i + 2..i + len].split('~').next().unwrap_or("") {
-            "sync" | "loading" | "refresh" => "⟳",
-            "error" => "⊗",
-            "warning" | "alert" => "⚠",
-            "bell" => "🔔",
-            "git-branch" | "source-control" => "⎇",
-            "play" | "debug" | "debug-start" => "▶",
-            _ => "",
-        });
-        rest = &rest[i + len + 1..];
-    }
-    out.push_str(rest);
-    out.trim().to_string()
 }
 
 /// Puts text on the system clipboard for an extension (`env.clipboard.writeText`).
@@ -1358,7 +1335,7 @@ exports.activate = () => {
         let page = html["params"]["html"].as_str().unwrap();
         let url = page.trim_start_matches("<p>").trim_end_matches("</p>");
         let path = url.strip_prefix("http://rustide.localhost/").unwrap_or_else(|| panic!("{page}"));
-        assert!(!path.contains('/') && crate::workbench::webview::percent_decode(path).ends_with("a.css"), "{page}");
+        assert!(crate::workbench::webview::percent_decode(path).ends_with("a.css"), "{page}");
         p.send(&json!({"jsonrpc": "2.0", "method": "webviewMessage", "params": {"id": id, "msg": {"n": 41}}})).unwrap();
         let post = wait(&p, |m| m["method"] == "webviewPost").expect("reply");
         assert_eq!(post["params"]["msg"]["eco"], 42);

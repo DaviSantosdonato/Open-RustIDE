@@ -1,0 +1,872 @@
+i R e001 519aba 498ba7
+i argdown e003 519aba 498ba7
+i asm e004 cc3e44 b8383d
+i audio e005 a074c4 9068b0
+i babel e006 cbcb41 b7b73b
+i bazel e007 8dc149 7fae42
+i bazel_1 e007 4d5a5e 455155
+i bicep e008 519aba 498ba7
+i bower e009 e37933 cc6d2e
+i bsl e00a cc3e44 b8383d
+i c e00c 519aba 498ba7
+i c-sharp e00b 519aba 498ba7
+i c_1 e00c a074c4 9068b0
+i c_2 e00c cbcb41 b7b73b
+i cake e00d cc3e44 b8383d
+i cake_php e00e cc3e44 b8383d
+i clock e012 519aba 498ba7
+i clock_1 e012 6d8086 627379
+i clojure e013 8dc149 7fae42
+i clojure_1 e013 519aba 498ba7
+i code-climate e014 8dc149 7fae42
+i code-search e015 a074c4 9068b0
+i coffee e016 cbcb41 b7b73b
+i coldfusion e018 519aba 498ba7
+i config e019 6d8086 627379
+i cpp e01a 519aba 498ba7
+i cpp_1 e01a a074c4 9068b0
+i cpp_2 e01a cbcb41 b7b73b
+i crystal e01b d4d7d6 bfc2c1
+i crystal_embedded e01c d4d7d6 bfc2c1
+i css e01d 519aba 498ba7
+i csv e01e 8dc149 7fae42
+i cu e01f 8dc149 7fae42
+i cu_1 e01f a074c4 9068b0
+i d e020 cc3e44 b8383d
+i dart e021 519aba 498ba7
+i db e022 f55385 dd4b78
+i db_1 e022 519aba 498ba7
+i default e023 d4d7d6 bfc2c1
+i docker e025 519aba 498ba7
+i docker_1 e025 4d5a5e 455155
+i docker_2 e025 8dc149 7fae42
+i docker_3 e025 f55385 dd4b78
+i ejs e027 cbcb41 b7b73b
+i elixir e028 a074c4 9068b0
+i elixir_script e029 a074c4 9068b0
+i elm e02a 519aba 498ba7
+i eslint e02c a074c4 9068b0
+i eslint_1 e02c 4d5a5e 455155
+i ethereum e02d 519aba 498ba7
+i f-sharp e02e 519aba 498ba7
+i favicon e02f cbcb41 b7b73b
+i firebase e030 e37933 cc6d2e
+i firefox e031 e37933 cc6d2e
+i font e033 cc3e44 b8383d
+i git e034 41535b 3b4b52
+i github e037 d4d7d6 bfc2c1
+i gitlab e038 e37933 cc6d2e
+i go e039 519aba 498ba7
+i go2 e03a 519aba 498ba7
+i godot e03b 519aba 498ba7
+i godot_1 e03b cc3e44 b8383d
+i godot_2 e03b cbcb41 b7b73b
+i godot_3 e03b a074c4 9068b0
+i gradle e03c 519aba 498ba7
+i grails e03d 8dc149 7fae42
+i graphql e03e f55385 dd4b78
+i grunt e03f e37933 cc6d2e
+i gulp e040 cc3e44 b8383d
+i hacklang e041 e37933 cc6d2e
+i haml e042 cc3e44 b8383d
+i happenings e043 519aba 498ba7
+i haskell e044 a074c4 9068b0
+i haxe e045 e37933 cc6d2e
+i haxe_1 e045 cbcb41 b7b73b
+i haxe_2 e045 519aba 498ba7
+i haxe_3 e045 a074c4 9068b0
+i heroku e046 a074c4 9068b0
+i hex e047 cc3e44 b8383d
+i html e048 519aba 498ba7
+i html_1 e048 8dc149 7fae42
+i html_2 e048 cbcb41 b7b73b
+i html_3 e048 e37933 cc6d2e
+i html_erb e049 cc3e44 b8383d
+i ignored e04a 41535b 3b4b52
+i illustrator e04b cbcb41 b7b73b
+i image e04c a074c4 9068b0
+i info e04d 519aba 498ba7
+i ionic e04e 519aba 498ba7
+i jade e04f cc3e44 b8383d
+i java e050 cc3e44 b8383d
+i java_1 e050 519aba 498ba7
+i javascript e051 cbcb41 b7b73b
+i javascript_1 e051 e37933 cc6d2e
+i javascript_2 e051 519aba 498ba7
+i jenkins e052 cc3e44 b8383d
+i jinja e053 cc3e44 b8383d
+i json e055 cbcb41 b7b73b
+i json_1 e055 8dc149 7fae42
+i julia e056 a074c4 9068b0
+i karma e057 8dc149 7fae42
+i kotlin e058 e37933 cc6d2e
+i less e059 519aba 498ba7
+i license e05a cbcb41 b7b73b
+i license_1 e05a e37933 cc6d2e
+i license_2 e05a cc3e44 b8383d
+i liquid e05b 8dc149 7fae42
+i livescript e05c 519aba 498ba7
+i lock e05d 8dc149 7fae42
+i lua e05e 519aba 498ba7
+i makefile e05f e37933 cc6d2e
+i makefile_1 e05f a074c4 9068b0
+i makefile_2 e05f 6d8086 627379
+i makefile_3 e05f 519aba 498ba7
+i markdown e060 519aba 498ba7
+i maven e061 cc3e44 b8383d
+i mdo e062 cc3e44 b8383d
+i mustache e063 e37933 cc6d2e
+i nim e065 cbcb41 b7b73b
+i notebook e066 519aba 498ba7
+i npm e067 41535b 3b4b52
+i npm_1 e067 cc3e44 b8383d
+i npm_ignored e068 41535b 3b4b52
+i nunjucks e069 8dc149 7fae42
+i ocaml e06a e37933 cc6d2e
+i odata e06b e37933 cc6d2e
+i pddl e06c a074c4 9068b0
+i pdf e06d cc3e44 b8383d
+i perl e06e 519aba 498ba7
+i photoshop e06f 519aba 498ba7
+i php e070 a074c4 9068b0
+i pipeline e071 e37933 cc6d2e
+i plan e072 8dc149 7fae42
+i platformio e073 e37933 cc6d2e
+i powershell e074 519aba 498ba7
+i prisma e075 519aba 498ba7
+i prolog e077 e37933 cc6d2e
+i pug e078 cc3e44 b8383d
+i puppet e079 cbcb41 b7b73b
+i purescript e07a d4d7d6 bfc2c1
+i python e07b 519aba 498ba7
+i react e07d 519aba 498ba7
+i react_1 e07d e37933 cc6d2e
+i reasonml e07e cc3e44 b8383d
+i rescript e07f cc3e44 b8383d
+i rescript_1 e07f f55385 dd4b78
+i rollup e080 cc3e44 b8383d
+i ruby e081 cc3e44 b8383d
+i rust e082 6d8086 627379
+i salesforce e083 519aba 498ba7
+i sass e084 f55385 dd4b78
+i sbt e085 519aba 498ba7
+i scala e086 cc3e44 b8383d
+i shell e089 8dc149 7fae42
+i slim e08a e37933 cc6d2e
+i smarty e08b cbcb41 b7b73b
+i spring e08c 8dc149 7fae42
+i stylelint e08d d4d7d6 bfc2c1
+i stylelint_1 e08d 4d5a5e 455155
+i stylus e08e 8dc149 7fae42
+i sublime e08f e37933 cc6d2e
+i svelte e090 cc3e44 b8383d
+i svg e091 a074c4 9068b0
+i svg_1 e091 519aba 498ba7
+i swift e092 e37933 cc6d2e
+i terraform e093 a074c4 9068b0
+i tex e094 519aba 498ba7
+i tex_1 e094 cbcb41 b7b73b
+i tex_2 e094 e37933 cc6d2e
+i tex_3 e094 d4d7d6 bfc2c1
+i todo e096 d4d7d6 bfc2c1
+i tsconfig e097 519aba 498ba7
+i twig e098 8dc149 7fae42
+i typescript e099 519aba 498ba7
+i typescript_1 e099 e37933 cc6d2e
+i vala e09a 6d8086 627379
+i video e09b f55385 dd4b78
+i vite e09c cbcb41 b7b73b
+i vue e09d 8dc149 7fae42
+i wasm e09e a074c4 9068b0
+i wat e09f a074c4 9068b0
+i webpack e0a0 519aba 498ba7
+i wgt e0a1 519aba 498ba7
+i windows e0a2 519aba 498ba7
+i word e0a3 519aba 498ba7
+i xls e0a4 8dc149 7fae42
+i xml e0a5 e37933 cc6d2e
+i yarn e0a6 519aba 498ba7
+i yml e0a7 a074c4 9068b0
+i zig e0a8 e37933 cc6d2e
+i zip e0a9 cc3e44 b8383d
+i zip_1 e0a9 6d8086 627379
+e 3dm svg_1
+e 3ds svg_1
+e ad argdown
+e agent.md markdown
+e ai illustrator
+e apex salesforce
+e argdown argdown
+e article go
+e asax html_2
+e ascx html_1
+e asm asm
+e asp html_3
+e aspx html
+e atom xml
+e avi video
+e avif image
+e axaml xml
+e axml xml
+e babelrc babel
+e babelrc.cjs babel
+e babelrc.js babel
+e bash shell
+e bash_aliases shell
+e bash_login shell
+e bash_logout shell
+e bash_profile shell
+e bashrc shell
+e bat windows
+e bazel bazel
+e bazelignore bazel
+e bazelrc bazel_1
+e bazelversion bazel
+e bbx tex_1
+e bicep bicep
+e bowerrc bower
+e bpmn xml
+e bsl bsl
+e build bazel
+e bzl bazel
+e c c
+e c++ cpp
+e c++m cpp
+e cake cake
+e cbx tex_1
+e cc cpp
+e ccm cpp
+e cer lock
+e cert lock
+e cfc coldfusion
+e cff yml
+e cfg config
+e cfm coldfusion
+e chatmode.md markdown
+e cjs javascript
+e cjs.map javascript
+e cjsx react
+e class java_1
+e classpath java
+e clj clojure
+e cljc clojure
+e cljs clojure
+e cljx clojure
+e clojure clojure
+e cls salesforce
+e cmd windows
+e cmx ocaml
+e cmxa ocaml
+e code-profile json
+e code-search code-search
+e code-workspace json
+e codeclimate.yml code-climate
+e coffee coffee
+e color-theme.json json
+e component html_3
+e conf config
+e config config
+e containerfile docker
+e copilot-instructions.md markdown
+e copilotmd markdown
+e cpp cpp
+e cppm cpp
+e cpt xml
+e cpy python
+e cr crystal
+e crt lock
+e cs c-sharp
+e csh shell
+e cshrc shell
+e cshtml html
+e csl xml
+e cson json
+e csproj xml
+e csproj.user xml
+e css css
+e css.map css
+e csv csv
+e csx c-sharp
+e ctp cake_php
+e cts typescript
+e ctx tex
+e cu cu
+e cuh cu_1
+e cxx cpp
+e cxxm cpp
+e d d
+e dae svg_1
+e dart dart
+e directory config
+e direnv config
+e dita xml
+e ditamap xml
+e doc word
+e dockerfile docker
+e dockerignore docker_1
+e docx word
+e ds_store ignored
+e dsql db
+e dtd xml
+e dtml xml
+e dtx tex_2
+e ebuild shell
+e eclass shell
+e ecr crystal_embedded
+e editorconfig config
+e edn clojure_1
+e ejs ejs
+e elm elm
+e ent xml
+e env config
+e eot font
+e epp puppet
+e erb html_erb
+e erb.html html_erb
+e es javascript
+e es5 javascript
+e es6 javascript
+e es7 javascript
+e eslintignore eslint_1
+e eslintrc eslint
+e eslintrc.cjs eslint
+e eslintrc.js eslint
+e eslintrc.json eslint
+e eslintrc.yaml eslint
+e eslintrc.yml eslint
+e ex elixir
+e exs elixir_script
+e eyaml yml
+e eyml yml
+e firebaserc firebase
+e fish shell
+e flac audio
+e fs f-sharp
+e fsi f-sharp
+e fsproj xml
+e fsscript f-sharp
+e fsx f-sharp
+e fxml xml
+e gd godot
+e gemspec ruby
+e geojson json
+e gif image
+e git-blame-ignore-revs git
+e gitattributes git
+e gitconfig git
+e github-issues github
+e gitignore git
+e gitignore_global git
+e gitkeep git
+e gitlab-ci.yml gitlab
+e gitmodules git
+e go go2
+e godot godot_1
+e gql graphql
+e gradle gradle
+e graphql graphql
+e graphqls graphql
+e groovy grails
+e gsp grails
+e gvy grails
+e gyp python
+e gypi python
+e h c_1
+e h++ cpp_1
+e h.in cpp
+e hack hacklang
+e haml haml
+e handlebars mustache
+e happenings happenings
+e har json
+e hbs mustache
+e hh cpp_1
+e hintrc json
+e hjs mustache
+e hpp cpp_1
+e hpp.in cpp
+e hs haskell
+e htaccess config
+e htm html_3
+e html html_3
+e html.erb html_erb
+e hu cu_1
+e hx haxe
+e hxml haxe_3
+e hxp haxe_2
+e hxs haxe_1
+e hxx cpp_1
+e i c
+e iced coffee
+e ico favicon
+e icon-theme.json json
+e ii cpp
+e iml xml
+e inl cpp
+e ino cpp
+e ins tex_3
+e instructions.md markdown
+e ipp cpp
+e ipy python
+e ipynb notebook
+e isml xml
+e ixx cpp
+e jade jade
+e jar zip
+e jav java
+e java java
+e jenkinsfile grails
+e jinja jinja
+e jinja2 jinja
+e jl julia
+e jmx xml
+e jpeg image
+e jpg image
+e js javascript
+e js.map javascript
+e jscsrc javascript_2
+e jsfmtrc json
+e jshintrc javascript_2
+e jshtm html_3
+e jslintrc json
+e json json
+e jsonc json
+e jsonl json
+e jsonld json
+e jsp html_3
+e jsx react
+e key lock
+e ksh shell
+e kt kotlin
+e kts kotlin
+e language-configuration.json json
+e launch xml
+e less less
+e lhs haskell
+e liquid liquid
+e litcoffee coffee
+e ls livescript
+e ltx tex
+e lua lua
+e m c_2
+e mak makefile
+e markdn markdown
+e markdown markdown
+e master html_2
+e md markdown
+e mdo mdo
+e mdoc html_3
+e mdown markdown
+e mdtext markdown
+e mdtxt markdown
+e mdwn markdown
+e menu xml
+e mjs javascript
+e mjs.map javascript
+e mk makefile
+e mkd markdown
+e mkdn markdown
+e ml ocaml
+e mli ocaml
+e mm cpp_2
+e mod xml
+e mov video
+e mp3 audio
+e mp4 video
+e mpg video
+e mpp cpp
+e mts typescript
+e mustache mustache
+e mxml xml
+e mxx cpp
+e ndjson json
+e nf grails
+e nim nim
+e nims nim
+e nj nunjucks
+e njk nunjucks
+e njs nunjucks
+e npm-debug.log npm
+e npmignore npm_1
+e npmrc npm_1
+e nunj nunjucks
+e nunjs nunjucks
+e nunjucks nunjucks
+e nuspec xml
+e obj svg_1
+e odata odata
+e ogg audio
+e ogv video
+e opml xml
+e otf font
+e owl xml
+e pac javascript
+e pddl pddl
+e pdf pdf
+e pem lock
+e php php
+e php.inc php
+e php4 php
+e php5 php
+e phtml php
+e pipeline pipeline
+e pl perl
+e plan plan
+e pm perl
+e png image
+e pod perl
+e podspec ruby
+e pp puppet
+e prisma prisma
+e pro prolog
+e profile shell
+e proj xml
+e prompt.md markdown
+e properties config
+e props xml
+e ps1 powershell
+e psd photoshop
+e psd1 powershell
+e psgi perl
+e psm1 powershell
+e psrc powershell
+e pssc powershell
+e pt xml
+e publishsettings xml
+e pubxml xml
+e pubxml.user xml
+e pug pug
+e purs purescript
+e pxm image
+e py python
+e pyi python
+e pyt python
+e pyw python
+e r R
+e rake ruby
+e razor html
+e rb ruby
+e rbi ruby
+e rbx ruby
+e rbxlx xml
+e rbxmx xml
+e rdf xml
+e re reasonml
+e repo config
+e res rescript
+e resi rescript_1
+e rhistory R
+e rhtml html_3
+e rjs ruby
+e rmd R
+e rng xml
+e ron markdown
+e ronn markdown
+e rprofile R
+e rpy python
+e rs rust
+e rss xml
+e rt R
+e ru ruby
+e s asm
+e sass sass
+e sbt sbt
+e scala scala
+e scss sass
+e sh shell
+e shproj xml
+e shtml html_3
+e slang crystal_embedded
+e slide go
+e slim slim
+e slnx xml
+e slugignore config
+e smarty.tpl smarty
+e sol ethereum
+e soql db_1
+e spec.cjs javascript_1
+e spec.js javascript_1
+e spec.jsx react_1
+e spec.mjs javascript_1
+e spec.ts typescript_1
+e spec.tsx react_1
+e springbeans spring
+e sql db
+e sss css
+e stache mustache
+e static config
+e stl svg_1
+e storyboard xml
+e sty tex_1
+e styl stylus
+e stylelintignore stylelint_1
+e stylelintrc stylelint
+e stylelintrc.js stylelint
+e stylelintrc.json stylelint
+e stylelintrc.yaml stylelint
+e stylelintrc.yml stylelint
+e sublime-project sublime
+e sublime-workspace sublime
+e svelte svelte
+e svg svg
+e svgx image
+e swcrc json
+e swift swift
+e t perl
+e targets xml
+e tcshrc shell
+e test.cjs javascript_1
+e test.js javascript_1
+e test.jsx react_1
+e test.mjs javascript_1
+e test.ts typescript_1
+e test.tsx react_1
+e tex tex
+e tf terraform
+e tf.json terraform
+e tfvars terraform
+e tfvars.json terraform
+e tiff image
+e tld xml
+e tmp clock_1
+e tmx xml
+e toml config
+e toolset.jsonc json
+e tpl smarty
+e tpp cpp
+e tres godot_2
+e ts typescript
+e ts.map json
+e tsbuildinfo json
+e tscn godot_3
+e tsx react
+e ttf font
+e twig twig
+e txx cpp
+e vala vala
+e vapi vala
+e vbproj xml
+e vbproj.user xml
+e vcxproj xml
+e vcxproj.filters xml
+e volt html_3
+e vue vue
+e vuerc json
+e wasm wasm
+e wat wat
+e wav audio
+e webm video
+e webmanifest json
+e webp image
+e wgt wgt
+e winget yml
+e wixproj xml
+e woff font
+e woff2 font
+e workbook markdown
+e workspace bazel
+e wsdl xml
+e wxi xml
+e wxl xml
+e wxs xml
+e xaml xml
+e xbl xml
+e xht html_3
+e xhtml html_3
+e xib xml
+e xlf xml
+e xliff xml
+e xls xls
+e xlsx xls
+e xml xml
+e xoml xml
+e xpdl xml
+e xprofile shell
+e xsd xml
+e xsession shell
+e xsessionrc shell
+e xul xml
+e yaml yml
+e yaml-tmlanguage yml
+e yaml-tmpreferences yml
+e yaml-tmtheme yml
+e yash_profile shell
+e yashrc shell
+e yml yml
+e zig zig
+e zip zip_1
+e zlogin shell
+e zlogout shell
+e zprofile shell
+e zsh shell
+e zsh-theme shell
+e zshenv shell
+e zshrc shell
+n .babelrc.json json
+n .devcontainer.json json
+n .ember-cli json
+n .env config
+n .envrc shell
+n .flaskenv config
+n .hushlogin shell
+n .vscodeignore git
+n .watchmanconfig json
+n apkbuild shell
+n appfile ruby
+n appraisals ruby
+n argv.json json
+n babel.config.cjs babel
+n babel.config.js babel
+n babel.config.json babel
+n bashrc_apple_terminal shell
+n berksfile ruby
+n berksfile.lock ruby
+n bower.json bower
+n brewfile ruby
+n build bazel
+n build.bazel bazel
+n bun.lock json
+n capfile ruby
+n changelog clock
+n changelog.md clock
+n changelog.txt clock
+n changes clock
+n changes.md clock
+n changes.txt clock
+n cheffile ruby
+n cmakelists.txt makefile_3
+n commit_editmsg git
+n compiling license_1
+n compiling.md license_1
+n compiling.txt license_1
+n composer.lock json
+n containerfile docker
+n contributing license_2
+n contributing.md license_2
+n contributing.txt license_2
+n copying license
+n copying.md license
+n copying.txt license
+n dangerfile ruby
+n deliverfile ruby
+n devcontainer.json json
+n docker-healthcheck docker_2
+n dockerfile docker
+n eslint.config.js eslint
+n extensions.json json
+n fastfile ruby
+n firebase.json firebase
+n geckodriver firefox
+n gemfile ruby
+n gitconfig config
+n gnumakefile makefile
+n gruntfile.babel.js grunt
+n gruntfile.coffee grunt
+n gruntfile.js grunt
+n guardfile ruby
+n gulpfile gulp
+n gulpfile.js gulp
+n gymfile ruby
+n hobofile ruby
+n ionic.config.json ionic
+n ionic.project ionic
+n jakefile javascript
+n jenkinsfile jenkins
+n jsconfig.json json
+n karma.conf.cjs karma
+n karma.conf.coffee karma
+n karma.conf.js karma
+n karma.conf.mjs karma
+n keybindings.json json
+n launch.json json
+n licence license
+n licence.md license
+n licence.txt license
+n license license
+n license.md license
+n license.txt license
+n makefile makefile
+n matchfile ruby
+n mcp.json json
+n merge_msg git
+n mime.types config
+n mix hex
+n mvnw maven
+n npm-debug.log npm_ignored
+n ocamlmakefile makefile
+n omakefile makefile_2
+n pkgbuild shell
+n platformio.ini platformio
+n podfile ruby
+n pom.xml maven
+n procfile heroku
+n profiles.json json
+n puppetfile ruby
+n qmakefile makefile_1
+n rakefile ruby
+n rantfile ruby
+n readme info
+n readme.md info
+n readme.txt info
+n rollup.config.js rollup
+n sass-lint.yml sass
+n scanfile ruby
+n sconscript python
+n sconstruct python
+n settings.json json
+n skill.md markdown
+n snapfile ruby
+n stylelint.config.cjs stylelint
+n stylelint.config.js stylelint
+n stylelint.config.mjs stylelint
+n swagger.json json_1
+n swagger.yaml json_1
+n swagger.yml json_1
+n tasks.json json
+n thorfile ruby
+n todo todo
+n todo.md todo
+n todo.txt todo
+n tsconfig.json tsconfig
+n typedoc.json json
+n user-dirs.dirs config
+n vagrantfile ruby
+n version clock
+n version.md clock
+n version.txt clock
+n vite.config.cjs vite
+n vite.config.cts vite
+n vite.config.js vite
+n vite.config.mjs vite
+n vite.config.mts vite
+n vite.config.ts vite
+n webpack.common.cjs webpack
+n webpack.common.js webpack
+n webpack.common.mjs webpack
+n webpack.common.ts webpack
+n webpack.config.build.cjs webpack
+n webpack.config.build.js webpack
+n webpack.config.build.mjs webpack
+n webpack.config.build.ts webpack
+n webpack.config.cjs webpack
+n webpack.config.js webpack
+n webpack.config.mjs webpack
+n webpack.config.ts webpack
+n webpack.dev.cjs webpack
+n webpack.dev.js webpack
+n webpack.dev.mjs webpack
+n webpack.dev.ts webpack
+n webpack.prod.cjs webpack
+n webpack.prod.js webpack
+n webpack.prod.mjs webpack
+n webpack.prod.ts webpack
+n workspace bazel
+n workspace.bazel bazel
+n yarn.clean yarn
+n yarn.lock yarn
+n zlogin shell
+n zlogout shell
+n zprofile shell
+n zshenv shell
+n zshrc shell
+n zshrc_apple_terminal shell

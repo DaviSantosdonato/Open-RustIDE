@@ -4,7 +4,7 @@ members = [".", "crates/*"]
 
 [workspace.package]
 edition = "2021"
-version = "0.3.0"
+version = "0.4.0"
 license = "MIT"
 
 [workspace.dependencies]
@@ -42,7 +42,7 @@ rfd = "0.15"
 # Clipboard for extensions (env.clipboard); egui only writes it.
 arboard = { version = "3", default-features = false }
 rustide-update.workspace = true
-image = { version = "0.25", default-features = false, features = ["png", "ico"] }
+image = { version = "0.25", default-features = false, features = ["png", "ico", "jpeg"] }
 serde_json.workspace = true
 regex.workspace = true
 rustide-text.workspace = true
@@ -56,6 +56,7 @@ rustide-terminal.workspace = true
 rustide-extensions.workspace = true
 rustide-syntax.workspace = true
 resvg = { version = "0.45", default-features = false }
+ttf-parser = "0.25"
 
 [profile.dev.package."*"]
 opt-level = 2
@@ -75,6 +76,10 @@ wry = { version = "0.58", default-features = false, features = ["os-webview"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.19"
 raw-window-handle = "0.6"
+
+# The icon and version inside the .exe (build.rs).
+[build-dependencies]
+winresource = { version = "0.1", default-features = false }
 
 [dev-dependencies]
 egui_kittest = { version = "0.31.1", features = ["eframe"] }

@@ -7,6 +7,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod brand;
+mod brand_crab;
 mod i18n;
 mod install;
 mod workbench;
@@ -29,6 +30,7 @@ pub fn timing_mark(label: &str) {
 
 fn main() -> eframe::Result<()> {
     START.get_or_init(std::time::Instant::now);
+    install::exe_path();
     let mut args = std::env::args().skip(1);
     let mut screenshot: Option<PathBuf> = None;
     let mut size = [1400.0_f32, 860.0];

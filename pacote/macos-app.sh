@@ -35,4 +35,4 @@ PLIST
 plutil -lint "$app/Contents/Info.plist"
 codesign --force --deep -s - "$app"
 mkdir -p saida
-ditto -c -k --keepParent "$app" "saida/open-rustide-${v}-macos.app.zip"
+ditto -c -k --keepParent "$app" "saida/open-rustide-macos.app.zip"

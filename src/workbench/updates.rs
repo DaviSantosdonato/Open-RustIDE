@@ -1,44 +1,92 @@
-//! Updates from inside the editor: once a day (setting `update.check`) it asks GitHub for a
-//! newer release; if there is one it offers to install it. Installing downloads the new
-//! executable, checks its SHA-256, runs it with `--install` and closes this one; the new copy
-//! waits for this one to close, replaces it and opens again.
+//! Updates from inside the editor. Every push to `main` becomes a release
+//! (`.github/workflows/release.yml`); the editor asks GitHub for a newer one when it opens and
+//! every 30 minutes (setting `update.check`).
+//!
+//! With `update.auto` on, the new executable is downloaded in the background, checked against its
+//! SHA-256 and put in the place of the running one, so the next time the editor opens it is the
+//! new version. Off, or where the file can't be replaced, it offers to install: that runs the new
+//! executable with `--install`, which waits for this one to close, replaces it and opens again.
 
 use super::{Action, Dialog, Severity, Workbench};
 use rustide_update::Release;
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub enum Msg {
-    Checked { result: Result<Option<Release>, String>, manual: bool },
+    Checked {
+        result: Result<Option<Release>, String>,
+        manual: bool,
+    },
     Downloaded(Result<PathBuf, String>),
+    /// The new version is already in this executable's place.
+    Swapped {
+        release: Release,
+        result: Result<(), Trouble>,
+    },
+}
+
+/// Why the new version isn't in place.
+pub enum Trouble {
+    /// The download failed; the next check tries again.
+    Later(String),
+    /// This executable can't be replaced by itself, so the person is asked.
+    Ask(String),
 }
 
 #[derive(Default)]
 pub struct Updater {
     pub available: Option<Release>,
-    started: bool,
+    /// When GitHub was last asked.
+    asked: Option<Instant>,
+    /// The version already in place, waiting for a restart.
+    pub ready: Option<String>,
     busy: bool,
+    /// To redraw when an answer arrives.
+    ctx: Option<eframe::egui::Context>,
     rx: Option<Receiver<Msg>>,
 }
 
 const CURRENT: &str = env!("CARGO_PKG_VERSION");
 
-fn stamp_file() -> PathBuf {
-    rustide_config::paths::user_data_dir().join("update-check")
-}
+/// How often GitHub is asked while the editor stays open.
+const EVERY: Duration = Duration::from_secs(30 * 60);
+/// Marks the notification whose button restarts into the new version.
+pub const RESTART: &str = "_update.restart";
 
-/// A day since the last automatic check.
-fn due() -> bool {
-    std::fs::metadata(stamp_file()).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_none_or(|age| age > Duration::from_secs(24 * 3600))
+/// Downloads the release and puts it in the place of the running executable.
+fn fetch_and_swap(r: &Release) -> Result<(), Trouble> {
+    let exe = crate::install::exe_path().ok_or_else(|| Trouble::Ask("Não deu para achar o executável".into()))?;
+    if r.sha256.is_none() {
+        return Err(Trouble::Later("A versão nova veio sem SHA-256; nada foi instalado".into()));
+    }
+    let dest = rustide_config::paths::user_data_dir().join("updates").join(format!("open-rustide-{}-{}", r.version, std::process::id()));
+    rustide_update::download(r, &dest).map_err(Trouble::Later)?;
+    let done = rustide_update::swap_in(&dest, &exe);
+    let _ = std::fs::remove_file(&dest);
+    done.map_err(Trouble::Ask)?;
+    crate::install::note_version(&r.version);
+    Ok(())
 }
 
 impl Workbench {
-    pub fn update_tick(&mut self) {
-        if !self.updater.started {
-            self.updater.started = true;
-            if self.screenshot.is_none() && self.settings.bool("update.check", true) && due() {
+    pub fn update_tick(&mut self, ctx: &eframe::egui::Context) {
+        if self.updater.asked.is_none_or(|t| t.elapsed() >= EVERY) {
+            if self.updater.asked.is_none() {
+                if let Some(exe) = crate::install::exe_path().filter(|_| crate::install::updates_itself()) {
+                    rustide_update::remove_leftovers(&exe);
+                }
+            }
+            self.updater.asked = Some(Instant::now());
+            self.updater.ctx = Some(ctx.clone());
+            if self.screenshot.is_none() && self.settings.bool("update.check", true) && crate::install::updates_itself() {
                 self.check_updates(false);
+                // An idle editor doesn't redraw: this wakes it for the next check.
+                let ctx = ctx.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(EVERY + Duration::from_secs(1));
+                    ctx.request_repaint();
+                });
             }
         }
         let msgs: Vec<Msg> = self.updater.rx.as_ref().map(|rx| rx.try_iter().collect()).unwrap_or_default();
@@ -59,15 +107,14 @@ impl Workbench {
         let (tx, rx) = channel();
         self.updater.rx = Some(rx);
         self.updater.busy = true;
+        let have = self.updater.ready.clone().unwrap_or_else(|| CURRENT.into());
+        let ctx = self.updater.ctx.clone();
         std::thread::spawn(move || {
-            let result = rustide_update::check(rustide_update::RELEASES_URL, CURRENT);
-            if result.is_ok() {
-                if let Some(d) = stamp_file().parent() {
-                    let _ = std::fs::create_dir_all(d);
-                }
-                let _ = std::fs::write(stamp_file(), CURRENT);
-            }
+            let result = rustide_update::check(rustide_update::RELEASES_URL, &have);
             let _ = tx.send(Msg::Checked { result, manual });
+            if let Some(c) = ctx {
+                c.request_repaint();
+            }
         });
     }
 
@@ -75,23 +122,30 @@ impl Workbench {
         match m {
             Msg::Checked { result: Ok(Some(r)), .. } => {
                 self.log("Open RustIDE", &format!("Versão nova: {} ({})", r.version, r.page));
-                let title = crate::tf!("Open RustIDE {} disponível", "Open RustIDE {} is available", r.version);
-                self.updater.available = Some(r);
-                if self.dialog.is_none() {
-                    self.dialog = Some(Dialog::Confirm {
-                        title,
-                        detail: crate::tf!(
-                            "Você usa a {CURRENT}. Baixar e instalar agora? O editor fecha, atualiza e abre de novo.",
-                            "You're on {CURRENT}. Download and install now? The editor closes, updates and opens again."
-                        ),
-                        action: "_update.install".into(),
-                        target: PathBuf::new(),
-                    });
-                } else {
-                    self.notify(
-                        Severity::Info,
-                        &crate::tf!("{title}. Use \"Open RustIDE: instalar atualização\".", "{title}. Use \"Open RustIDE: Install Update\"."),
-                    );
+                if self.settings.bool("update.auto", true) && crate::install::updates_itself() {
+                    self.swap_update(r);
+                    return;
+                }
+                self.offer_update(r);
+            }
+            Msg::Swapped { release, result: Ok(()) } => {
+                let text = crate::tf!(
+                    "O Open RustIDE {} já está instalado. Ele vale na próxima vez que você abrir o editor.",
+                    "Open RustIDE {} is installed. It takes effect the next time you open the editor.",
+                    release.version
+                );
+                self.updater.ready = Some(release.version);
+                self.notify(Severity::Info, &text);
+                if let Some(n) = self.notifications.last_mut() {
+                    n.buttons = vec![crate::i18n::t("Reiniciar agora").to_string()];
+                    n.reply = Some(serde_json::json!(RESTART));
+                }
+            }
+            Msg::Swapped { result: Err(Trouble::Later(e)), .. } => self.log("Open RustIDE", &e),
+            Msg::Swapped { release, result: Err(Trouble::Ask(e)) } => {
+                self.log("Open RustIDE", &e);
+                if self.updater.available.as_ref() != Some(&release) {
+                    self.offer_update(release);
                 }
             }
             Msg::Checked { result: Ok(None), manual } => {
@@ -116,8 +170,59 @@ impl Workbench {
         }
     }
 
+    /// Asks before installing.
+    fn offer_update(&mut self, r: Release) {
+        let title = crate::tf!("Open RustIDE {} disponível", "Open RustIDE {} is available", r.version);
+        self.updater.available = Some(r);
+        if self.dialog.is_none() {
+            self.dialog = Some(Dialog::Confirm {
+                title,
+                detail: crate::tf!(
+                    "Você usa a {CURRENT}. Baixar e instalar agora? O editor fecha, atualiza e abre de novo.",
+                    "You're on {CURRENT}. Download and install now? The editor closes, updates and opens again."
+                ),
+                action: "_update.install".into(),
+                target: PathBuf::new(),
+            });
+        } else {
+            self.notify(Severity::Info, &crate::tf!("{title}. Use \"Open RustIDE: instalar atualização\".", "{title}. Use \"Open RustIDE: Install Update\"."));
+        }
+    }
+
+    /// Downloads the version in the background and leaves it in this executable's place.
+    fn swap_update(&mut self, r: Release) {
+        let (tx, rx) = channel();
+        self.updater.rx = Some(rx);
+        self.updater.busy = true;
+        let ctx = self.updater.ctx.clone();
+        std::thread::spawn(move || {
+            let result = fetch_and_swap(&r);
+            let _ = tx.send(Msg::Swapped { release: r, result });
+            if let Some(c) = ctx {
+                c.request_repaint();
+            }
+        });
+    }
+
+    /// Closes this version and opens the one already in its place.
+    pub fn restart_updated(&mut self) {
+        if self.docs.values().any(|d| d.is_dirty()) {
+            self.notify(Severity::Warning, crate::i18n::t("Salve os arquivos alterados antes de atualizar."));
+            return;
+        }
+        self.save_session();
+        match crate::install::exe_path().map(|exe| std::process::Command::new(exe).spawn()) {
+            Some(Ok(_)) => self.actions.push(Action::Run("workbench.action.quit".into(), None)),
+            _ => self.notify(Severity::Error, crate::i18n::t("Não deu para reabrir; feche e abra o editor.")),
+        }
+    }
+
     /// Downloads and installs the version found by the last check.
     pub fn install_update(&mut self) {
+        if self.updater.ready.is_some() {
+            self.restart_updated();
+            return;
+        }
         let Some(r) = self.updater.available.clone() else {
             self.check_updates(true);
             return;

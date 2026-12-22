@@ -1,7 +1,7 @@
 //! Quick input (VS Code `quickInput`, `quickAccess`): Go to File (no prefix), commands (`>`),
 //! go to line (`:`), symbols (`@`) and generic pickers (themes, languages, branches...).
 
-use super::icons::{self, Icon};
+use super::icons;
 use super::{Action, Workbench};
 use eframe::egui::{self, pos2, vec2, Align2, FontId, Key, Rect, Sense, Stroke};
 use std::path::PathBuf;
@@ -261,7 +261,7 @@ pub fn show(wb: &mut Workbench, ctx: &egui::Context) {
     }
     let pal = wb.pal.clone();
     let screen = ctx.screen_rect();
-    let w = 640.0f32.min(screen.width() - 40.0);
+    let w = 600.0f32.min(screen.width() * 0.62).max(360.0).min(screen.width() - 20.0);
     let pos = pos2(screen.center().x - w / 2.0, screen.min.y + super::style::TITLEBAR_HEIGHT + 4.0);
     let entries = wb.quick_entries(ctx);
     let (up, down, enter, esc) =
@@ -298,11 +298,12 @@ pub fn show(wb: &mut Workbench, ctx: &egui::Context) {
         egui::Frame::NONE
             .fill(pal.quick_input_bg)
             .stroke(Stroke::new(1.0_f32, pal.card_border))
-            .corner_radius(super::style::RADIUS_POPOVER)
+            .corner_radius(super::style::RADIUS_LARGE)
             .shadow(ctx.style().visuals.popup_shadow)
-            .inner_margin(6)
+            .inner_margin(egui::Margin::symmetric(6, 6))
             .show(ui, |ui| {
                 ui.set_width(w - 12.0);
+                ui.spacing_mut().item_spacing.y = 0.0;
                 let q = wb.quick.as_mut().unwrap();
                 if let Some(t) = &q.title {
                     ui.add_space(4.0);
@@ -311,16 +312,19 @@ pub fn show(wb: &mut Workbench, ctx: &egui::Context) {
                         ui.label(egui::RichText::new(t).font(super::style::semibold(12.0)).color(pal.desc));
                     });
                 }
-                // Search field: icon, frameless text, hairline underneath.
-                let (field, _) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::hover());
-                icons::paint(ui.painter(), Rect::from_center_size(pos2(field.min.x + 18.0, field.center().y), vec2(16.0, 16.0)), Icon::Search, pal.desc);
-                let edit = Rect::from_min_max(pos2(field.min.x + 36.0, field.min.y + 9.0), pos2(field.max.x - 8.0, field.max.y - 9.0));
+                // The field, as wide as the box.
+                let (field, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover());
+                ui.painter().rect(field, super::style::RADIUS_SMALL, pal.input_bg, Stroke::new(1.0_f32, pal.focus), egui::StrokeKind::Inside);
+                let edit = field.shrink2(vec2(8.0, 4.0));
                 let te = ui.put(
                     edit,
                     egui::TextEdit::singleline(&mut q.text)
                         .password(live.as_ref().is_some_and(|l| l.password))
                         .frame(false)
-                        .font(FontId::proportional(14.5))
+                        .margin(vec2(0.0, 0.0))
+                        .vertical_align(egui::Align::Center)
+                        .font(FontId::proportional(super::style::UI_FONT))
+                        .text_color(pal.input_fg)
                         .desired_width(f32::INFINITY)
                         .hint_text(
                             egui::RichText::new(if let Some(l) = &live {
@@ -330,7 +334,7 @@ pub fn show(wb: &mut Workbench, ctx: &egui::Context) {
                             } else {
                                 crate::i18n::t("Buscar arquivo pelo nome  ·  > comandos  ·  : linha  ·  @ símbolo")
                             })
-                            .color(pal.desc),
+                            .color(pal.placeholder),
                         )
                         .id(egui::Id::new("quick-text")),
                 );
@@ -339,7 +343,6 @@ pub fn show(wb: &mut Workbench, ctx: &egui::Context) {
                     _ => crate::i18n::t("Entrada rápida"),
                 };
                 super::a11y::text_field(&te, field_name, if live.as_ref().is_some_and(|l| l.password) { "" } else { &q.text });
-                ui.painter().hline(field.x_range(), field.max.y, Stroke::new(1.0_f32, pal.card_border));
                 if q.focus {
                     te.request_focus();
                     q.focus = false;
@@ -377,30 +380,33 @@ pub fn show(wb: &mut Workbench, ctx: &egui::Context) {
                 if live.as_ref().is_some_and(|l| l.input) {
                     return;
                 }
-                egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+                egui::ScrollArea::vertical().max_height(440.0).show(ui, |ui| {
                     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
                     for (i, Entry { label, detail, hl, action, icon }) in entries.iter().enumerate().take(300) {
                         if *icon == EntryIcon::Separator {
-                            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
+                            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::hover());
                             let font = super::style::semibold(11.0);
                             let end = ui.painter().text(pos2(r.min.x + 12.0, r.center().y), Align2::LEFT_CENTER, label, font, pal.desc).max.x;
                             ui.painter().hline(end + 8.0..=r.max.x - 8.0, r.center().y, Stroke::new(1.0_f32, pal.card_border));
                             continue;
                         }
-                        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
+                        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::click());
                         super::a11y::name(&resp, egui::WidgetType::Button, label.clone());
-                        if i == sel {
-                            ui.painter().rect_filled(r, super::style::RADIUS_BUTTON, pal.list_active);
+                        let chosen_row = i == sel;
+                        let (fg, dim) = if chosen_row { (pal.quick_focus_fg, pal.quick_focus_fg.gamma_multiply(0.8)) } else { (pal.fg, pal.desc) };
+                        if chosen_row {
+                            ui.painter().rect_filled(r, super::style::RADIUS_SMALL, pal.quick_focus_bg);
                             if down || up {
                                 ui.scroll_to_rect(r, None);
                             }
                         } else if resp.hovered() {
-                            ui.painter().rect_filled(r, super::style::RADIUS_BUTTON, pal.list_hover);
+                            ui.painter().rect_filled(r, super::style::RADIUS_SMALL, pal.list_hover);
                         }
                         let mut job = egui::text::LayoutJob::default();
                         for (k, c) in label.chars().enumerate() {
-                            let col = if hl.contains(&k) { pal.accent_ink } else { pal.fg };
-                            let font_id = if hl.contains(&k) { super::style::semibold(13.5) } else { FontId::proportional(13.5) };
+                            let col = if !hl.contains(&k) || chosen_row { fg } else { pal.list_highlight };
+                            let font_id =
+                                if hl.contains(&k) { super::style::semibold(super::style::UI_FONT) } else { FontId::proportional(super::style::UI_FONT) };
                             job.append(&c.to_string(), 0.0, egui::TextFormat { font_id, color: col, ..Default::default() });
                         }
                         let g = ui.fonts(|f| f.layout_job(job));
@@ -408,7 +414,7 @@ pub fn show(wb: &mut Workbench, ctx: &egui::Context) {
                         // Long rows stay inside their own box.
                         let painter = ui.painter().with_clip_rect(r.shrink2(vec2(4.0, 0.0)));
                         let x = match *icon {
-                            EntryIcon::None | EntryIcon::Separator => 12.0,
+                            EntryIcon::None | EntryIcon::Separator => 8.0,
                             EntryIcon::Check(on) => {
                                 let b = Rect::from_center_size(pos2(r.min.x + 18.0, r.center().y), vec2(14.0, 14.0));
                                 painter.rect(
@@ -439,13 +445,13 @@ pub fn show(wb: &mut Workbench, ctx: &egui::Context) {
                                 dx + 24.0
                             }
                         };
-                        painter.galley(pos2(r.min.x + x, r.center().y - g.size().y / 2.0), g, pal.fg);
+                        painter.galley(pos2(r.min.x + x, r.center().y - g.size().y / 2.0), g, fg);
                         if !detail.is_empty() {
                             let right_aligned = !label.is_empty() && looks_like_shortcut(detail);
                             if right_aligned {
                                 super::style::kbd(ui.painter(), pos2(r.max.x - 10.0, r.center().y), detail, &pal);
                             } else {
-                                painter.text(pos2(r.min.x + x + 10.0 + gw, r.center().y), Align2::LEFT_CENTER, detail, FontId::proportional(12.0), pal.desc);
+                                painter.text(pos2(r.min.x + x + 10.0 + gw, r.center().y), Align2::LEFT_CENTER, detail, FontId::proportional(12.0), dim);
                             }
                         }
                         if resp.clicked() {

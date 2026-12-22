@@ -77,6 +77,8 @@ pub struct Extension {
     /// `contributes.views` of every container: (view id, name).
     pub views: Vec<(String, String)>,
     pub menus: Vec<MenuContribution>,
+    /// Its logo, inside its folder.
+    pub icon: Option<PathBuf>,
 }
 
 fn nls(v: &Value, nls: &Value) -> String {
@@ -154,7 +156,9 @@ pub fn read_manifest(dir: &Path, builtin: bool) -> Option<Extension> {
         Value::Object(o) => o.get("properties").and_then(|p| p.as_object()).map(|o| o.len()).unwrap_or(0),
         _ => 0,
     };
+    let icon = v["icon"].as_str().filter(|i| !i.contains("..") && !Path::new(i).has_root() && !i.contains(':')).map(|i| dir.join(i)).filter(|i| i.is_file());
     Some(Extension {
+        icon,
         id: format!("{publisher}.{name}"),
         display_name: {
             let d = nls(&v["displayName"], &nls_v);

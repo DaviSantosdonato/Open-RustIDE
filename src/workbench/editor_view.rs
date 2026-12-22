@@ -52,11 +52,13 @@ pub fn group_ui(wb: &mut Workbench, ui: &mut egui::Ui, gi: usize) {
     let rect = ui.max_rect();
     let pal = wb.pal.clone();
     let tabs_rect = Rect::from_min_size(rect.min, vec2(rect.width(), style::TAB_HEIGHT));
-    ui.painter().rect_filled(tabs_rect, 0.0, pal.tabs_bg);
-    tabs_ui(wb, ui, gi, tabs_rect, rect);
-    ui.painter().hline(tabs_rect.x_range(), tabs_rect.max.y - 0.5, Stroke::new(1.0_f32, pal.card_border));
+    let mut body = rect;
+    if !wb.groups[gi].tabs.is_empty() {
+        style::tab_strip(ui.painter(), tabs_rect, &pal);
+        tabs_ui(wb, ui, gi, tabs_rect, rect);
+        body.min.y = tabs_rect.max.y;
+    }
     let tab = wb.groups[gi].active_tab().cloned();
-    let mut body = Rect::from_min_max(pos2(rect.min.x, tabs_rect.max.y), rect.max);
     match tab {
         Some(Tab::Doc(id)) => {
             let bc = Rect::from_min_size(body.min, vec2(body.width(), style::BREADCRUMBS_HEIGHT));
@@ -74,23 +76,28 @@ pub fn group_ui(wb: &mut Workbench, ui: &mut egui::Ui, gi: usize) {
     }
 }
 
-fn tab_title(wb: &Workbench, t: &Tab) -> (String, bool, Color32) {
-    match t {
-        Tab::Doc(id) => match wb.docs.get(id) {
-            Some(d) => (d.title(), d.is_dirty(), icons::file_color(&d.title())),
-            None => ("?".into(), false, wb.pal.desc),
-        },
-        Tab::Diff(id) => (wb.diffs.get(id).map(|d| d.title.clone()).unwrap_or_default(), false, wb.pal.desc),
-        Tab::Settings => (crate::i18n::t("Configurações").into(), false, wb.pal.desc),
-        Tab::Keybindings => (crate::i18n::t("Atalhos de teclado").into(), false, wb.pal.desc),
-        Tab::Welcome => (crate::i18n::t("Boas-vindas").into(), false, wb.pal.list_highlight),
-        Tab::Web(id) => (wb.webviews.panels.iter().find(|w| &w.id == id).map(|w| w.title.clone()).unwrap_or_default(), false, wb.pal.accent),
-        Tab::Extension(e) => (
-            crate::tf!("Extensão: {}", "Extension: {}", wb.extensions.iter().find(|x| &x.id == e).map(|x| x.display_name.clone()).unwrap_or(e.clone())),
-            false,
-            wb.pal.desc,
-        ),
-    }
+fn tab_title(wb: &Workbench, t: &Tab) -> (String, bool) {
+    let title = match t {
+        Tab::Doc(id) => return wb.docs.get(id).map(|d| (d.title(), d.is_dirty())).unwrap_or(("?".into(), false)),
+        Tab::Diff(id) => wb.diffs.get(id).map(|d| d.title.clone()).unwrap_or_default(),
+        Tab::Settings => crate::i18n::t("Configurações").into(),
+        Tab::Keybindings => crate::i18n::t("Atalhos de teclado").into(),
+        Tab::Welcome => crate::i18n::t("Boas-vindas").into(),
+        Tab::Web(id) => wb.webviews.panels.iter().find(|w| &w.id == id).map(|w| w.title.clone()).unwrap_or_default(),
+        Tab::Extension(e) => {
+            crate::tf!(
+                "Extensão: {}",
+                "Extension: {}",
+                wb.extensions
+                    .iter()
+                    .find(|x| &x.id == e)
+                    .map(|x| x.display_name.clone())
+                    .or_else(|| wb.listing(e).map(|l| l.display_name.clone()))
+                    .unwrap_or(e.clone())
+            )
+        }
+    };
+    (title, false)
 }
 
 /// Where the tabs of a group were last drawn, so a dragged tab knows where it may land.
@@ -126,17 +133,17 @@ fn tabs_ui(wb: &mut Workbench, ui: &mut egui::Ui, gi: usize, rect: Rect, group: 
     let mut close: Option<usize> = None;
     let mut activate: Option<usize> = None;
     let mut pin: Option<usize> = None;
-    let actions_w = 62.0;
+    let actions_w = 60.0;
     let n = wb.groups[gi].tabs.len();
     let active_tab = wb.groups[gi].active;
     let strip = Rect::from_min_max(rect.min, pos2(rect.max.x - actions_w, rect.max.y));
-    let titles: Vec<(String, bool, Color32)> = wb.groups[gi].tabs.iter().map(|t| tab_title(wb, t)).collect();
+    let titles: Vec<(String, bool)> = wb.groups[gi].tabs.iter().map(|t| tab_title(wb, t)).collect();
     let widths: Vec<f32> = titles
         .iter()
-        .map(|(t, ..)| (ui.painter().layout_no_wrap(t.clone(), font.clone(), pal.fg).size().x + 60.0).clamp(90.0, strip.width().max(90.0)))
+        .map(|(t, ..)| (ui.painter().layout_no_wrap(t.clone(), font.clone(), pal.fg).size().x + 64.0).clamp(80.0, strip.width().max(90.0)))
         .collect();
     // Tabs that do not fit scroll with the wheel; the active one always comes into view.
-    let total: f32 = widths.iter().sum::<f32>() + 12.0;
+    let total: f32 = widths.iter().sum::<f32>() + 8.0;
     let last = ui.data(|d| d.get_temp::<TabStrip>(strip_id(gi)));
     let mut scroll = last.as_ref().map(|s| s.scroll).unwrap_or(0.0);
     if ui.rect_contains_pointer(strip) {
@@ -147,14 +154,14 @@ fn tabs_ui(wb: &mut Workbench, ui: &mut egui::Ui, gi: usize, rect: Rect, group: 
     if last.is_none_or(|s| s.seen != seen) {
         let x: f32 = widths.iter().take(active_tab).sum();
         let w = widths.get(active_tab).copied().unwrap_or(0.0);
-        scroll = scroll.min(x).max(x + w + 12.0 - strip.width());
+        scroll = scroll.min(x).max(x + w + 8.0 - strip.width());
     }
     scroll = scroll.clamp(0.0, (total - strip.width()).max(0.0));
-    let mut x = strip.min.x + 6.0 - scroll;
+    let mut x = strip.min.x - scroll;
     let mut rects = Vec::with_capacity(n);
     let mut sui = ui.new_child(egui::UiBuilder::new().max_rect(strip).id_salt(("tabs", gi)));
     sui.set_clip_rect(strip.intersect(ui.clip_rect()));
-    for (ti, (title, dirty, color)) in titles.into_iter().enumerate() {
+    for (ti, (title, dirty)) in titles.into_iter().enumerate() {
         let ui = &mut sui;
         let tab = wb.groups[gi].tabs[ti].clone();
         let is_preview = wb.groups[gi].preview == Some(ti);
@@ -166,42 +173,48 @@ fn tabs_ui(wb: &mut Workbench, ui: &mut egui::Ui, gi: usize, rect: Rect, group: 
         rects.push(r);
         let resp = ui.interact(r, egui::Id::new(("tab", gi, ti)), Sense::click_and_drag());
         super::a11y::name(&resp, egui::WidgetType::SelectableLabel, title.clone());
-        // Tabs are pills: the active one raised, the others only on hover.
-        let pill = r.shrink2(vec2(2.0, 5.0));
+        // The active tab opens into the editor; the others are flat, filled under the mouse.
+        let cy = r.center().y - 0.5;
         if active {
-            let fill = if group_active { pal.tab_active_bg } else { pal.tab_active_bg.gamma_multiply(0.6) };
-            ui.painter().rect_filled(pill, style::RADIUS_BUTTON, fill);
+            style::connected_tab(ui.painter(), rect, r, pal.editor_bg, &pal);
         } else if resp.hovered() {
-            ui.painter().rect_filled(pill, style::RADIUS_BUTTON, pal.list_hover.gamma_multiply(0.7));
-        } else if ti > 0 && active_tab + 1 != ti {
-            // A hairline between two quiet tabs.
-            ui.painter().vline(r.min.x.round() + 0.5, egui::Rangef::new(r.center().y - 8.0, r.center().y + 8.0), Stroke::new(1.0_f32, pal.card_border));
+            ui.painter().rect_filled(r.shrink2(vec2(2.0, 4.0)), style::RADIUS_SMALL, pal.fg.gamma_multiply(0.06));
         }
-        // File-type icon (a dot for pages that are not files).
+        if !active && ti > 0 && active_tab + 1 != ti {
+            ui.painter().vline(r.min.x.round() + 0.5, egui::Rangef::new(cy - 8.0, cy + 8.0), Stroke::new(1.0_f32, pal.tab_divider));
+        }
+        // File-type icon, or the one of the page.
         if let Tab::Diff(id) = &tab {
             let name = wb.diffs.get(id).and_then(|d| d.path.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            icons::file_icon(ui.painter(), pos2(r.min.x + 17.0, r.center().y), &name, 16.0);
+            icons::file_icon(ui.painter(), pos2(r.min.x + 18.0, cy), &name, 16.0);
         } else if let Tab::Doc(_) = tab {
-            icons::file_icon(ui.painter(), pos2(r.min.x + 17.0, r.center().y), &title, 16.0);
+            icons::file_icon(ui.painter(), pos2(r.min.x + 18.0, cy), &title, 16.0);
         } else {
-            ui.painter().circle_filled(pos2(r.min.x + 17.0, r.center().y), 3.5, color);
+            let icon = match &tab {
+                Tab::Settings => "settings-gear",
+                Tab::Keybindings => "keyboard",
+                Tab::Extension(_) => "extensions",
+                Tab::Web(_) => "browser",
+                _ => "info",
+            };
+            icons::paint_named(ui.painter(), Rect::from_center_size(pos2(r.min.x + 18.0, cy), vec2(16.0, 16.0)), icon, pal.icon_fg);
         }
-        let fg = if active { pal.tab_active_fg } else { pal.tab_inactive_fg };
+        let fg = if active && group_active { pal.tab_active_fg } else { pal.tab_inactive_fg };
         let mut job = egui::text::LayoutJob::simple_singleline(title, font.clone(), fg);
         job.sections[0].format.italics = is_preview;
-        job.wrap = egui::text::TextWrapping::truncate_at_width(w - 58.0);
+        job.wrap = egui::text::TextWrapping::truncate_at_width(w - 62.0);
         let g = ui.fonts(|f| f.layout_job(job));
-        ui.painter().galley(pos2(r.min.x + 30.0, r.center().y - g.size().y / 2.0), g, fg);
-        let cr = Rect::from_center_size(pos2(r.max.x - 17.0, r.center().y), vec2(18.0, 18.0));
+        ui.painter().galley(pos2(r.min.x + 32.0, cy - g.size().y / 2.0), g, fg);
+        let cr = Rect::from_center_size(pos2(r.max.x - 16.0, cy), vec2(20.0, 20.0));
         let cresp = ui.interact(cr, egui::Id::new(("tab-close", gi, ti)), Sense::click());
         super::a11y::name(&cresp, egui::WidgetType::Button, crate::i18n::t("Fechar"));
         if cresp.hovered() {
-            ui.painter().rect_filled(cr, 5.0, pal.surface);
+            ui.painter().rect_filled(cr, style::RADIUS_SMALL, pal.surface);
         }
         if cresp.hovered() || (!dirty && (resp.hovered() || active)) {
-            icons::paint(ui.painter(), cr.shrink(3.0), Icon::Close, fg);
+            icons::small(ui.painter(), cr.center(), Icon::Close, pal.icon_fg);
         } else if dirty {
-            ui.painter().circle_filled(cr.center(), 4.0, fg);
+            icons::small(ui.painter(), cr.center(), Icon::Dirty, pal.icon_fg);
         }
         if cresp.clicked() || resp.middle_clicked() {
             close = Some(ti);
@@ -223,44 +236,44 @@ fn tabs_ui(wb: &mut Workbench, ui: &mut egui::Ui, gi: usize, rect: Rect, group: 
                 } else if let Some(side) = side {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
                     let top = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("tab-drop")));
-                    top.rect_filled(super::layout::half(text, side).shrink(4.0), style::RADIUS_CONTROL, pal.accent.gamma_multiply(0.18));
+                    top.rect_filled(super::layout::half(text, side).shrink(4.0), style::RADIUS_LARGE, pal.accent.gamma_multiply(0.18));
                 } else {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
                     let lx = s.tabs.get(at).map(|t| t.min.x).or(s.tabs.last().map(|t| t.max.x)).unwrap_or(s.strip.min.x + 6.0);
                     let lx = lx.clamp(s.strip.min.x + 1.0, s.strip.max.x - 1.0);
                     let top = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("tab-drop")));
                     if to != gi && !s.strip.y_range().contains(p.y) {
-                        top.rect_filled(s.group.shrink(4.0), style::RADIUS_CONTROL, pal.accent.gamma_multiply(0.12));
+                        top.rect_filled(s.group.shrink(4.0), style::RADIUS_LARGE, pal.accent.gamma_multiply(0.12));
                     }
                     top.vline(lx, egui::Rangef::new(s.strip.min.y + 6.0, s.strip.max.y - 6.0), Stroke::new(2.0_f32, pal.accent));
                 }
             }
         }
         resp.context_menu(|ui| {
-            if ui.button(crate::i18n::t("Fechar")).clicked() {
+            if style::menu_item(ui, crate::i18n::t("Fechar"), "").clicked() {
                 close = Some(ti);
                 ui.close_menu();
             }
-            if ui.button(crate::i18n::t("Fechar os outros")).clicked() {
+            if style::menu_item(ui, crate::i18n::t("Fechar os outros"), "").clicked() {
                 wb.actions.push(Action::Run("workbench.action.closeOtherEditors".into(), Some(serde_json::json!({"group": gi, "keep": ti}))));
                 ui.close_menu();
             }
-            if ui.button(crate::i18n::t("Fechar tudo")).clicked() {
+            if style::menu_item(ui, crate::i18n::t("Fechar tudo"), "").clicked() {
                 wb.actions.push(Action::Run("workbench.action.closeAllEditors".into(), None));
                 ui.close_menu();
             }
-            if ui.button(crate::i18n::t("Manter aberto")).clicked() {
+            if style::menu_item(ui, crate::i18n::t("Manter aberto"), "").clicked() {
                 pin = Some(ti);
                 ui.close_menu();
             }
             if let Tab::Doc(id) = &tab {
                 if let Some(p) = wb.docs.get(id).and_then(|d| d.path.clone()) {
                     ui.separator();
-                    if ui.button(crate::i18n::t("Copiar caminho")).clicked() {
+                    if style::menu_item(ui, crate::i18n::t("Copiar caminho"), "").clicked() {
                         ui.ctx().copy_text(p.to_string_lossy().into_owned());
                         ui.close_menu();
                     }
-                    if ui.button(crate::i18n::t("Mostrar no explorador")).clicked() {
+                    if style::menu_item(ui, crate::i18n::t("Mostrar no explorador"), "").clicked() {
                         wb.actions.push(Action::Run("workbench.files.action.showActiveFileInExplorer".into(), None));
                         ui.close_menu();
                     }
@@ -270,7 +283,7 @@ fn tabs_ui(wb: &mut Workbench, ui: &mut egui::Ui, gi: usize, rect: Rect, group: 
                 (crate::i18n::t("Dividir à direita"), "workbench.action.splitEditor"),
                 (crate::i18n::t("Dividir para baixo"), "workbench.action.splitEditorDown"),
             ] {
-                if ui.button(label).clicked() {
+                if style::menu_item(ui, label, "").clicked() {
                     wb.groups[gi].active = ti;
                     wb.active_group = gi;
                     wb.actions.push(Action::Run(cmd.into(), None));
@@ -284,7 +297,7 @@ fn tabs_ui(wb: &mut Workbench, ui: &mut egui::Ui, gi: usize, rect: Rect, group: 
         if hidden {
             for k in 0..14 {
                 let a = 1.0 - k as f32 / 14.0;
-                ui.painter().vline(edge + dir * (k as f32 + 0.5), rect.y_range(), Stroke::new(1.0_f32, pal.tabs_bg.gamma_multiply(a)));
+                ui.painter().vline(edge + dir * (k as f32 + 0.5), rect.y_range(), Stroke::new(1.0_f32, pal.strip_bg.gamma_multiply(a)));
             }
         }
     }
@@ -292,12 +305,9 @@ fn tabs_ui(wb: &mut Workbench, ui: &mut egui::Ui, gi: usize, rect: Rect, group: 
     // Group actions: split, and a menu with the rest.
     let ar = Rect::from_min_size(pos2(strip.max.x, rect.min.y), vec2(actions_w, rect.height()));
     let action = |ui: &mut egui::Ui, k: usize, icon: Icon, tip: &str| {
-        let b = Rect::from_center_size(pos2(ar.min.x + 16.0 + k as f32 * 28.0, ar.center().y), vec2(26.0, 26.0));
+        let b = Rect::from_center_size(pos2(ar.min.x + 17.0 + k as f32 * 26.0, ar.center().y - 0.5), vec2(22.0, 22.0));
         let r = ui.interact(b, egui::Id::new(("tab-action", gi, k)), Sense::click()).on_hover_text(tip).named(tip);
-        if r.hovered() {
-            ui.painter().rect_filled(b, style::RADIUS_ROW, pal.surface);
-        }
-        icons::paint(ui.painter(), b.shrink(5.5), icon, if r.hovered() { pal.fg } else { pal.desc });
+        style::tool_button(ui.painter(), b, &r, icon, &pal);
         r
     };
     if action(ui, 0, Icon::Split, crate::i18n::t("Dividir à direita (Ctrl+\\)")).clicked() {
@@ -331,7 +341,7 @@ fn tabs_ui(wb: &mut Workbench, ui: &mut egui::Ui, gi: usize, rect: Rect, group: 
                     continue;
                 }
                 let key = wb.keybindings.label_for(cmd).unwrap_or_default();
-                if ui.add(egui::Button::new(label).shortcut_text(key).frame(false)).clicked() {
+                if style::menu_item(ui, label, &key).clicked() {
                     wb.actions.push(Action::Run(cmd.into(), None));
                 }
             }
@@ -378,8 +388,8 @@ fn breadcrumbs(wb: &mut Workbench, ui: &mut egui::Ui, r: Rect, id: u64) {
         }
         parts.extend(around.into_iter().map(|s| (s.name, Some(s.kind))));
     }
-    let mut x = r.min.x + 12.0;
-    let font = FontId::proportional(12.5);
+    let mut x = r.min.x + 16.0;
+    let font = FontId::proportional(style::UI_FONT);
     let n = parts.len();
     let painter = ui.painter_at(r);
     for (i, (p, kind)) in parts.into_iter().enumerate() {
@@ -391,13 +401,10 @@ fn breadcrumbs(wb: &mut Workbench, ui: &mut egui::Ui, r: Rect, id: u64) {
         }
         let resp = ui.interact(hit.intersect(r), egui::Id::new(("crumb", id, i)), Sense::click());
         super::a11y::name(&resp, egui::WidgetType::Button, p);
-        if resp.hovered() {
-            painter.rect_filled(hit, 4.0, pal.surface);
-        }
         if let Some(k) = kind {
-            icons::paint(&painter, Rect::from_center_size(pos2(x + 7.0, r.center().y), vec2(14.0, 14.0)), k.icon(), k.color());
+            icons::paint(&painter, Rect::from_center_size(pos2(x + 7.0, r.center().y), vec2(16.0, 16.0)), k.icon(), k.color());
         }
-        let col = if i + 1 == n || resp.hovered() { pal.fg } else { pal.desc };
+        let col = if i + 1 == n || resp.hovered() { pal.crumb_focus } else { pal.crumb_fg };
         let w = g.size().x;
         painter.galley(pos2(x + icon_w, r.center().y - g.size().y / 2.0), g, col);
         x += icon_w + w + 4.0;
@@ -408,8 +415,8 @@ fn breadcrumbs(wb: &mut Workbench, ui: &mut egui::Ui, r: Rect, id: u64) {
             }
         }
         if i + 1 < n {
-            icons::paint(&painter, Rect::from_center_size(pos2(x + 5.0, r.center().y), vec2(12.0, 12.0)), Icon::ChevronRight, pal.desc);
-            x += 14.0;
+            icons::paint(&painter, Rect::from_center_size(pos2(x + 5.0, r.center().y), vec2(16.0, 16.0)), Icon::ChevronRight, pal.crumb_fg);
+            x += 13.0;
         }
     }
 }
@@ -625,7 +632,7 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
                 (crate::i18n::t("Breakpoint depois de N passagens..."), "editor.debug.action.hitBreakpoint"),
                 (crate::i18n::t("Ponto de log..."), "editor.debug.action.addLogPoint"),
             ] {
-                if ui.button(label).clicked() {
+                if style::menu_item(ui, label, "").clicked() {
                     let a = if cmd.ends_with("toggleBreakpoint") { serde_json::json!({"line": line, "doc": id}) } else { arg.clone() };
                     actions.push(Action::Run(cmd.into(), Some(a)));
                     ui.close_menu();
@@ -1831,22 +1838,22 @@ fn completion_widget(wb: &mut Workbench, ui: &mut egui::Ui, id: u64) {
     let items = cmp.items.clone();
     let mut accept: Option<usize> = None;
     egui::Area::new(egui::Id::new("suggest")).fixed_pos(pos).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
-        egui::Frame::NONE.fill(pal.widget_bg).stroke(Stroke::new(1.0_f32, pal.widget_border)).corner_radius(style::RADIUS_CONTROL).inner_margin(4).show(
+        egui::Frame::NONE.fill(pal.widget_bg).stroke(Stroke::new(1.0_f32, pal.widget_border)).corner_radius(style::RADIUS_LARGE).inner_margin(4).show(
             ui,
             |ui| {
-                ui.set_width(430.0);
+                ui.set_width(422.0);
                 ui.spacing_mut().item_spacing.y = 0.0;
-                let row = 24.0;
+                let row = 22.0;
                 let visible = 12usize;
                 let start = selected.saturating_sub(visible - 1);
                 for (k, &i) in idx.iter().enumerate().skip(start).take(visible) {
                     let it = &items[i];
-                    let (r, resp) = ui.allocate_exact_size(vec2(430.0, row), Sense::click());
+                    let (r, resp) = ui.allocate_exact_size(vec2(422.0, row), Sense::click());
                     super::a11y::name(&resp, egui::WidgetType::Button, it.label.clone());
                     if k == selected {
-                        ui.painter().rect_filled(r, style::RADIUS_ROW, pal.list_active);
+                        ui.painter().rect_filled(r, style::RADIUS_SMALL, pal.suggest_selected);
                     } else if resp.hovered() {
-                        ui.painter().rect_filled(r, style::RADIUS_ROW, pal.list_hover);
+                        ui.painter().rect_filled(r, style::RADIUS_SMALL, pal.list_hover);
                     }
                     let kind = completion_kind(it.kind);
                     icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 14.0, r.center().y), vec2(15.0, 15.0)), kind.icon(), kind.color());
@@ -1919,25 +1926,6 @@ fn signature_widget(wb: &mut Workbench, ui: &mut egui::Ui, id: u64) {
     );
 }
 
-/// A line of Markdown as plain text: links by their label, no marks, entities decoded.
-fn plain_markdown(line: &str) -> String {
-    let mut out = String::new();
-    let mut rest = line.trim_start_matches('#').trim_start_matches(|c| c == ' ' && line.starts_with('#'));
-    while let Some(i) = rest.find('[') {
-        let link = rest[i..].find("](").and_then(|m| Some((i + m, i + m + rest[i + m..].find(')')?)));
-        let Some((mid, end)) = link else { break };
-        out.push_str(rest[..i].trim_end_matches('!'));
-        out.push_str(&rest[i + 1..mid]);
-        rest = &rest[end + 1..];
-    }
-    out.push_str(rest);
-    let mut s = out.replace("**", "").replace('`', "");
-    for (from, to) in [("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&amp;", "&")] {
-        s = s.replace(from, to);
-    }
-    s
-}
-
 fn hover_widget(wb: &mut Workbench, ui: &mut egui::Ui, id: u64) {
     // Start a hover request when the mouse rested long enough.
     let delay = wb.settings.get("editor.hover.delay").as_u64().unwrap_or(300);
@@ -1955,7 +1943,14 @@ fn hover_widget(wb: &mut Workbench, ui: &mut egui::Ui, id: u64) {
                         .filter(|g| {
                             (g.range.start.0, g.range.start.1) <= (p.line, c16) && (p.line, c16) <= (g.range.end.0, g.range.end.1.max(g.range.start.1 + 1))
                         })
-                        .map(|g| format!("{} {}{}", g.message, g.source, if g.code.is_empty() { String::new() } else { format!("({})", g.code) }))
+                        .map(|g| {
+                            format!(
+                                "{} {}{}",
+                                super::markdown::escape(&g.message),
+                                g.source,
+                                if g.code.is_empty() { String::new() } else { format!("({})", g.code) }
+                            )
+                        })
                         .collect()
                 })
                 .unwrap_or_default();
@@ -1977,25 +1972,12 @@ fn hover_widget(wb: &mut Workbench, ui: &mut egui::Ui, id: u64) {
     let text = h.text.clone();
     let at = pos2(h.at.x, h.at.y + 8.0);
     egui::Area::new(egui::Id::new("hover")).fixed_pos(at).order(egui::Order::Tooltip).show(ui.ctx(), |ui| {
-        egui::Frame::NONE.fill(pal.widget_bg).stroke(Stroke::new(1.0_f32, pal.widget_border)).inner_margin(8).corner_radius(style::RADIUS_CONTROL).show(
+        egui::Frame::NONE.fill(pal.widget_bg).stroke(Stroke::new(1.0_f32, pal.widget_border)).inner_margin(8).corner_radius(style::RADIUS_LARGE).show(
             ui,
             |ui| {
                 ui.set_max_width(560.0);
                 egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
-                    let mut in_code = false;
-                    for line in text.lines().take(200) {
-                        if line.trim_start().starts_with("```") {
-                            in_code = !in_code;
-                            continue;
-                        }
-                        if in_code {
-                            ui.label(egui::RichText::new(line).monospace().color(pal.editor_fg));
-                        } else if line.starts_with("---") {
-                            ui.separator();
-                        } else {
-                            ui.label(egui::RichText::new(plain_markdown(line)).color(pal.fg));
-                        }
-                    }
+                    super::markdown::show(ui, &text, style::UI_FONT, true);
                 });
             },
         );
@@ -2014,26 +1996,37 @@ fn find_widget(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, right: f32, id
             wb.find.key = key;
         }
     }
-    let w = 420.0;
-    let pos = pos2(right - w, rect.min.y);
-    let mut next = false;
-    let mut prev = false;
-    let mut replace_one = false;
-    let mut replace_all = false;
-    let mut close = false;
-    egui::Area::new(egui::Id::new("find-widget")).fixed_pos(pos).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
-        egui::Frame::NONE.fill(pal.widget_bg).stroke(Stroke::new(1.0_f32, pal.widget_border)).inner_margin(egui::Margin::symmetric(6, 4)).show(ui, |ui| {
-            ui.set_width(w - 12.0);
+    let w = 419.0f32.min(rect.width() - 12.0);
+    let pos = pos2(right - w - 14.0, rect.min.y);
+    let (mut next, mut prev, mut close) = (false, false, false);
+    let (mut replace_one, mut replace_all) = (false, false);
+    let tool = |ui: &mut egui::Ui, icon: Icon, tip: &'static str| {
+        let (r, resp) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::click());
+        let resp = resp.on_hover_text(tip).named(tip);
+        style::tool_button(ui.painter(), r, &resp, icon, &style::of(ui.ctx()));
+        resp.clicked()
+    };
+    let area = egui::Area::new(egui::Id::new("find-widget")).fixed_pos(pos).order(egui::Order::Foreground);
+    area.show(ui.ctx(), |ui| {
+        let round = egui::CornerRadius { nw: 0, ne: 0, sw: style::RADIUS_LARGE, se: style::RADIUS_LARGE };
+        let frame = egui::Frame::NONE.fill(pal.widget_bg).stroke(Stroke::new(1.0_f32, pal.widget_border)).corner_radius(round);
+        frame.shadow(ui.style().visuals.popup_shadow).inner_margin(egui::Margin { left: 20, right: 4, top: 4, bottom: 4 }).show(ui, |ui| {
+            ui.set_width(w - 24.0);
+            ui.spacing_mut().item_spacing = vec2(3.0, 4.0);
+            let field = (w - 24.0 - 72.0 - 3.0 * 25.0 - 6.0).max(90.0);
             ui.horizontal(|ui| {
-                let arrow = if wb.find.replace_visible { "⌄" } else { "›" };
-                if ui.add(egui::Button::new(arrow).frame(false)).on_hover_text(crate::i18n::t("Mostrar substituir")).clicked() {
-                    wb.find.replace_visible = !wb.find.replace_visible;
-                }
-                let te = ui.add(
-                    egui::TextEdit::singleline(&mut wb.find.opts.query)
-                        .hint_text(egui::RichText::new(crate::i18n::t("Localizar")).color(pal.desc))
-                        .desired_width(170.0)
-                        .id(egui::Id::new("find-input")),
+                let o = &mut wb.find.opts;
+                let te = style::input(
+                    ui,
+                    &mut o.query,
+                    crate::i18n::t("Localizar"),
+                    egui::Id::new("find-input"),
+                    field,
+                    &mut [
+                        (Icon::CaseSensitive, crate::i18n::t("Diferenciar maiúsculas"), &mut o.match_case),
+                        (Icon::WholeWord, crate::i18n::t("Palavra inteira"), &mut o.whole_word),
+                        (Icon::Regex, crate::i18n::t("Expressão regular"), &mut o.regex),
+                    ],
                 );
                 if wb.find.focus_request {
                     te.request_focus();
@@ -2041,65 +2034,44 @@ fn find_widget(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, right: f32, id
                 }
                 wb.find.input_focused = te.has_focus();
                 if te.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
-                    if ui.input(|i| i.modifiers.shift) {
-                        prev = true;
-                    } else {
-                        next = true;
-                    }
+                    let back = ui.input(|i| i.modifiers.shift);
+                    (prev, next) = (back, !back);
                     te.request_focus();
                 }
-                for (label, val, tip) in [
-                    ("Aa", 0, crate::i18n::t("Diferenciar maiúsculas")),
-                    ("ab", 1, crate::i18n::t("Palavra inteira")),
-                    (".*", 2, crate::i18n::t("Expressão regular")),
-                ] {
-                    let on = match val {
-                        0 => &mut wb.find.opts.match_case,
-                        1 => &mut wb.find.opts.whole_word,
-                        _ => &mut wb.find.opts.regex,
-                    };
-                    let b = egui::Button::new(egui::RichText::new(label).size(11.5))
-                        .fill(if *on { pal.button_bg.gamma_multiply(0.6) } else { Color32::TRANSPARENT })
-                        .min_size(vec2(22.0, 20.0));
-                    if ui.add(b).on_hover_text(tip).clicked() {
-                        *on = !*on;
-                    }
-                }
-                let count = if wb.find.opts.query.is_empty() || wb.find.matches.is_empty() {
+                let none = wb.find.matches.is_empty();
+                let count = if none {
                     crate::i18n::t("Nenhum resultado").to_string()
                 } else {
                     crate::tf!("{} de {}", "{} of {}", wb.find.current.map(|c| c + 1).unwrap_or(0), wb.find.matches.len())
                 };
-                ui.label(egui::RichText::new(count).size(11.5).color(if wb.find.matches.is_empty() && !wb.find.opts.query.is_empty() {
-                    pal.error
-                } else {
-                    pal.desc
-                }));
-                if ui.add(egui::Button::new("↑").frame(false)).on_hover_text(crate::i18n::t("Anterior (Shift+Enter)")).clicked() {
-                    prev = true;
-                }
-                if ui.add(egui::Button::new("↓").frame(false)).on_hover_text(crate::i18n::t("Próximo (Enter)")).clicked() {
-                    next = true;
-                }
-                if ui.add(egui::Button::new("✕").frame(false)).on_hover_text(crate::i18n::t("Fechar (Esc)")).clicked() {
-                    close = true;
-                }
+                let color = if none && !wb.find.opts.query.is_empty() { pal.error } else { pal.fg };
+                let (c, _) = ui.allocate_exact_size(vec2(69.0, 22.0), Sense::hover());
+                let mut job = egui::text::LayoutJob::simple(count, FontId::proportional(12.0), color, 69.0);
+                job.wrap.max_rows = 2;
+                let g = ui.painter().layout_job(job);
+                ui.painter().galley(pos2(c.min.x + 2.0, c.center().y - g.size().y / 2.0), g, color);
+                prev |= tool(ui, Icon::ArrowUp, crate::i18n::t("Anterior (Shift+Enter)"));
+                next |= tool(ui, Icon::ArrowDown, crate::i18n::t("Próximo (Enter)"));
+                close = tool(ui, Icon::Close, crate::i18n::t("Fechar (Esc)"));
             });
             if wb.find.replace_visible {
                 ui.horizontal(|ui| {
-                    ui.add_space(18.0);
-                    ui.add(
-                        egui::TextEdit::singleline(&mut wb.find.replace)
-                            .hint_text(egui::RichText::new(crate::i18n::t("Substituir")).color(pal.desc))
-                            .desired_width(170.0),
-                    );
-                    if ui.button(crate::i18n::t("Substituir")).clicked() {
-                        replace_one = true;
-                    }
-                    if ui.button(crate::i18n::t("Tudo")).on_hover_text(crate::i18n::t("Substituir tudo")).clicked() {
-                        replace_all = true;
-                    }
+                    style::input(ui, &mut wb.find.replace, crate::i18n::t("Substituir"), egui::Id::new("find-replace"), field, &mut []);
+                    replace_one = tool(ui, Icon::Replace, crate::i18n::t("Substituir"));
+                    replace_all = tool(ui, Icon::ReplaceAll, crate::i18n::t("Substituir tudo"));
                 });
+            }
+            // The arrow beside the fields is as tall as they are.
+            let tip = crate::i18n::t("Mostrar substituir");
+            let m = ui.min_rect();
+            let b = Rect::from_min_max(pos2(m.min.x - 18.0, m.min.y), pos2(m.min.x - 2.0, m.max.y));
+            let resp = ui.interact(b, egui::Id::new("find-toggle-replace"), Sense::click()).on_hover_text(tip).named(tip);
+            if resp.hovered() || resp.has_focus() {
+                ui.painter().rect_filled(b, style::RADIUS_SMALL, pal.surface);
+            }
+            icons::small(ui.painter(), b.center(), if wb.find.replace_visible { Icon::ChevronDown } else { Icon::ChevronRight }, pal.icon_fg);
+            if resp.clicked() {
+                wb.find.replace_visible = !wb.find.replace_visible;
             }
         });
     });
@@ -2221,16 +2193,5 @@ mod snippet_tests {
         };
         accept_completion(&mut doc, &item, Position::new(0, 3), 4);
         assert_eq!(doc.ed.model.text(), "{ \"nome\": 1 }\n");
-    }
-
-    #[test]
-    fn markdown_of_a_hover_reads_as_text() {
-        for (md, text) in [
-            ("### Título **forte**", "Título forte"),
-            ("veja [MDN](https://x.y/a) e `Vec&lt;T&gt;`", "veja MDN e Vec<T>"),
-            ("a[0] = 1 &amp;&amp; b", "a[0] = 1 && b"),
-        ] {
-            assert_eq!(plain_markdown(md), text);
-        }
     }
 }

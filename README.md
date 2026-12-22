@@ -6,7 +6,7 @@
 <p align="center"><b>Editor de código nativo, feito em Rust.</b><br>Abre pastas, entende o seu código, depura e usa Git. Sem Electron, sem conta.</p>
 
 <p align="center">
-<a href="https://github.com/OpenWorld-lab/Open-RustIDE/releases/tag/v0.3.0"><img src="https://img.shields.io/badge/baixar-v0.3.0-1d4ed8" alt="Baixar a versão 0.3.0"></a>
+<a href="https://github.com/OpenWorld-lab/Open-RustIDE/releases/latest/download/open-rustide-windows-x64.exe"><img src="https://img.shields.io/github/v/release/OpenWorld-lab/Open-RustIDE?label=baixar%20para%20Windows&color=1d4ed8" alt="Baixar a versão mais nova para Windows"></a>
 <a href="https://github.com/OpenWorld-lab/Open-RustIDE/actions/workflows/ci.yml"><img src="https://github.com/OpenWorld-lab/Open-RustIDE/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/licen%C3%A7a-MIT-blue" alt="Licença MIT"></a>
 </p>
@@ -15,7 +15,7 @@
 
 ![O editor com o próprio código do Open RustIDE aberto](docs/imagens/open-rustide.png)
 
-> **Em desenvolvimento.** A 0.3.0 é uma prévia: já dá para usar, e ainda falta bastante coisa. O que vem depois está no [roteiro](docs/ROADMAP.md).
+> **Em desenvolvimento.** Já dá para usar, e ainda falta bastante coisa. O que vem depois está no [roteiro](docs/ROADMAP.md).
 
 ## O que já funciona
 
@@ -25,36 +25,33 @@
 - **Depuração:** breakpoints, pilha de chamadas, variáveis e console, pelo protocolo DAP.
 - **Git:** ver, preparar e descartar mudanças, commit, branches, pull e push, comparação lado a lado e histórico.
 - **Terminal integrado,** que se divide em painéis. Ctrl+clique abre endereços e `arquivo:linha`.
-- **Extensões:** busca e instala do [Open VSX](https://open-vsx.org). Temas, linguagens e parte da API do VS Code já funcionam. O código delas roda em Node.js, num processo separado; sem o Node, o resto do editor funciona igual.
+- **Extensões:** busca e instala do [Open VSX](https://open-vsx.org), com logo, nota, downloads e a página de cada uma. Temas, linguagens e parte da API do VS Code já funcionam. O código delas roda em Node.js, num processo separado; sem o Node, o resto do editor funciona igual.
 - **Rattle:** suporte nativo à linguagem verificada Rattle (`.rt`) e às provas em AnTT (`.antt`), com verificação pelo Bazel. Veja o [exemplo](docs/exemplos/rattle).
-- **Do seu jeito:** `settings.json`, `keybindings.json`, `launch.json` e `tasks.json`, perfis, temas claros e escuros, e interface em português ou inglês.
-
-Esta lista é do código atual. O que entrou depois da 0.3.0 está em "Próxima versão", nas [novidades](CHANGELOG.md).
+- **Do seu jeito:** `settings.json`, `keybindings.json`, `launch.json` e `tasks.json`, perfis, e interface em português ou inglês. O visual segue as medidas e os temas do VS Code (**Dark 2026**, **Light 2026** e **Modern**), e os temas **Open World** continuam na lista.
 
 ## Telas
 
-| Depuração | Mudanças do Git |
+| Extensões | Configurações |
 | --- | --- |
-| ![Programa em Python parado num breakpoint](docs/imagens/depurar.png) | ![Comparação lado a lado de um arquivo alterado](docs/imagens/diff.png) |
+| ![Página de uma extensão, com logo, nota e descrição](docs/imagens/loja.png) | ![Configurações com o índice ao lado](docs/imagens/configuracoes.png) |
 
-| Rattle | Boas-vindas |
+| Tema claro | Boas-vindas |
 | --- | --- |
-| ![Um contador verificado, escrito em Rattle](docs/imagens/rattle.png) | ![Tela de boas-vindas](docs/imagens/boas-vindas.png) |
+| ![O editor no tema claro](docs/imagens/claro.png) | ![Tela de boas-vindas](docs/imagens/boas-vindas.png) |
 
 ## Instalar
 
-Baixe o arquivo do seu sistema na [página da versão](https://github.com/OpenWorld-lab/Open-RustIDE/releases/tag/v0.3.0):
-
 | Sistema | Arquivo |
 | --- | --- |
-| **Windows 10 e 11** (64 bits) | [`open-rustide-0.3.0-windows-x64.exe`](https://github.com/OpenWorld-lab/Open-RustIDE/releases/download/v0.3.0/open-rustide-0.3.0-windows-x64.exe) |
-| **Linux** (64 bits) | [`open-rustide-0.3.0-linux-x64`](https://github.com/OpenWorld-lab/Open-RustIDE/releases/download/v0.3.0/open-rustide-0.3.0-linux-x64) |
-| **macOS** (Apple Silicon) | [`open-rustide-0.3.0-macos-arm64`](https://github.com/OpenWorld-lab/Open-RustIDE/releases/download/v0.3.0/open-rustide-0.3.0-macos-arm64) |
+| **Windows 10 e 11** (64 bits) | [**Baixar o .exe**](https://github.com/OpenWorld-lab/Open-RustIDE/releases/latest/download/open-rustide-windows-x64.exe) |
+| **Linux** (64 bits) | [Baixar para Linux](https://github.com/OpenWorld-lab/Open-RustIDE/releases/latest/download/open-rustide-linux-x64) |
+| **macOS** (Apple Silicon e Intel) | `open-rustide-macos.app.zip`, na [página da versão](https://github.com/OpenWorld-lab/Open-RustIDE/releases/latest) |
 
 - **Windows:** é só abrir. Os arquivos ainda não são assinados, então o Windows pode avisar "editor desconhecido": clique em **Mais informações** e **Executar assim mesmo**. Para pôr no menu Iniciar, aperte Ctrl+Shift+P e escolha **Open RustIDE: instalar neste computador**. Não pede administrador.
-- **Linux e macOS:** rode `chmod +x` no arquivo antes de abrir. No macOS, libere em **Ajustes do Sistema › Privacidade e Segurança**.
+- **Linux:** rode `chmod +x` no arquivo antes de abrir.
+- **macOS:** descompacte e abra o app. Se ele for bloqueado, libere em **Ajustes do Sistema › Privacidade e Segurança**. O arquivo do macOS entra na página um pouco depois dos outros.
 
-O editor avisa quando sai uma versão nova. As somas para conferir os downloads estão no `SHA256SUMS.txt` da mesma página.
+**Você baixa uma vez só.** Cada mudança publicada aqui vira uma versão nova, e o app se atualiza sozinho: confere ao abrir e a cada 30 minutos, baixa em segundo plano, confere o arquivo (SHA-256) e usa a versão nova na próxima vez que abrir. Se preferir decidir, desligue `update.auto` nas configurações.
 
 ## Compilar
 
@@ -80,7 +77,7 @@ Um workspace Rust em que só o crate da raiz conhece a interface, feita com [egu
 | `rustide-git` | Git |
 | `rustide-terminal` | terminal |
 | `rustide-extensions` | temas, manifestos e instalação de extensões |
-| `rustide-update` | aviso e instalação de versões novas |
+| `rustide-update` | atualização do app |
 | `rustide-protocol-tests` | servidores de teste dos protocolos |
 | `extension-host/` | o processo em Node.js que roda o código das extensões |
 

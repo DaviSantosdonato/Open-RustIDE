@@ -25,6 +25,31 @@ pub fn install_dir() -> PathBuf {
     }
 }
 
+/// Where this process's executable was when it started. Asked once: after an update swaps the
+/// file, some systems answer with the old one's new name.
+pub fn exe_path() -> Option<PathBuf> {
+    static EXE: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    EXE.get_or_init(|| std::env::current_exe().ok()).clone()
+}
+
+/// Whether updates may replace this executable by themselves: not a developer's build, which
+/// lives in cargo's `target`.
+pub fn updates_itself() -> bool {
+    let Some(exe) = exe_path() else { return false };
+    let parts: Vec<_> = exe.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+    !parts.windows(2).any(|w| w[0] == "target" && (w[1] == "release" || w[1] == "debug"))
+}
+
+/// The version Installed apps shows, after an update swapped the installed copy.
+pub fn note_version(version: &str) {
+    #[cfg(windows)]
+    if is_installed() {
+        let _ = hidden(std::process::Command::new("reg").args(["add", UNINSTALL_KEY, "/v", "DisplayVersion", "/t", "REG_SZ", "/d", version, "/f"])).status();
+    }
+    #[cfg(not(windows))]
+    let _ = version;
+}
+
 pub fn installed_exe() -> PathBuf {
     install_dir().join(if cfg!(windows) { "open-rustide.exe" } else { "open-rustide" })
 }
@@ -32,7 +57,7 @@ pub fn installed_exe() -> PathBuf {
 /// Whether this process runs the installed copy.
 pub fn is_installed() -> bool {
     let canon = |p: &Path| std::fs::canonicalize(p).ok();
-    match (std::env::current_exe().ok().and_then(|p| canon(&p)), canon(&installed_exe())) {
+    match (exe_path().and_then(|p| canon(&p)), canon(&installed_exe())) {
         (Some(a), Some(b)) => a == b,
         _ => false,
     }
@@ -48,7 +73,7 @@ pub struct Options {
 
 /// Installs this executable and returns where it went.
 pub fn install(opts: Options) -> Result<PathBuf, String> {
-    let src = std::env::current_exe().map_err(|e| e.to_string())?;
+    let src = exe_path().ok_or("Não deu para achar o executável")?;
     let dest = installed_exe();
     copy_in(&src, &dest, Duration::from_secs(60))?;
     if opts.shortcuts {

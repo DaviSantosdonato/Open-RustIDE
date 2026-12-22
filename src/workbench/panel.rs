@@ -17,56 +17,57 @@ pub fn show(wb: &mut Workbench, ui: &mut egui::Ui) {
     let pal = wb.pal.clone();
     let rect = ui.max_rect();
     ui.painter().rect_filled(rect, 0.0, pal.panel_bg);
-    let title_h = 40.0;
-    let tr = Rect::from_min_size(rect.min, vec2(rect.width(), title_h));
-    let mut x = tr.min.x + 8.0;
+    let tr = Rect::from_min_size(rect.min, vec2(rect.width(), style::PART_TITLE_HEIGHT));
+    style::tab_strip(ui.painter(), tr, &pal);
+    let mut x = tr.min.x;
+    let cy = tr.center().y - 0.5;
     let problems = wb.problems.values().map(|v| v.len()).sum::<usize>();
-    for (view, label) in [
+    let tabs = [
         (PanelView::Problems, crate::i18n::t("Problemas")),
         (PanelView::Output, crate::i18n::t("Saída")),
         (PanelView::DebugConsole, crate::i18n::t("Console de depuração")),
         (PanelView::Terminal, "Terminal"),
-    ] {
-        let active = wb.panel_view == view;
-        let font = if active { style::semibold(12.5) } else { FontId::proportional(12.5) };
-        let g = ui.painter().layout_no_wrap(label.into(), font.clone(), pal.fg);
-        let extra = if view == PanelView::Problems && problems > 0 { 26.0 } else { 0.0 };
-        let r = Rect::from_min_size(pos2(x, tr.min.y + 7.0), vec2(g.size().x + 22.0 + extra, title_h - 14.0));
+    ];
+    let current = tabs.iter().position(|(v, _)| *v == wb.panel_view).unwrap_or(0);
+    for (i, (view, label)) in tabs.into_iter().enumerate() {
+        let active = i == current;
+        let count = if view == PanelView::Problems && problems > 0 { problems.to_string() } else { String::new() };
+        let g = ui.painter().layout_no_wrap(label.into(), style::semibold(style::LABEL_FONT), pal.desc);
+        let extra = if count.is_empty() { 0.0 } else { 12.0 + (count.len() as f32 * 6.0).max(12.0) };
+        let r = Rect::from_min_size(pos2(x, tr.min.y), vec2((g.size().x + 32.0 + extra).round(), tr.height()));
         let resp = ui.interact(r, egui::Id::new(("panel-tab", label)), Sense::click());
         super::a11y::name(&resp, egui::WidgetType::SelectableLabel, label);
         if active {
-            ui.painter().rect_filled(r, style::RADIUS_BUTTON, pal.tab_active_bg);
+            style::connected_tab(ui.painter(), tr, r, pal.panel_bg, &pal);
         } else if resp.hovered() {
-            ui.painter().rect_filled(r, style::RADIUS_BUTTON, pal.list_hover.gamma_multiply(0.7));
+            ui.painter().rect_filled(r.shrink2(vec2(2.0, 4.0)), style::RADIUS_SMALL, pal.fg.gamma_multiply(0.06));
+        }
+        if !active && i > 0 && current + 1 != i {
+            ui.painter().vline(r.min.x.round() + 0.5, egui::Rangef::new(cy - 8.0, cy + 8.0), Stroke::new(1.0_f32, pal.tab_divider));
         }
         let col = if active || resp.hovered() { pal.panel_title_active } else { pal.desc };
-        ui.painter().text(pos2(r.min.x + 11.0, r.center().y), Align2::LEFT_CENTER, label, font, col);
-        if extra > 0.0 {
-            let b = Rect::from_center_size(pos2(r.max.x - 18.0, r.center().y), vec2(20.0, 16.0));
-            ui.painter().rect_filled(b, 8.0, pal.accent);
-            ui.painter().text(b.center(), Align2::CENTER_CENTER, problems.to_string(), style::semibold(10.0), pal.badge_fg);
+        ui.painter().galley_with_override_text_color(pos2(r.min.x + 16.0, cy - g.size().y / 2.0), g, col);
+        if !count.is_empty() {
+            style::count(ui.painter(), pos2(r.max.x - 10.0, cy), &count, pal.count_bg, pal.count_fg);
         }
         if resp.clicked() {
             wb.panel_view = view;
         }
-        x = r.max.x + 4.0;
+        x = r.max.x;
     }
     // Panel actions (right side).
     let mut slot = 0.0;
     let mut action = |ui: &mut egui::Ui, icon: Icon, tip: &str| -> bool {
-        let b = Rect::from_center_size(pos2(tr.max.x - 22.0 - slot * 30.0, tr.center().y), vec2(26.0, 26.0));
+        let b = Rect::from_center_size(pos2(tr.max.x - 17.0 - slot * 26.0, cy), vec2(22.0, 22.0));
         slot += 1.0;
         let r = ui.interact(b, egui::Id::new(("panel-action", tip)), Sense::click()).on_hover_text(tip).named(tip);
-        if r.hovered() {
-            ui.painter().rect_filled(b, style::RADIUS_ROW, pal.surface);
-        }
-        icons::paint(ui.painter(), b.shrink(6.0), icon, if r.hovered() { pal.fg } else { pal.desc });
+        style::tool_button(ui.painter(), b, &r, icon, &pal);
         r.clicked()
     };
     if action(ui, Icon::Close, crate::i18n::t("Esconder painel")) {
         wb.panel_visible = false;
     }
-    if action(ui, Icon::Maximize, crate::i18n::t("Maximizar painel")) {
+    if action(ui, if wb.panel_maximized { Icon::Restore } else { Icon::Maximize }, crate::i18n::t("Maximizar painel")) {
         wb.panel_maximized = !wb.panel_maximized;
     }
     if wb.panel_view == PanelView::Terminal {
@@ -80,7 +81,7 @@ pub fn show(wb: &mut Workbench, ui: &mut egui::Ui) {
             wb.actions.push(Action::Run("workbench.action.terminal.split".into(), None));
         }
     }
-    if (wb.panel_view == PanelView::Output || wb.panel_view == PanelView::DebugConsole) && action(ui, Icon::Trash, crate::i18n::t("Limpar")) {
+    if (wb.panel_view == PanelView::Output || wb.panel_view == PanelView::DebugConsole) && action(ui, Icon::ClearAll, crate::i18n::t("Limpar")) {
         if wb.panel_view == PanelView::Output {
             let ch = wb.output_channel.clone();
             wb.output.retain(|(c, _)| *c != ch);
@@ -115,14 +116,13 @@ fn problems_view(wb: &mut Workbench, ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
         for (path, diags) in &wb.problems {
             let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), style::LIST_ROW_HEIGHT), Sense::hover());
-            icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 14.0, r.center().y), vec2(14.0, 14.0)), Icon::ChevronDown, pal.fg);
+            icons::small(ui.painter(), pos2(r.min.x + 16.0, r.center().y), Icon::ChevronDown, pal.icon_fg);
             let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            let nr = ui.painter().text(pos2(r.min.x + 26.0, r.center().y), Align2::LEFT_CENTER, &name, FontId::proportional(style::UI_FONT), pal.fg);
+            icons::file_icon(ui.painter(), pos2(r.min.x + 34.0, r.center().y), &name, 16.0);
+            let nr = ui.painter().text(pos2(r.min.x + 48.0, r.center().y), Align2::LEFT_CENTER, &name, FontId::proportional(style::UI_FONT), pal.fg);
             let dir = path.parent().map(|p| root.as_ref().and_then(|f| p.strip_prefix(f).ok()).unwrap_or(p).to_string_lossy().into_owned()).unwrap_or_default();
-            let dr = ui.painter().text(pos2(nr.max.x + 6.0, r.center().y), Align2::LEFT_CENTER, dir, FontId::proportional(12.0), pal.desc);
-            let b = Rect::from_center_size(pos2(dr.max.x + 16.0, r.center().y), vec2(20.0, 16.0));
-            ui.painter().rect_filled(b, 8.0, pal.badge_bg);
-            ui.painter().text(b.center(), Align2::CENTER_CENTER, diags.len().to_string(), FontId::proportional(10.5), pal.badge_fg);
+            ui.painter().text(pos2(nr.max.x + 6.0, r.center().y), Align2::LEFT_CENTER, dir, FontId::proportional(12.0), pal.desc);
+            style::count(ui.painter(), pos2(r.max.x - 12.0, r.center().y), &diags.len().to_string(), pal.count_bg, pal.count_fg);
             let mut sorted = diags.clone();
             sorted.sort_by_key(|d| (d.severity, d.range.start.0));
             for d in sorted {
@@ -136,7 +136,7 @@ fn problems_view(wb: &mut Workbench, ui: &mut egui::Ui) {
                     rustide_lsp::Severity::Warning => (Icon::Warning, pal.warning),
                     _ => (Icon::Info, pal.info),
                 };
-                icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 40.0, r.center().y), vec2(14.0, 14.0)), icon, col);
+                icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 40.0, r.center().y), vec2(16.0, 16.0)), icon, col);
                 let msg = d.message.lines().next().unwrap_or("").to_string();
                 let mr = ui.painter().text(pos2(r.min.x + 54.0, r.center().y), Align2::LEFT_CENTER, msg, FontId::proportional(style::UI_FONT), pal.fg);
                 let src = format!(
@@ -296,6 +296,17 @@ impl Workbench {
     }
 }
 
+/// Shells set their own path as the title: only the program's name is shown.
+fn short_title(t: &str) -> &str {
+    let t = t.trim();
+    let program = t.len() > 4 && t.is_char_boundary(t.len() - 4) && t[t.len() - 4..].eq_ignore_ascii_case(".exe");
+    if !program {
+        return t;
+    }
+    let name = t.rsplit(['/', '\\']).next().unwrap_or(t);
+    &name[..name.len() - 4]
+}
+
 fn terminal_view(wb: &mut Workbench, ui: &mut egui::Ui, body: Rect, title: Rect) {
     let pal = wb.pal.clone();
     if wb.terminals.is_empty() {
@@ -338,15 +349,16 @@ fn terminal_view(wb: &mut Workbench, ui: &mut egui::Ui, body: Rect, title: Rect)
             } else if resp.hovered() {
                 style::row_fill(ui.painter(), r, pal.list_hover);
             }
-            let t: String = wb.terminals[i].title.chars().take(20).collect();
-            ui.painter().text(pos2(r.min.x + 10.0 + indent, r.center().y), Align2::LEFT_CENTER, format!("› {t}"), FontId::proportional(12.5), pal.fg);
+            let t: String = short_title(&wb.terminals[i].title).chars().take(18).collect();
+            ui.painter().text(pos2(r.min.x + 32.0 + indent, r.center().y), Align2::LEFT_CENTER, t, FontId::proportional(style::UI_FONT), pal.fg);
+            icons::small(ui.painter(), pos2(r.min.x + 18.0 + indent, r.center().y), Icon::Terminal, pal.icon_fg);
             if resp.clicked() {
                 wb.active_terminal = i;
                 wb.terminal_focus_request = true;
             }
         }
     } else {
-        let t = wb.terminals[wb.active_terminal].title.clone();
+        let t = short_title(&wb.terminals[wb.active_terminal].title).to_string();
         ui.painter().text(pos2(title.max.x - 170.0, title.center().y), Align2::RIGHT_CENTER, t, FontId::proportional(12.0), pal.desc);
     }
     let whole = Rect::from_min_max(body.min, pos2(body.max.x - list_w, body.max.y));

@@ -18,7 +18,9 @@ mod file_icons_gen;
 pub mod icons;
 pub mod layout;
 pub mod lsp;
+pub mod markdown;
 pub mod marketplace;
+mod media;
 pub mod outline;
 pub mod panel;
 pub mod profiles;
@@ -180,6 +182,8 @@ pub struct Workbench {
     pub shown_group: usize,
     pub closed: Vec<PathBuf>,
     pub sidebar_visible: bool,
+    /// The activity bar and side bar of this frame, outlined together as one card.
+    pub side_card: Option<egui::Rect>,
     pub view: View,
     pub sidebar_width: f32,
     pub panel_visible: bool,
@@ -282,6 +286,13 @@ pub struct Workbench {
     /// Folders opened before, most recent first.
     pub recent: Vec<PathBuf>,
     pub problems: BTreeMap<PathBuf, Vec<rustide_lsp::Diagnostic>>,
+    /// Open sections of the Extensions view: installed, popular, search results.
+    pub ext_sections: [bool; 3],
+    pub history_open: bool,
+    /// Section of the settings editor being shown; empty for all.
+    pub settings_group: String,
+    /// Tab of the extension page: details or features.
+    pub ext_features: bool,
     pub explorer_open_editors: bool,
     pub explorer_outline: bool,
     pub explorer_timeline: bool,
@@ -339,6 +350,7 @@ impl Workbench {
             shown_group: 0,
             closed: Vec::new(),
             sidebar_visible: true,
+            side_card: None,
             view: View::Explorer,
             sidebar_width: 320.0,
             panel_visible: false,
@@ -423,8 +435,12 @@ impl Workbench {
             zen: false,
             recent: recent_folders(),
             problems: BTreeMap::new(),
-            explorer_open_editors: true,
-            explorer_outline: true,
+            ext_sections: [true; 3],
+            history_open: true,
+            settings_group: String::new(),
+            ext_features: false,
+            explorer_open_editors: false,
+            explorer_outline: false,
             explorer_timeline: false,
             outline_cache: (0, u64::MAX, Vec::new()),
             timeline_cache: (None, String::new(), Vec::new()),
@@ -534,8 +550,8 @@ impl Workbench {
             }
             "simbolos" => self.open_quick("@"),
             "configuracoes" => self.show_tab(Tab::Settings, false),
-            "claro" => self.scene_theme = Some("Open World Claro".into()),
-            "editor" => self.explorer_timeline = true,
+            "claro" => self.scene_theme = Some("Light 2026".into()),
+            "editor" => {}
             "painel" => {
                 self.panel_visible = false;
                 self.shot_wait_web = Some(Instant::now());
@@ -576,7 +592,14 @@ impl Workbench {
             "loja" => {
                 self.view = View::Extensions;
                 self.ext_query = "prettier".into();
+                self.panel_visible = false;
+                self.show_tab(Tab::Extension("esbenp.prettier-vscode".into()), false);
                 self.shot_wait_market = Some(Instant::now());
+            }
+            "localizar" => {
+                self.panel_visible = false;
+                self.actions.push(Action::Run("editor.action.startFindReplaceAction".into(), None));
+                self.find.opts.query = "folder".into();
             }
             // Waits for an extension to register a command, runs it, and shows its output.
             "extensoes" => {
@@ -630,6 +653,7 @@ impl Workbench {
         }
         let theme_name = self.scene_theme.clone().unwrap_or_else(|| self.settings.string("workbench.colorTheme"));
         self.set_theme(&theme_name);
+        icons::set_file_icons(&self.settings.string("workbench.iconTheme"));
         self.font_size = self.settings.f32("editor.fontSize", 14.0).clamp(6.0, 100.0);
         self.line_height = self.settings.line_height(self.font_size);
         self.zoom_level = self.settings.f32("window.zoomLevel", 0.0);
@@ -669,7 +693,7 @@ impl Workbench {
     }
 
     pub fn theme_labels(&self) -> Vec<(String, Option<(PathBuf, String)>)> {
-        let mut v = vec![("Open World Escuro".to_string(), None), ("Open World Claro".to_string(), None), ("Open World Meia-noite".to_string(), None)];
+        let mut v: Vec<(String, Option<(PathBuf, String)>)> = rustide_extensions::theme::BUILTIN.iter().map(|n| (n.to_string(), None)).collect();
         for e in &self.extensions {
             for t in &e.themes {
                 v.push((t.label.clone(), Some((t.path.clone(), t.ui_theme.clone()))));
@@ -679,21 +703,14 @@ impl Workbench {
     }
 
     pub fn set_theme(&mut self, name: &str) {
-        let theme = match name {
-            "Open World Meia-noite" => Theme::default_midnight(),
-            "Open World Claro" | "Light 2026" | "Light Modern" | "Default Light Modern" => Theme::default_light(),
-            "Open World Escuro" | "Dark 2026" | "Dark Modern" | "Default Dark Modern" | "" => Theme::default_dark(),
-            other => match self.theme_labels().into_iter().find(|(l, _)| l == other) {
-                Some((label, Some((path, ui)))) => match Theme::load_file(&path, &label, &ui) {
-                    Ok(t) => t,
-                    Err(e) => {
-                        self.notify(Severity::Error, &crate::tf!("Não deu para carregar o tema {label}: {e}", "Couldn't load theme {label}: {e}"));
-                        Theme::default_dark()
-                    }
-                },
-                _ => Theme::default_dark(),
-            },
-        };
+        let default = || Theme::builtin("").expect("the default theme ships with the app");
+        let theme = Theme::builtin(name).unwrap_or_else(|| match self.theme_labels().into_iter().find(|(l, _)| l == name) {
+            Some((label, Some((path, ui)))) => Theme::load_file(&path, &label, &ui).unwrap_or_else(|e| {
+                self.notify(Severity::Error, &crate::tf!("Não deu para carregar o tema {label}: {e}", "Couldn't load theme {label}: {e}"));
+                default()
+            }),
+            _ => default(),
+        });
         self.pal = Palette::from_theme(&theme);
         self.theme = theme;
         let dark = self.theme.dark;
@@ -707,47 +724,47 @@ impl Workbench {
         let p = &self.pal;
         let mut v = if p.dark { egui::Visuals::dark() } else { egui::Visuals::light() };
         v.panel_fill = p.sidebar_bg;
-        v.window_fill = p.widget_bg;
-        v.window_stroke = egui::Stroke::new(1.0_f32, p.widget_border);
+        v.window_fill = p.menu_bg;
+        v.window_stroke = egui::Stroke::new(1.0_f32, p.menu_border);
         v.extreme_bg_color = p.input_bg;
         v.override_text_color = Some(p.fg);
         v.selection.bg_fill = p.selection;
         v.selection.stroke = egui::Stroke::new(1.0_f32, p.fg);
-        v.hyperlink_color = p.list_highlight;
-        v.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0_f32, p.widget_border);
-        v.widgets.inactive.weak_bg_fill = p.surface;
+        v.hyperlink_color = p.link;
+        v.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0_f32, p.menu_sep);
+        v.widgets.inactive.weak_bg_fill = p.button2_bg;
         v.widgets.inactive.bg_fill = p.input_bg;
-        v.widgets.inactive.bg_stroke = egui::Stroke::new(1.0_f32, p.card_border);
+        v.widgets.inactive.bg_stroke = egui::Stroke::new(1.0_f32, p.input_border);
         v.widgets.inactive.fg_stroke = egui::Stroke::new(1.0_f32, p.fg);
         v.widgets.hovered.weak_bg_fill = p.list_hover;
         v.widgets.hovered.bg_fill = p.list_hover;
-        v.widgets.hovered.bg_stroke = egui::Stroke::new(1.0_f32, p.card_border);
+        v.widgets.hovered.bg_stroke = egui::Stroke::new(1.0_f32, p.input_border);
         v.widgets.active.weak_bg_fill = p.accent_subtle;
         v.widgets.active.bg_fill = p.accent_subtle;
         v.widgets.open.weak_bg_fill = p.surface;
         v.widgets.noninteractive.bg_fill = p.widget_bg;
         v.widgets.noninteractive.weak_bg_fill = p.editor_bg;
         v.faint_bg_color = p.surface;
-        v.text_cursor.stroke = egui::Stroke::new(2.0_f32, p.accent);
-        v.selection.bg_fill = p.accent_subtle;
-        v.selection.stroke = egui::Stroke::new(1.0_f32, p.accent_ink);
-        // Open World shapes and shadows (Open-Build brand/tokens.json).
-        let shadow_alpha = if p.dark { 150 } else { 40 };
-        v.window_shadow = egui::epaint::Shadow { offset: [0, 14], blur: 36, spread: 0, color: Color32::from_black_alpha(shadow_alpha) };
+        v.text_cursor.stroke = egui::Stroke::new(1.5_f32, p.input_fg);
+        // The focus ring of text fields.
+        v.selection.stroke = egui::Stroke::new(1.0_f32, p.focus);
+        let shadow_alpha = if p.dark { 92 } else { 40 };
+        v.window_shadow = egui::epaint::Shadow { offset: [0, 4], blur: 16, spread: 0, color: Color32::from_black_alpha(shadow_alpha) };
         v.popup_shadow = v.window_shadow;
-        v.window_corner_radius = egui::CornerRadius::same(style::RADIUS_CARD);
-        v.menu_corner_radius = egui::CornerRadius::same(style::RADIUS_POPOVER);
+        v.window_corner_radius = egui::CornerRadius::same(style::RADIUS_LARGE);
+        v.menu_corner_radius = egui::CornerRadius::same(style::RADIUS_LARGE);
         for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
-            w.corner_radius = egui::CornerRadius::same(style::RADIUS_BUTTON);
+            w.corner_radius = egui::CornerRadius::same(style::RADIUS_SMALL);
         }
         ctx.set_visuals(v);
+        style::publish(ctx, p);
         ctx.style_mut(|s| {
             s.spacing.item_spacing = egui::vec2(8.0, 4.0);
             s.spacing.button_padding = egui::vec2(10.0, 4.0);
             s.spacing.interact_size.y = 26.0;
-            s.spacing.menu_margin = egui::Margin::same(6);
+            s.spacing.menu_margin = egui::Margin::same(4);
             s.spacing.scroll = egui::style::ScrollStyle { bar_width: 8.0, floating: true, ..egui::style::ScrollStyle::thin() };
-            s.visuals.widgets.inactive.corner_radius = egui::CornerRadius::same(style::RADIUS_BUTTON);
+            s.visuals.widgets.inactive.corner_radius = egui::CornerRadius::same(style::RADIUS_SMALL);
             s.text_styles.insert(egui::TextStyle::Body, egui::FontId::proportional(style::UI_FONT));
             s.text_styles.insert(egui::TextStyle::Button, egui::FontId::proportional(style::UI_FONT));
             s.text_styles.insert(egui::TextStyle::Small, egui::FontId::proportional(11.0));
@@ -1525,7 +1542,7 @@ impl Workbench {
         self.base_languages_tick();
         self.blame_tick();
         self.market_tick();
-        self.update_tick();
+        self.update_tick(ctx);
         self.rattle_tick();
         self.lightbulb_tick();
         // Debugger.
@@ -1685,13 +1702,14 @@ impl eframe::App for Workbench {
             if self.sidebar_visible {
                 sidebar::show(self, ctx);
             }
+            chrome::side_card(self, ctx);
         }
         let (gap, right_side) = (style::GAP as i8, self.side_bar_right());
         let bars = !self.zen && (self.sidebar_visible || self.settings.bool("workbench.activityBar.visible", true));
         let margin = egui::Margin {
             left: if bars && !right_side { 0 } else { gap },
             right: if bars && right_side { 0 } else { gap },
-            top: if self.zen { gap } else { 0 },
+            top: if self.zen || !self.custom_frame { gap } else { 0 },
             bottom: gap,
         };
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(self.pal.base).inner_margin(margin)).show(ctx, |ui| {
@@ -1759,6 +1777,8 @@ impl Workbench {
             (self.market.searching || self.market.results.is_empty() || !self.market_idle())
                 && self.market.error.is_none()
                 && t.elapsed() < Duration::from_secs(30)
+                // And the logos, which come after the list.
+                || t.elapsed() < Duration::from_secs(6)
         });
         let mut code_pending = None;
         if let Some((start, stage, scene)) = self.shot_wait_code {
@@ -1880,11 +1900,7 @@ impl Workbench {
             let resp = ui.interact(split, egui::Id::new("panel-splitter"), egui::Sense::drag());
             if resp.hovered() || resp.dragged() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
-                ui.painter().hline(
-                    egui::Rangef::new(pr.center().x - 24.0, pr.center().x + 24.0),
-                    split.center().y,
-                    egui::Stroke::new(2.0_f32, self.pal.accent),
-                );
+                ui.painter().hline(split.x_range(), split.center().y, egui::Stroke::new(gap, self.pal.focus));
             }
             if resp.dragged() {
                 self.panel_height = (self.panel_height - resp.drag_delta().y).clamp(80.0, full.height() - 80.0);

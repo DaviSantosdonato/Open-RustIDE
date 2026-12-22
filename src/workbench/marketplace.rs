@@ -10,6 +10,8 @@ pub enum Msg {
     Search(String, Result<Vec<Listing>, String>),
     Installed(String, Result<Box<rustide_extensions::Extension>, String>),
     Updates(Vec<Listing>),
+    Popular(Vec<Listing>),
+    Details(String, Option<Box<Listing>>),
 }
 
 #[derive(Default)]
@@ -27,6 +29,13 @@ pub struct Market {
     /// Newer releases of installed extensions, by lower-case id.
     pub updates: std::collections::HashMap<String, Listing>,
     updates_checked: bool,
+    /// The most downloaded ones, asked for once when the view first opens.
+    pub popular: Vec<Listing>,
+    popular_asked: bool,
+    /// What the registry says of the extensions whose page was opened; `None` while it is asked
+    /// or when it knows nothing. A search answers without the README.
+    pub details: std::collections::HashMap<String, Option<Listing>>,
+    asking: usize,
     rx: Vec<Receiver<Msg>>,
 }
 
@@ -64,6 +73,16 @@ impl Workbench {
 
     pub fn market_tick(&mut self) {
         self.market_check_updates();
+        if !self.market.popular_asked && self.view == super::View::Extensions && self.settings.bool("extensions.showPopular", true) {
+            self.market.popular_asked = true;
+            let base = self.registry_url();
+            let (tx, rx) = channel();
+            self.market.rx.push(rx);
+            std::thread::spawn(move || {
+                // Without a connection the section stays out; searching says what is wrong.
+                let _ = tx.send(Msg::Popular(registry::popular(&base).unwrap_or_default()));
+            });
+        }
         let q = self.ext_query.trim().to_string();
         if q != self.market.seen {
             self.market.seen = q.clone();
@@ -104,6 +123,11 @@ impl Workbench {
                         }
                     }
                 }
+                Msg::Details(id, l) => {
+                    self.market.asking -= 1;
+                    self.market.details.insert(id, l.map(|l| *l));
+                }
+                Msg::Popular(list) => self.market.popular = list,
                 Msg::Updates(list) => {
                     self.market.updates = list.into_iter().map(|l| (l.id.to_lowercase(), l)).collect();
                 }
@@ -123,9 +147,61 @@ impl Workbench {
         }
     }
 
+    /// Asks the registry about the extension whose page is open, once. True while it answers.
+    pub fn market_details(&mut self, id: &str) -> bool {
+        let key = id.to_lowercase();
+        if !self.market.details.contains_key(&key) {
+            self.market.details.insert(key.clone(), None);
+            self.market.asking += 1;
+            let (base, id) = (self.registry_url(), id.to_string());
+            let (tx, rx) = channel();
+            self.market.rx.push(rx);
+            std::thread::spawn(move || {
+                let l = registry::latest(&base, &id).ok().flatten().map(Box::new);
+                let _ = tx.send(Msg::Details(key, l));
+            });
+        }
+        self.market.asking > 0
+    }
+
+    /// What the registry says of an extension, if it was asked about it.
+    pub fn listing(&self, id: &str) -> Option<&Listing> {
+        let m = &self.market;
+        let key = id.to_lowercase();
+        m.updates
+            .get(&key)
+            .or_else(|| m.details.get(&key).and_then(|d| d.as_ref()))
+            .or_else(|| m.results.iter().chain(&m.popular).find(|l| l.id.eq_ignore_ascii_case(id)))
+    }
+
     /// No search, update check or install is still running.
     pub fn market_idle(&self) -> bool {
         self.market.rx.is_empty() && (self.market.updates_checked || !self.settings.bool("extensions.autoCheckUpdates", true))
+    }
+
+    /// What the button of a listing says, and whether it does something now.
+    pub fn install_state(&self, id: &str) -> (&'static str, bool) {
+        let free = self.market.installing.is_none();
+        if self.market.installing.as_deref() == Some(id) {
+            (crate::i18n::t("Baixando..."), false)
+        } else if self.market.updates.contains_key(&id.to_lowercase()) {
+            (crate::i18n::t("Atualizar"), free)
+        } else if self.extensions.iter().any(|e| e.id.eq_ignore_ascii_case(id)) {
+            (crate::i18n::t("Instalada"), false)
+        } else {
+            (crate::i18n::t("Instalar"), free)
+        }
+    }
+
+    /// Turns the code of an extension on or off in the profile in use.
+    pub fn set_extension_enabled(&mut self, id: &str, on: bool) {
+        let off = self.settings.get("extensions.disabled").as_array().cloned().unwrap_or_default();
+        let mut list: Vec<serde_json::Value> = off.into_iter().filter(|x| !x.as_str().is_some_and(|x| x.eq_ignore_ascii_case(id))).collect();
+        if !on {
+            list.push(id.into());
+        }
+        let _ = self.settings.set_user("extensions.disabled", if list.is_empty() { serde_json::Value::Null } else { list.into() });
+        self.pending_settings_apply = true;
     }
 
     pub fn market_install(&mut self, l: Listing) {
@@ -145,6 +221,13 @@ impl Workbench {
 
 /// 1234567 -> "1,2 mi", 4321 -> "4,3 mil".
 pub fn short_count(n: u64) -> String {
+    if crate::i18n::is_english() {
+        return match n {
+            0..=999 => n.to_string(),
+            1_000..=999_999 => format!("{}K", n / 1000),
+            _ => format!("{:.1}M", n as f64 / 1e6),
+        };
+    }
     match n {
         0..=999 => n.to_string(),
         1_000..=999_999 => format!("{:.1} mil", n as f64 / 1e3).replace('.', ","),

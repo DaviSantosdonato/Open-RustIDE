@@ -1,7 +1,7 @@
 //! Color themes in VS Code's format: `colors` (workbench color ids), `tokenColors`
 //! (TextMate scope rules) and `include` (a base theme file, merged under this one).
-//! Open RustIDE ships its own two defaults built from a small palette; any VS Code theme file
-//! from an installed extension loads through the same code.
+//! VS Code's own current themes ship with the app (`themes/`, MIT, see themes/LICENSE.md) along
+//! with three of the Open World palette; any theme file of an extension loads the same way.
 
 use rustide_config::jsonc;
 use serde_json::Value;
@@ -39,6 +39,9 @@ pub fn parse_hex(s: &str) -> Option<Rgba> {
         _ => None,
     }
 }
+
+/// The themes that ship with the app, in the order the picker shows them.
+pub const BUILTIN: [&str; 7] = ["Dark 2026", "Light 2026", "Dark Modern", "Light Modern", "Open World Escuro", "Open World Claro", "Open World Meia-noite"];
 
 impl Theme {
     pub fn color(&self, key: &str) -> Option<Rgba> {
@@ -213,7 +216,26 @@ impl Theme {
         self
     }
 
-    /// Default dark theme: the Open World palette (Open-Build `brand/tokens.json`).
+    /// A theme that ships with the app, by any of the names it has had.
+    pub fn builtin(name: &str) -> Option<Theme> {
+        let file = |name: &str, text: &str| {
+            let mut t = Theme { name: name.into(), dark: true, colors: HashMap::new(), rules: Vec::new(), seen: Default::default() };
+            t.merge_value(&jsonc::parse(text).unwrap_or_default());
+            t
+        };
+        Some(match name {
+            "Dark 2026" | "" => file("Dark 2026", include_str!("../themes/dark_2026.json")),
+            "Light 2026" => file("Light 2026", include_str!("../themes/light_2026.json")),
+            "Dark Modern" | "Default Dark Modern" => file("Dark Modern", include_str!("../themes/dark_modern.json")),
+            "Light Modern" | "Default Light Modern" => file("Light Modern", include_str!("../themes/light_modern.json")),
+            "Open World Escuro" => Theme::default_dark(),
+            "Open World Claro" => Theme::default_light(),
+            "Open World Meia-noite" => Theme::default_midnight(),
+            _ => return None,
+        })
+    }
+
+    /// The dark theme of the Open World palette (Open-Build `brand/tokens.json`).
     pub fn default_dark() -> Theme {
         Theme::from_palette(
             "Open World Escuro",
@@ -350,7 +372,7 @@ impl Theme {
         t
     }
 
-    /// Default light theme: the Open World palette, light variant.
+    /// The Open World palette, light variant.
     pub fn default_light() -> Theme {
         Theme::from_palette(
             "Open World Claro",

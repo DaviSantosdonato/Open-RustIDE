@@ -15,10 +15,10 @@ O trabalho anda em ciclos curtos: inspecionar, entender, achar o problema, plane
 - Interface em português do Brasil (menus, comandos, mensagens, configurações).
 - Tela de licenças com o crédito de cada dependência.
 - `--self-test` (abre, carrega um projeto, fecha) e prints em 1360 px e 900 px.
-- Workflow de release com portão de qualidade que publica `open-rustide-<versão>-windows-x64.exe` e `-linux-x64` (o atualizador procura esses nomes).
+- Publicação automática: feita. Cada push no `main` que passa nos testes vira uma versão (`.github/workflows/release.yml`).
 - Assinar o executável, para o Windows não avisar de editor desconhecido.
-- Instalador e atualização: feitos (`--install`, `--uninstall`, aviso de versão nova com SHA-256). Falta testar o atalho e a entrada em Aplicativos instalados numa máquina limpa.
-- Ícone embutido no `.exe`.
+- Instalador e atualização: feitos (`--install`, `--uninstall`, o app se atualiza sozinho, com SHA-256 conferido). Falta testar o atalho e a entrada em Aplicativos instalados numa máquina limpa.
+- Ícone embutido no `.exe`: feito.
 
 ## Ciclo 3 — Desempenho medido
 

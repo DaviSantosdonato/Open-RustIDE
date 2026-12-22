@@ -1,7 +1,16 @@
 # Novidades
 
-## Próxima versão
+## v0.4
 
+- **O app se atualiza sozinho.** Cada push no `main` que passa nos testes vira uma versão. O editor confere ao abrir e a cada 30 minutos, baixa em segundo plano, confere o SHA-256 e troca o próprio arquivo; a versão nova vale na próxima vez que ele abrir, ou na hora com **Reiniciar agora**. `update.auto` desligado volta a perguntar antes; `update.check` desligado não procura.
+- **Logo nova,** o caranguejo de olhos ciano: janela, barra de título, tela vazia e, agora, o ícone do `.exe`.
+- **Visual refeito com as medidas do VS Code:** abas ligadas ao editor, barra de ícones unida à lateral, centro de comandos, menus, avisos, listas, campos e botões. Temas **Dark 2026** (o novo padrão), **Light 2026**, **Dark Modern** e **Light Modern**; os da Open World continuam. Quem já escolheu um tema fica com ele.
+- **Ícones Codicons** na interface e **Seti** nos arquivos (`workbench.iconTheme`; o Material continua disponível).
+- **Extensões com logo,** downloads, nota e editor verificado, na lista e na busca. Página com o README, recursos e botões, também para as que ainda não foram instaladas. Lista das mais baixadas (`extensions.showPopular` desliga).
+- **Configurações** com índice ao lado, marca no que foi mudado e volta ao padrão. Atalhos em tabela, paleta, localizar, busca, controle de versão e boas-vindas refeitos.
+- Hovers mostram Markdown com negrito, código, listas, tabelas e links clicáveis.
+- Corrigido: no Linux e no macOS, os painéis web das extensões não achavam seus arquivos locais (estilos, scripts e imagens).
+- Corrigido: resultados da busca cortavam a linha antes da palavra encontrada.
 - **Extensões mexem no editor:** decorações, menus do botão direito, listas de escolha com marcas, avisos com botões, progresso, documentos virtuais, terminais e configurações. As extensões de CSS, JSON, HTML, TypeScript, Emmet e npm que vêm com o VS Code ativam no nosso processo de extensões; a de CSS foi conferida também dentro do editor.
 - **Gramáticas TextMate:** o editor colore com as gramáticas das extensões instaladas.
 - **Grupos de editores** lado a lado ou um embaixo do outro, e **terminais divididos**.
