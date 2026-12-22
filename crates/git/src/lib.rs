@@ -3,6 +3,7 @@
 //! `GIT_OPTIONAL_LOCKS=0`, parsed from the NUL-separated porcelain v1 records.
 #![forbid(unsafe_code)]
 
+use rustide_rpc::wsl;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -111,30 +112,49 @@ pub fn parse_status(root: &Path, out: &str) -> RepoStatus {
     st
 }
 
+/// Git in a folder; for one inside WSL, the Git of its Linux.
+fn command(git: &Path, dir: &Path, args: &[&str]) -> Command {
+    let env = [("GIT_OPTIONAL_LOCKS", "0"), ("LC_ALL", "C")];
+    if let Some(at) = wsl::place(dir) {
+        let program: Vec<&str> = std::iter::once("git").chain(args.iter().copied()).collect();
+        return wsl::wsl(&wsl::args(&at, false, &env, &program));
+    }
+    let mut c = Command::new(git);
+    c.args(args).current_dir(dir).envs(env);
+    rustide_rpc::no_console_window(&mut c);
+    c
+}
+
+/// Makes a repository in the folder.
+pub fn init(dir: &Path) -> Result<(), String> {
+    let git = rustide_rpc::which("git").unwrap_or_else(|| "git".into());
+    let out = command(&git, dir, &["init"]).output().map_err(|e| e.to_string())?;
+    out.status.success().then_some(()).ok_or_else(|| String::from_utf8_lossy(&out.stderr).trim().to_string())
+}
+
 impl Repository {
     /// Finds the repository containing `dir` (`git rev-parse --show-toplevel`).
     pub fn open(dir: &Path, git_path: Option<&str>) -> Option<Repository> {
         let git = match git_path {
             Some(p) if !p.is_empty() => PathBuf::from(p),
+            _ if wsl::place(dir).is_some() => "git".into(),
             _ => rustide_rpc::which("git")?,
         };
-        let mut c = Command::new(&git);
-        c.args(["rev-parse", "--show-toplevel"]).current_dir(dir);
-        rustide_rpc::no_console_window(&mut c);
-        let out = c.output().ok()?;
+        let out = command(&git, dir, &["rev-parse", "--show-toplevel"]).output().ok()?;
         if !out.status.success() {
             return None;
         }
-        let root = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
+        let root = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        let root = match wsl::place(dir) {
+            Some(at) => wsl::to_windows(&at.distro, &root),
+            None => PathBuf::from(root),
+        };
         let root = std::fs::canonicalize(&root).map(|p| strip_unc(&p)).unwrap_or(root);
         Some(Repository { root, git })
     }
 
     pub fn run(&self, args: &[&str]) -> Result<String, String> {
-        let mut c = Command::new(&self.git);
-        c.args(args).current_dir(&self.root).env("GIT_OPTIONAL_LOCKS", "0").env("LC_ALL", "C");
-        rustide_rpc::no_console_window(&mut c);
-        let out = c.output().map_err(|e| e.to_string())?;
+        let out = command(&self.git, &self.root, args).output().map_err(|e| e.to_string())?;
         if out.status.success() {
             Ok(String::from_utf8_lossy(&out.stdout).into_owned())
         } else {
@@ -145,10 +165,8 @@ impl Repository {
     /// Like `run`, feeding `input` on stdin.
     fn run_stdin(&self, args: &[&str], input: &str) -> Result<String, String> {
         use std::io::Write;
-        let mut c = Command::new(&self.git);
-        c.args(args).current_dir(&self.root).env("GIT_OPTIONAL_LOCKS", "0").env("LC_ALL", "C");
+        let mut c = command(&self.git, &self.root, args);
         c.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
-        rustide_rpc::no_console_window(&mut c);
         let mut child = c.spawn().map_err(|e| e.to_string())?;
         let mut stdin = child.stdin.take().ok_or("sem stdin")?;
         let data = input.as_bytes().to_vec();
@@ -496,11 +514,9 @@ pub fn clone(git: &Path, url: &str, parent: &Path) -> Result<PathBuf, String> {
     if dir.exists() {
         return Err(format!("{} already exists", dir.display()));
     }
-    let mut c = Command::new(git);
     // Without a terminal to ask in, a private address fails instead of waiting forever.
-    c.args(["clone", "--recurse-submodules", "--", url]).arg(&dir).current_dir(parent).env("GIT_TERMINAL_PROMPT", "0").env("LC_ALL", "C");
-    c.stdin(std::process::Stdio::null());
-    rustide_rpc::no_console_window(&mut c);
+    let mut c = command(git, parent, &["-c", "core.askPass=true", "clone", "--recurse-submodules", "--", url, &name]);
+    c.env("GIT_TERMINAL_PROMPT", "0").stdin(std::process::Stdio::null());
     let out = c.output().map_err(|e| e.to_string())?;
     if out.status.success() {
         Ok(dir)
@@ -511,6 +527,9 @@ pub fn clone(git: &Path, url: &str, parent: &Path) -> Result<PathBuf, String> {
 
 pub fn strip_unc(p: &Path) -> PathBuf {
     let s = p.to_string_lossy();
+    if let Some(inside) = wsl::plain(&s) {
+        return PathBuf::from(inside);
+    }
     match s.strip_prefix(r"\\?\") {
         Some(r) => PathBuf::from(r),
         None => p.to_path_buf(),

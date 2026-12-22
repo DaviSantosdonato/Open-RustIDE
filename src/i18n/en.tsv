@@ -426,6 +426,16 @@ Restaurar janela	Restore Window
 Maximizar janela	Maximize Window
 Minimizar janela	Minimize Window
 Abrir recente...	Open Recent...
+Abrir pasta no WSL...	Open Folder in WSL...
+WSL: abrir pasta no WSL...	WSL: Open Folder in WSL...
+WSL: mostrar as opções da conexão	WSL: Show Connection Options
+Abrir pasta do Windows...	Open Windows Folder...
+Fechar a conexão com o WSL	Close WSL Connection
+Escolha o que abrir no Linux do WSL	Choose what to open in the Linux of WSL
+Escolha o Linux	Choose the Linux distribution
+O WSL só existe no Windows.	WSL only exists on Windows.
+Abrir uma pasta do WSL	Open a folder in WSL
+Não há Linux instalado no WSL. Para instalar o Ubuntu, rode "wsl --install -d Ubuntu" no terminal e reinicie se for pedido.	No Linux is installed on WSL. To install Ubuntu, run "wsl --install -d Ubuntu" in the terminal and restart if asked.
 Abrir recente	Open Recent
 Nenhuma outra pasta recente	No other recent folders
 Modo zen	Zen Mode

@@ -90,7 +90,7 @@ impl Workbench {
             self.lsp.failed.insert(key);
             return false;
         };
-        if cmd.is_empty() || rustide_rpc::which(&cmd[0]).is_none() && !Path::new(&cmd[0]).exists() {
+        if cmd.is_empty() || !super::wsl::has_program(&root, &cmd[0]) {
             self.lsp.failed.insert(key.clone());
             self.log(
                 crate::i18n::t("Servidores de linguagem"),

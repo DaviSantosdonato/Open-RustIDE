@@ -447,7 +447,8 @@ impl LspClient {
         let root_uri = path_to_uri(root);
         let name = root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let params = json!({
-            "processId": std::process::id(),
+            // Inside WSL this number means nothing, and servers end when it is not running.
+            "processId": if c.proc.distro.is_some() { Value::Null } else { json!(std::process::id()) },
             "clientInfo": {"name": "Open RustIDE", "version": env!("CARGO_PKG_VERSION")},
             "rootUri": root_uri,
             "rootPath": root.to_string_lossy(),

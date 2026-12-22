@@ -161,15 +161,19 @@ impl Workbench {
         let adapters = self.settings.get("debug.adapters");
         let mut cmd: Vec<String> =
             adapters.get(&ty).and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
-        if ty == "lldb" && !cmd.is_empty() && rustide_rpc::which(&cmd[0]).is_none() {
+        // Linux has no plain `python`.
+        if rustide_rpc::wsl::place(&folder).is_some() && cmd.first().is_some_and(|c| c == "python") {
+            cmd[0] = "python3".into();
+        }
+        if ty == "lldb" && !cmd.is_empty() && !super::wsl::has_program(&folder, &cmd[0]) {
             for alt in ["lldb-dap", "lldb-vscode", "codelldb"] {
-                if rustide_rpc::which(alt).is_some() {
+                if super::wsl::has_program(&folder, alt) {
                     cmd = vec![alt.to_string()];
                     break;
                 }
             }
         }
-        if cmd.is_empty() || (rustide_rpc::which(&cmd[0]).is_none() && !Path::new(&cmd[0]).exists()) {
+        if cmd.is_empty() || !super::wsl::has_program(&folder, &cmd[0]) {
             let msg = crate::tf!(
                 "Não há adaptador de depuração para '{ty}'. Instale um (por exemplo lldb-dap ou debugpy) e indique-o em \"debug.adapters\".",
                 "No debug adapter for '{ty}'. Install one (for example lldb-dap or debugpy) and set it in \"debug.adapters\"."

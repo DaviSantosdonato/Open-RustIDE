@@ -890,13 +890,14 @@ impl Workbench {
             ("terminalCreate", None) => {
                 let cwd = p["cwd"].as_str().map(PathBuf::from);
                 let before = self.terminals.len();
-                let env: Vec<(String, String)> =
+                let mut env: Vec<(String, String)> =
                     p["env"].as_object().into_iter().flatten().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string()))).collect();
                 let args: Vec<String> = p["args"].as_array().into_iter().flatten().filter_map(|a| a.as_str().map(String::from)).collect();
                 match p["shell"].as_str().filter(|s| !s.is_empty()) {
                     Some(shell) => self.new_terminal_with(shell, &args, &env, cwd),
                     None => {
-                        let (shell, args) = rustide_terminal::default_shell(&self.settings.string("terminal.integrated.defaultProfile.windows"));
+                        let (shell, args, more) = self.default_terminal(cwd.as_deref());
+                        env.extend(more);
                         self.new_terminal_with(&shell, &args, &env, cwd)
                     }
                 }

@@ -5,6 +5,8 @@
 //! never blocks on the child.
 #![forbid(unsafe_code)]
 
+pub mod wsl;
+
 use serde_json::Value;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -58,16 +60,28 @@ pub struct Process {
     stdin: Arc<Mutex<ChildStdin>>,
     pub rx: Receiver<Incoming>,
     pub command: String,
+    /// The WSL distribution it runs in, if any: paths are translated on the way.
+    pub distro: Option<String>,
 }
 
 impl Process {
     pub fn spawn(cmd: &[String], cwd: Option<&Path>) -> std::io::Result<Process> {
         let (prog, args) = cmd.split_first().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "empty command"))?;
-        let mut c = Command::new(resolve_program(prog));
-        c.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-        if let Some(d) = cwd {
-            c.current_dir(d);
-        }
+        let inside = cwd.and_then(wsl::place);
+        let mut c = match &inside {
+            Some(at) => wsl::wsl(&wsl::args(at, true, &[], &cmd.iter().map(String::as_str).collect::<Vec<_>>())),
+            None => {
+                let mut c = Command::new(resolve_program(prog));
+                c.args(args);
+                if let Some(d) = cwd {
+                    c.current_dir(d);
+                }
+                c
+            }
+        };
+        c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        let distro = inside.map(|p| p.distro);
+        let from = distro.clone();
         no_console_window(&mut c);
         let mut child = c.spawn()?;
         let stdout = child.stdout.take().unwrap();
@@ -79,7 +93,10 @@ impl Process {
             let mut r = BufReader::new(stdout);
             loop {
                 match read_message(&mut r) {
-                    Ok(Some(v)) => {
+                    Ok(Some(mut v)) => {
+                        if let Some(d) = &from {
+                            wsl::inbound(&mut v, d);
+                        }
                         if tx.send(Incoming::Message(v)).is_err() {
                             break;
                         }
@@ -98,12 +115,20 @@ impl Process {
                 }
             }
         })?;
-        Ok(Process { child, stdin, rx, command: cmd.join(" ") })
+        Ok(Process { child, stdin, rx, command: cmd.join(" "), distro })
     }
 
     pub fn send(&self, v: &Value) -> std::io::Result<()> {
+        let bytes = match &self.distro {
+            Some(d) => {
+                let mut v = v.clone();
+                wsl::outbound(&mut v, d);
+                encode(&v)
+            }
+            None => encode(v),
+        };
         let mut w = self.stdin.lock().unwrap();
-        w.write_all(&encode(v))?;
+        w.write_all(&bytes)?;
         w.flush()
     }
 
@@ -159,7 +184,15 @@ pub fn no_console_window(_c: &mut Command) {}
 
 /// `file:///C:/a%20b/c.rs` style URIs (VS Code `uri.ts`).
 pub fn path_to_uri(p: &Path) -> String {
-    let s = p.to_string_lossy().replace('\\', "/");
+    encoded(&p.to_string_lossy().replace('\\', "/"))
+}
+
+/// The address of a Linux path, on any system.
+fn linux_uri(path: &str) -> String {
+    encoded(path)
+}
+
+fn encoded(s: &str) -> String {
     let mut enc = String::new();
     for ch in s.chars() {
         match ch {
@@ -173,14 +206,18 @@ pub fn path_to_uri(p: &Path) -> String {
             }
         }
     }
-    if enc.starts_with('/') {
+    if enc.starts_with("//") {
+        // A network folder: the server is the host of the address.
+        format!("file:{enc}")
+    } else if enc.starts_with('/') {
         format!("file://{enc}")
     } else {
         format!("file:///{enc}")
     }
 }
 
-pub fn uri_to_path(uri: &str) -> PathBuf {
+/// The path inside an address, with `/` and without its encoding.
+fn uri_text(uri: &str) -> String {
     let rest = uri.strip_prefix("file://").unwrap_or(uri);
     let bytes = rest.as_bytes();
     let mut out = Vec::new();
@@ -196,7 +233,15 @@ pub fn uri_to_path(uri: &str) -> PathBuf {
         out.push(bytes[i]);
         i += 1;
     }
-    let mut s = String::from_utf8_lossy(&out).into_owned();
+    let s = String::from_utf8_lossy(&out).into_owned();
+    if cfg!(windows) && uri.starts_with("file://") && !s.starts_with('/') {
+        return format!("//{s}");
+    }
+    s
+}
+
+pub fn uri_to_path(uri: &str) -> PathBuf {
+    let mut s = uri_text(uri);
     if cfg!(windows) {
         if s.len() > 2 && s.as_bytes()[0] == b'/' && s.as_bytes()[2] == b':' {
             s.remove(0);

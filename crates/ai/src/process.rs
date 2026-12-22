@@ -24,6 +24,10 @@ pub struct Process {
 
 impl Process {
     pub fn spawn(program: &Path, args: &[String], cwd: &Path, wake: impl Fn() + Send + Sync + 'static) -> std::io::Result<Process> {
+        // `cmd.exe` does not work in a network folder: it would quietly start in Windows' own.
+        if rustide_rpc::wsl::place(cwd).is_some() && program.extension().is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat")) {
+            return Err(std::io::Error::other("the npm version does not run in a WSL folder; install the .exe version, or use a provider with a key"));
+        }
         let mut c = Command::new(program);
         c.args(args).current_dir(cwd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
         // npm installs a script that needs `node`, usually beside it.

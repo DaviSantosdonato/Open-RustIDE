@@ -2,6 +2,7 @@
 
 ## v0.4
 
+- **Pastas do WSL** (Windows): **Arquivo > Abrir pasta no WSL...** ou o botão no canto da barra de baixo. O terminal, as tarefas, o Git, os servidores de linguagem, os depuradores e os comandos da IA rodam no Linux. As extensões, o Claude Code e o Codex continuam no Windows. Testado com o Ubuntu 26.04, Rust e Python. Veja `docs/WSL.md`.
 - **Logos oficiais dos provedores de IA** na página de provedores, na lista de modelos e no chat.
 - **Editor:** expandir e encolher a seleção, selecionar todas as ocorrências (Ctrl+Shift+L), pular uma, desfazer o último cursor, ir para o colchete que combina, comentar bloco, juntar, ordenar e inverter linhas, apagar repetidas, trocar para maiúsculas, snake_case e outros, dobrar por nível, ir para a última edição. Substituir pode manter as maiúsculas. A sugestão aceita entra em todos os cursores.
 - **Snippets:** o mesmo campo em vários lugares muda junto.

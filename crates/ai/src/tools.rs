@@ -4,6 +4,7 @@
 use crate::*;
 use rustide_files::glob::{rel_path, GlobSet};
 use rustide_files::search::{gitignore, list_files, search, SearchQuery};
+use rustide_rpc::wsl;
 use serde_json::json;
 use std::io::Read;
 use std::process::{Command, Stdio};
@@ -62,7 +63,7 @@ pub struct Plan {
 
 /// The tools as told to the model: name, description, parameters. They stay the same during a
 /// conversation, whatever the mode is.
-pub fn definitions() -> Vec<(&'static str, &'static str, Value)> {
+pub fn definitions(cwd: &Path) -> Vec<(&'static str, &'static str, Value)> {
     let object = |props: Value, required: &[&str]| json!({"type": "object", "properties": props, "required": required});
     let s = |d: &str| json!({"type": "string", "description": d});
     let n = |d: &str| json!({"type": "integer", "description": d});
@@ -72,7 +73,7 @@ pub fn definitions() -> Vec<(&'static str, &'static str, Value)> {
         ("search", "Search the text of the project's files with a regular expression. Returns file:line: text.", object(json!({"pattern": s("Regular expression"), "path": s("Folder (default: the project)"), "glob": s("Only files that match, like *.rs"), "match_case": {"type": "boolean"}}), &["pattern"])),
         ("edit_file", "Replace a text of a file with another. old_text must be exactly as in the file, without line numbers, and appear once, unless replace_all is true. Read the file first.", object(json!({"path": s("File path"), "old_text": s("Text to replace"), "new_text": s("New text"), "replace_all": {"type": "boolean"}}), &["path", "old_text", "new_text"])),
         ("write_file", "Create a file, or replace all of it. Prefer edit_file for existing files.", object(json!({"path": s("File path"), "content": s("The whole new content")}), &["path", "content"])),
-        ("run_command", if cfg!(windows) { "Run a PowerShell command in the project folder and return its output. It cannot ask for input." } else { "Run a sh command in the project folder and return its output. It cannot ask for input." }, object(json!({"command": s("The command"), "timeout": n("Seconds before it is ended (default 120, at most 600)")}), &["command"])),
+        ("run_command", if cfg!(windows) && wsl::place(cwd).is_none() { "Run a PowerShell command in the project folder and return its output. It cannot ask for input." } else { "Run a sh command in the project folder and return its output. It cannot ask for input." }, object(json!({"command": s("The command"), "timeout": n("Seconds before it is ended (default 120, at most 600)")}), &["command"])),
     ]
 }
 
@@ -304,7 +305,11 @@ impl Job {
 }
 
 fn command(line: &str, secs: u64, cwd: &Path, stop: &AtomicBool) -> Result<String, String> {
-    let mut c = if cfg!(windows) {
+    let mut c = if let Some(at) = wsl::place(cwd) {
+        // Ending `wsl.exe` does not end what runs in Linux: the end of its input tells it to stop.
+        let guard = "exec 3<&0; sh -c \"$1\" </dev/null 3<&- & p=$!; (cat <&3 >/dev/null; kill -s TERM -- -$$) 2>/dev/null & w=$!; wait $p; r=$?; kill $w 2>/dev/null; exit $r";
+        wsl::wsl(&wsl::args(&at, true, &[], &["setsid", "-w", "sh", "-c", guard, "sh", line]))
+    } else if cfg!(windows) {
         let mut c = Command::new("powershell");
         let full = format!("[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ProgressPreference='SilentlyContinue'; {line}\nexit $LASTEXITCODE");
         c.args(["-NoProfile", "-NonInteractive", "-Command", &full]);
@@ -314,7 +319,12 @@ fn command(line: &str, secs: u64, cwd: &Path, stop: &AtomicBool) -> Result<Strin
         c.args(["-c", line]);
         c
     };
-    c.current_dir(cwd).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    if wsl::place(cwd).is_some() {
+        c.stdin(Stdio::piped());
+    } else {
+        c.current_dir(cwd).stdin(Stdio::null());
+    }
+    c.stdout(Stdio::piped()).stderr(Stdio::piped());
     rustide_rpc::no_console_window(&mut c);
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut c, 0);
@@ -364,6 +374,24 @@ fn command(line: &str, secs: u64, cwd: &Path, stop: &AtomicBool) -> Result<Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// With a real Linux: `RUSTIDE_WSL=Ubuntu cargo test -- --ignored wsl`.
+    #[test]
+    #[ignore]
+    fn wsl_commands_run_and_stop_in_linux() {
+        let distro = std::env::var("RUSTIDE_WSL").unwrap();
+        let d = wsl::to_windows(&distro, "/tmp");
+        assert_eq!(command("pwd; uname -s; cat", 60, &d, &Default::default()).unwrap(), "/tmp\nLinux");
+        assert!(command("exit 3", 60, &d, &Default::default()).unwrap_err().contains("exit code 3"));
+        let t = Instant::now();
+        assert!(command("echo antes; sleep 4321; echo depois", 2, &d, &Default::default()).unwrap_err().starts_with("antes"));
+        assert!(t.elapsed() < Duration::from_secs(8));
+        std::thread::sleep(Duration::from_secs(1));
+        let left = command("ps -eo args | grep '[s]leep 4321' || echo nada", 60, &d, &Default::default()).unwrap();
+        assert_eq!(left, "nada");
+        let p = plan("1", "write_file", &json!({"path": "/tmp/rustide-ia.txt", "content": "oi"}), &d).unwrap();
+        assert!(p.plain, "a Linux path of the folder is inside it");
+    }
 
     fn dir(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("rustide-tools-{name}-{}", std::process::id()));
