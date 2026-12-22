@@ -41,6 +41,7 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("workbench.action.showCommands", "Mostrar todos os comandos"),
     ("workbench.action.openSnippets", "Preferências: configurar snippets do usuário"),
     ("rattle.check", "Rattle: verificar o crate (compilar e provar)"),
+    ("rattle.connectAi", "Rattle: conectar uma IA (servidor MCP)"),
     ("update.checkForUpdates", "Open RustIDE: procurar atualizações"),
     ("update.installUpdate", "Open RustIDE: instalar atualização"),
     ("workbench.action.installApp", "Open RustIDE: instalar neste computador"),
@@ -999,6 +1000,10 @@ impl Workbench {
             "workbench.extensions.action.installVSIX" => self.install_vsix_dialog(),
             "workbench.action.openSnippets" => self.open_user_snippets(),
             "rattle.check" => self.rattle_check(),
+            "rattle.connectAi" => match args.as_ref().and_then(|a| a.as_str()) {
+                Some(to) => self.rattle_connect(ctx, to),
+                None => self.rattle_connect_picker(),
+            },
             "update.checkForUpdates" => self.check_updates(true),
             "update.installUpdate" => self.install_update(),
             "workbench.action.installApp" => self.install_here(),

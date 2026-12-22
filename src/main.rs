@@ -2,6 +2,7 @@
 //! (see docs/DECISOES.md and docs/ROADMAP.md).
 //!
 //! Usage: `open-rustide [folder] [files...] [--screenshot out.png [--size WxH] [--scene name]] [--export-icon dir]`,
+//! `open-rustide --mcp` (the Rattle server for AI assistants, on standard input and output),
 //! `open-rustide --install [--no-shortcuts] [--no-launch] [--quiet]`, `open-rustide --uninstall [--quiet]`.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -31,6 +32,10 @@ pub fn timing_mark(label: &str) {
 fn main() -> eframe::Result<()> {
     START.get_or_init(std::time::Instant::now);
     install::exe_path();
+    if std::env::args().nth(1).as_deref() == Some("--mcp") {
+        rustide_rattle::mcp::serve(std::io::stdin().lock(), std::io::stdout(), env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
     let mut args = std::env::args().skip(1);
     let mut screenshot: Option<PathBuf> = None;
     let mut size = [1400.0_f32, 860.0];

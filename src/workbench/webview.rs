@@ -2,9 +2,9 @@
 //! system's web view (WebView2 on Windows, WKWebView on macOS) laid over the tab's area.
 //! `acquireVsCodeApi().postMessage` reaches the extension and `webview.postMessage` reaches the
 //! page; `asWebviewUri` files are served from the extension's folder, the workspace and the
-//! panel's `localResourceRoots`, nothing else. Linux needs WebKitGTK, which is not wired yet.
-// Linux builds draw only the notice; the web view helpers serve the other platforms.
-#![cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
+//! panel's `localResourceRoots`, nothing else. Linux uses WebKitGTK and
+//! needs an X11 window.
+#![cfg_attr(not(any(windows, target_os = "macos", target_os = "linux")), allow(dead_code))]
 
 use super::Workbench;
 use eframe::egui;
@@ -303,6 +303,9 @@ impl Workbench {
                 }
             }
             for e in errors {
+                if self.screenshot.is_some() {
+                    eprintln!("{e}"); // The live check in CI has only this to go by.
+                }
                 self.log("Extensões", &e);
             }
         }

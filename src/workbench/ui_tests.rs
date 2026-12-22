@@ -689,3 +689,17 @@ exports.activate = async (context) => {
     assert!(h.state().notifications.last().unwrap().closed);
     h.state_mut().ext_host.as_mut().unwrap().shutdown();
 }
+
+#[test]
+fn connect_an_ai_to_rattle_from_the_palette() {
+    let env = setup("ia");
+    let mut h = harness(&env.folder);
+    h.state_mut().actions.push(super::Action::Run("rattle.connectAi".into(), None));
+    h.run_steps(4);
+    h.get_by_label("Claude Code");
+    h.get_by_label("Codex");
+    h.get_by_label("Outro: copiar a configuração").simulate_click();
+    h.run_steps(4);
+    assert!(h.query_by_label("Codex").is_none(), "the list closes");
+    assert!(h.state().terminals.is_empty(), "copying must not run anything");
+}

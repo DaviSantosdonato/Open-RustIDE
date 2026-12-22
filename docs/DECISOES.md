@@ -48,6 +48,7 @@ Logos e READMEs de extensões são baixados do registro em segundo plano, só qu
 - **O que uma extensão apaga** vai para a pasta `trash` dos dados do editor, para dar para recuperar. Perfis apagados também.
 - **Perfis:** uma pasta por perfil em `User/profiles`, com os mesmos arquivos do perfil padrão. O arquivo exportado segue o formato `.code-profile`.
 - **Extensões:** manifestos, temas e configurações de linguagem são lidos em Rust. O código das extensões roda em Node.js, num processo separado, porque a API delas é JavaScript; escrever um motor JS próprio não valeria o custo. O núcleo continua em Rust, e sem Node o editor funciona igual, só sem essas extensões. Por segurança, só rodam por padrão as extensões instaladas no Open RustIDE (`extensions.runCode`).
+- **Rattle para as IAs:** o servidor MCP é um modo do próprio executável, para não haver outro programa para instalar e para ele se atualizar junto. A documentação do Rattle vai dentro, em cópias sem mudanças, para a IA consultar em vez de adivinhar. Nomes vindos do projeto só entram na linha de comando se tiverem caracteres simples, porque o `wsl` passa por um shell.
 
 ## Testes
 

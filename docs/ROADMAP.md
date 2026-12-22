@@ -47,7 +47,7 @@ O código das extensões já roda em Node.js, num processo separado (`extension-
 
 - Painéis web: `registerWebviewViewProvider` (na barra lateral) e o Linux (WebKitGTK). `createWebviewPanel` no Windows e no macOS e as árvores próprias: feitos.
 - Mais provedores vindos de extensões: símbolos e lentes de código (conclusão, hover, definição, formatação, diagnósticos, ações de código e renomear já funcionam).
-- Rattle: testar a verificação (Bazel) num Linux de verdade. (Erros em Problemas: feito.) (Digitar símbolos com `\to`, `\N`, `\lambda`: feito.)
+- Rattle: testar a verificação (Bazel) e o servidor MCP com o compilador de verdade, num Linux. (Servidor MCP para as IAs: feito, ver `docs/MCP.md`.) (Erros em Problemas: feito.) (Digitar símbolos com `\to`, `\N`, `\lambda`: feito.)
 - Criar e apagar arquivos vindos de um `WorkspaceEdit` (renomear arquivos e marcar/desmarcar na prévia: feitos).
 - Controle de versão vindo de extensões (`scm.createSourceControl`).
 - Snippets: campos espelhados (o mesmo `$1` em dois lugares muda junto) e transformações.

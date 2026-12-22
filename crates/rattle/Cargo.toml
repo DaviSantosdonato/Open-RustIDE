@@ -1,0 +1,11 @@
+[package]
+name = "rustide-rattle"
+description = "Rattle crates: finding, building and proving them with Bazel, reading their contracts, and the MCP server that gives this to AI assistants."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+regex.workspace = true
+walkdir.workspace = true

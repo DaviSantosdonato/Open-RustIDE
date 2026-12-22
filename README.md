@@ -27,6 +27,7 @@
 - **Terminal integrado,** que se divide em painéis. Ctrl+clique abre endereços e `arquivo:linha`.
 - **Extensões:** busca e instala do [Open VSX](https://open-vsx.org), com logo, nota, downloads e a página de cada uma. Temas, linguagens e parte da API do VS Code já funcionam. O código delas roda em Node.js, num processo separado; sem o Node, o resto do editor funciona igual.
 - **Rattle:** suporte nativo à linguagem verificada Rattle (`.rt`) e às provas em AnTT (`.antt`), com verificação pelo Bazel. Veja o [exemplo](docs/exemplos/rattle).
+- **Rattle para as IAs:** um servidor MCP embutido. Claude Code, Codex e outros assistentes leem os contratos, conferem as provas e consultam a documentação oficial do Rattle. Para compilar e provar, precisa do Bazel e do Rattle instalados no Linux ou no WSL. [Como ligar](docs/MCP.md).
 - **Do seu jeito:** `settings.json`, `keybindings.json`, `launch.json` e `tasks.json`, perfis, e interface em português ou inglês. O visual segue as medidas e os temas do VS Code (**Dark 2026**, **Light 2026** e **Modern**), e os temas **Open World** continuam na lista.
 
 ## Telas
@@ -76,6 +77,7 @@ Um workspace Rust em que só o crate da raiz conhece a interface, feita com [egu
 | `rustide-rpc`, `rustide-lsp` e `rustide-dap` | conversa com servidores de linguagem e depuradores |
 | `rustide-git` | Git |
 | `rustide-terminal` | terminal |
+| `rustide-rattle` | crates Rattle e o servidor MCP para as IAs |
 | `rustide-extensions` | temas, manifestos e instalação de extensões |
 | `rustide-update` | atualização do app |
 | `rustide-protocol-tests` | servidores de teste dos protocolos |
@@ -83,6 +85,7 @@ Um workspace Rust em que só o crate da raiz conhece a interface, feita com [egu
 
 ## Documentação
 
+- [Rattle para as IAs](docs/MCP.md): o servidor MCP, como ligar e o que cada resposta quer dizer
 - [Decisões](docs/DECISOES.md): por que cada coisa é assim
 - [Roteiro](docs/ROADMAP.md): o que está feito e o que falta
 - [Medições](docs/BENCHMARKS.md): desempenho, com o método
@@ -90,6 +93,6 @@ Um workspace Rust em que só o crate da raiz conhece a interface, feita com [egu
 
 ## Licença
 
-Código aberto, sob a licença **MIT** ([LICENSE](LICENSE)). Os créditos dos ícones estão em [assets/icons/LICENSES.md](assets/icons/LICENSES.md).
+Código aberto, sob a licença **MIT** ([LICENSE](LICENSE)). Os créditos dos ícones estão em [assets/icons/LICENSES.md](assets/icons/LICENSES.md). A documentação do Rattle que vai junto é da Anthropic, sob a licença Apache 2.0 ([origem](crates/rattle/docs/README.md)).
 
 Parte do **Open World — your universe, open source**. A identidade visual vem do [Open Build](https://github.com/OpenWorld-lab/Open-Build).

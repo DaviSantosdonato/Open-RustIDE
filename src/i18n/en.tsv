@@ -520,3 +520,8 @@ ex.: *.ts, src/**/include	e.g. *.ts, src/**/include
 Terminal	Terminal
 Mostrar em Extensões as mais baixadas do registro.	Show the registry's most downloaded extensions in Extensions.
 Não deu para reabrir; feche e abra o editor.	Couldn't reopen; close and open the editor.
+Rattle: conectar uma IA (servidor MCP)	Rattle: Connect an AI (MCP Server)
+Conectar o Rattle a qual IA?	Connect Rattle to which AI?
+Outro: copiar a configuração	Other: copy the configuration
+Para Cursor, VS Code, Windsurf e outros que leem "mcpServers"	For Cursor, VS Code, Windsurf and others that read "mcpServers"
+Configuração copiada. Cole no arquivo de servidores MCP da sua IA.	Configuration copied. Paste it into your AI's MCP servers file.
