@@ -2,9 +2,13 @@
 //! state from one line to the next so an edit only re-tokenizes from the changed line
 //! until the states agree again (`textModelTokens.ts`). Open RustIDE keeps that model — per-line
 //! end states and an incremental cache — with a built-in lexer per language family that
-//! emits TextMate scope names, so any VS Code color theme colors it. TextMate grammar and
-//! tree-sitter backends plug in behind the same `Tokenizer` (docs/ROADMAP.md).
+//! emits TextMate scope names, so any VS Code color theme colors it. Languages an extension brings
+//! a TextMate grammar for use the grammar instead (`textmate`, `cache`).
 #![forbid(unsafe_code)]
+
+mod cache;
+pub mod textmate;
+pub use cache::{is_text, set_grammars, TokenCache};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum State {
@@ -706,51 +710,6 @@ fn markup(chars: &[char]) -> Vec<Token> {
         }
     }
     v
-}
-
-/// Per-model token cache, invalidated from the first edited line (VS Code keeps the same
-/// "invalid from line N" bookkeeping in `TokenizationStateStore`).
-#[derive(Default)]
-pub struct TokenCache {
-    pub language: String,
-    lines: Vec<(u64, Vec<Token>, State)>,
-    valid_upto: usize,
-}
-
-impl TokenCache {
-    pub fn new(language: &str) -> Self {
-        TokenCache { language: language.into(), lines: Vec::new(), valid_upto: 0 }
-    }
-
-    pub fn invalidate_from(&mut self, line: usize) {
-        self.valid_upto = self.valid_upto.min(line);
-    }
-
-    pub fn reset(&mut self, language: &str) {
-        self.language = language.into();
-        self.lines.clear();
-        self.valid_upto = 0;
-    }
-
-    /// Tokens for `line`, tokenizing forward from the last valid line as needed.
-    /// `get_line(i)` returns the text of line i.
-    pub fn tokens(&mut self, line: usize, line_count: usize, get_line: &dyn Fn(usize) -> String) -> &[Token] {
-        self.lines.truncate(line_count);
-        while self.valid_upto <= line && self.valid_upto < line_count {
-            let i = self.valid_upto;
-            let prev = if i == 0 { State::Normal } else { self.lines[i - 1].2 };
-            let text = get_line(i);
-            let (toks, st) = tokenize_line(&self.language, &text, prev);
-            let entry = (0, toks, st);
-            if i < self.lines.len() {
-                self.lines[i] = entry;
-            } else {
-                self.lines.push(entry);
-            }
-            self.valid_upto += 1;
-        }
-        self.lines.get(line).map(|l| l.1.as_slice()).unwrap_or(&[])
-    }
 }
 
 #[cfg(test)]

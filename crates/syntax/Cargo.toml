@@ -6,3 +6,5 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+serde_json.workspace = true
+fancy-regex = "0.22"

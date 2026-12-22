@@ -24,9 +24,19 @@ pub fn title_bar(wb: &mut Workbench, ctx: &egui::Context) {
         |ui| {
             let r = ui.max_rect();
             let mut menus_end = r.min.x;
+            // The empty parts move the window; a double click maximizes it.
+            if wb.custom_frame {
+                let drag = ui.interact(r, egui::Id::new("title-drag"), Sense::click_and_drag());
+                if drag.double_clicked() {
+                    let max = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!max));
+                } else if drag.drag_started_by(egui::PointerButton::Primary) {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+                }
+            }
             ui.horizontal_centered(|ui| {
                 ui.add_space(14.0);
-                paint_mark(ui.painter(), Rect::from_center_size(pos2(r.min.x + 26.0, r.center().y), vec2(22.0, 22.0)));
+                paint_mark(ui.painter(), Rect::from_center_size(pos2(r.min.x + 26.0, r.center().y), vec2(20.0, 20.0)));
                 ui.add_space(30.0);
                 {
                     let s = ui.style_mut();
@@ -44,6 +54,7 @@ pub fn title_bar(wb: &mut Workbench, ctx: &egui::Context) {
                     ui.separator();
                     run(wb, ui, crate::i18n::t("Abrir arquivo..."), "workbench.action.files.openFile");
                     run(wb, ui, crate::i18n::t("Abrir pasta..."), "workbench.action.files.openFolder");
+                    run(wb, ui, crate::i18n::t("Abrir recente..."), "workbench.action.openRecent");
                     run(wb, ui, crate::i18n::t("Fechar pasta"), "workbench.action.closeFolder");
                     ui.separator();
                     run(wb, ui, crate::i18n::t("Salvar"), "workbench.action.files.save");
@@ -98,7 +109,12 @@ pub fn title_bar(wb: &mut Workbench, ctx: &egui::Context) {
                     run(wb, ui, crate::i18n::t("Mostrar ou esconder barra lateral"), "workbench.action.toggleSidebarVisibility");
                     run(wb, ui, crate::i18n::t("Mostrar ou esconder painel"), "workbench.action.togglePanel");
                     run(wb, ui, crate::i18n::t("Dividir editor"), "workbench.action.splitEditor");
+                    run(wb, ui, crate::i18n::t("Dividir editor para baixo"), "workbench.action.splitEditorDown");
+                    run(wb, ui, crate::i18n::t("Modo zen"), "workbench.action.toggleZenMode");
+                    ui.separator();
                     run(wb, ui, crate::i18n::t("Quebra de linha"), "editor.action.toggleWordWrap");
+                    run(wb, ui, crate::i18n::t("Dobrar tudo"), "editor.foldAll");
+                    run(wb, ui, crate::i18n::t("Desdobrar tudo"), "editor.unfoldAll");
                     run(wb, ui, crate::i18n::t("Mostrar ou esconder minimapa"), "editor.action.toggleMinimap");
                     ui.separator();
                     run(wb, ui, crate::i18n::t("Aumentar zoom"), "workbench.action.zoomIn");
@@ -133,6 +149,7 @@ pub fn title_bar(wb: &mut Workbench, ctx: &egui::Context) {
                 });
                 ui.menu_button("Terminal", |ui| {
                     run(wb, ui, crate::i18n::t("Novo terminal"), "workbench.action.terminal.new");
+                    run(wb, ui, crate::i18n::t("Dividir terminal"), "workbench.action.terminal.split");
                     run(wb, ui, crate::i18n::t("Rodar tarefa..."), "workbench.action.tasks.runTask");
                     run(wb, ui, crate::i18n::t("Rodar tarefa de build..."), "workbench.action.tasks.build");
                     run(wb, ui, crate::i18n::t("Fechar terminal"), "workbench.action.terminal.kill");
@@ -146,7 +163,8 @@ pub fn title_bar(wb: &mut Workbench, ctx: &egui::Context) {
                 menus_end = ui.min_rect().max.x;
             });
             // Command center: centred when there is room, otherwise right after the menus.
-            let right_reserved = 84.0;
+            let buttons_w = if wb.custom_frame { window_buttons(ui, r, &pal) } else { 0.0 };
+            let right_reserved = 84.0 + buttons_w;
             let mut cw = 460.0f32.min(r.width() * 0.4);
             let mut cx = r.center().x - cw / 2.0;
             // Room on the left of it for the Back and Forward arrows.
@@ -155,7 +173,7 @@ pub fn title_bar(wb: &mut Workbench, ctx: &egui::Context) {
                 cw = cw.min(r.max.x - right_reserved - cx);
             }
             if cw >= 180.0 {
-                let cc = Rect::from_min_size(pos2(cx, r.center().y - 15.0), vec2(cw, 30.0));
+                let cc = Rect::from_min_size(pos2(cx, r.center().y - 14.0), vec2(cw, 28.0));
                 for (k, (icon, cmd, tip, can)) in [
                     (Icon::ArrowLeft, "workbench.action.navigateBack", crate::i18n::t("Voltar (Alt+←)"), !wb.nav_back.is_empty()),
                     (Icon::ArrowRight, "workbench.action.navigateForward", crate::i18n::t("Avançar (Alt+→)"), !wb.nav_fwd.is_empty()),
@@ -208,7 +226,7 @@ pub fn title_bar(wb: &mut Workbench, ctx: &egui::Context) {
             .into_iter()
             .enumerate()
             {
-                let b = Rect::from_center_size(pos2(r.max.x - 24.0 - i as f32 * 32.0, r.center().y), vec2(28.0, 28.0));
+                let b = Rect::from_center_size(pos2(r.max.x - buttons_w - 24.0 - i as f32 * 32.0, r.center().y), vec2(28.0, 28.0));
                 let resp = ui.interact(b, egui::Id::new(("layout", i)), Sense::click()).on_hover_text(tip).named(tip);
                 if resp.hovered() {
                     ui.painter().rect_filled(b, style::RADIUS_BUTTON, pal.surface);
@@ -222,93 +240,217 @@ pub fn title_bar(wb: &mut Workbench, ctx: &egui::Context) {
     );
 }
 
-pub fn activity_bar(wb: &mut Workbench, ctx: &egui::Context) {
-    let pal = wb.pal.clone();
-    egui::SidePanel::left("activitybar")
-        .exact_width(style::ACTIVITYBAR_WIDTH)
-        .resizable(false)
-        .frame(egui::Frame::NONE.fill(pal.activity_bg))
-        .show_separator_line(false)
-        .show(ctx, |ui| {
-            let r = ui.max_rect();
-            // One rounded slot per view; the active one is an accent pill.
-            let slot = |i: f32, from_bottom: bool| {
-                let y =
-                    if from_bottom { r.max.y - style::GAP - (i + 1.0) * style::ACTIVITY_ACTION_HEIGHT } else { r.min.y + i * style::ACTIVITY_ACTION_HEIGHT };
-                Rect::from_min_size(pos2(r.min.x, y), vec2(style::ACTIVITYBAR_WIDTH, style::ACTIVITY_ACTION_HEIGHT))
-            };
-            let items = [
-                (View::Explorer, Icon::Files, crate::i18n::t("Explorador (Ctrl+Shift+E)")),
-                (View::Search, Icon::Search, crate::i18n::t("Buscar (Ctrl+Shift+F)")),
-                (View::Scm, Icon::Scm, crate::i18n::t("Controle de versão (Ctrl+Shift+G)")),
-                (View::Debug, Icon::Debug, crate::i18n::t("Rodar e depurar (Ctrl+Shift+D)")),
-                (View::Extensions, Icon::Extensions, crate::i18n::t("Extensões (Ctrl+Shift+X)")),
-            ];
-            for (i, (view, icon, tip)) in items.into_iter().enumerate() {
-                let a = slot(i as f32, false);
-                let pill = Rect::from_center_size(a.center(), vec2(38.0, 38.0));
-                let resp = ui.interact(pill, egui::Id::new(("activity", i)), Sense::click()).on_hover_text(tip).named(tip);
-                let active = wb.sidebar_visible && wb.view == view;
-                if active {
-                    ui.painter().rect_filled(pill, style::RADIUS_CONTROL, pal.accent_subtle);
-                } else if resp.hovered() {
-                    ui.painter().rect_filled(pill, style::RADIUS_CONTROL, pal.surface);
-                }
-                let col = if active {
-                    pal.accent_ink
-                } else if resp.hovered() {
-                    pal.activity_fg
-                } else {
-                    pal.activity_inactive
-                };
-                icons::paint(ui.painter(), Rect::from_center_size(a.center(), vec2(21.0, 21.0)), icon, col);
-                let badge = match view {
-                    View::Scm => wb.scm.change_count(),
-                    _ => 0,
-                };
-                if badge > 0 {
-                    let text = if badge > 99 { "99+".to_string() } else { badge.to_string() };
-                    let w = 16.0f32.max(7.0 * text.len() as f32 + 7.0);
-                    let b = Rect::from_center_size(pos2(pill.max.x - 6.0, pill.min.y + 7.0), vec2(w, 16.0));
-                    ui.painter().rect(b, 8.0, pal.accent, Stroke::new(2.0_f32, pal.activity_bg), egui::StrokeKind::Outside);
-                    ui.painter().text(b.center(), Align2::CENTER_CENTER, text, style::semibold(9.5), pal.badge_fg);
-                }
-                if resp.clicked() {
-                    if wb.view == view && wb.sidebar_visible {
-                        wb.sidebar_visible = false;
-                    } else {
-                        wb.view = view;
-                        wb.sidebar_visible = true;
-                    }
-                }
+/// Minimize, maximize and close, for a window without the system's frame. Returns their width.
+fn window_buttons(ui: &mut egui::Ui, r: Rect, pal: &style::Palette) -> f32 {
+    const W: f32 = 46.0;
+    let max = ui.input(|i| i.viewport().maximized.unwrap_or(false));
+    let zoom = if max { crate::i18n::t("Restaurar janela") } else { crate::i18n::t("Maximizar janela") };
+    for (k, tip) in [crate::i18n::t("Fechar janela"), zoom, crate::i18n::t("Minimizar janela")].into_iter().enumerate() {
+        let b = Rect::from_min_size(pos2(r.max.x - W * (k + 1) as f32, r.min.y), vec2(W, r.height()));
+        let resp = ui.interact(b, egui::Id::new(("window-button", k)), Sense::click()).named(tip);
+        let hot = resp.hovered();
+        if hot {
+            ui.painter().rect_filled(b, 0.0, if k == 0 { egui::Color32::from_rgb(0xc4, 0x2b, 0x1c) } else { pal.surface });
+        }
+        let st = Stroke::new(1.0_f32, if hot && k == 0 { egui::Color32::WHITE } else { pal.title_fg });
+        // On half pixels, so the hairlines stay sharp.
+        let c = pos2(b.center().x.round() + 0.5, b.center().y.round() + 0.5);
+        let at = |x: f32, y: f32| pos2(c.x + x, c.y + y);
+        let p = ui.painter();
+        match (k, max) {
+            (0, _) => {
+                p.line_segment([at(-5.0, -5.0), at(5.0, 5.0)], st);
+                p.line_segment([at(5.0, -5.0), at(-5.0, 5.0)], st);
             }
-            for (i, (icon, tip)) in [(Icon::Gear, crate::i18n::t("Gerenciar")), (Icon::Account, crate::i18n::t("Contas"))].into_iter().enumerate() {
-                let a = slot(i as f32, true);
-                let pill = Rect::from_center_size(a.center(), vec2(38.0, 38.0));
-                let resp = ui.interact(pill, egui::Id::new(("activity-bottom", i)), Sense::click()).on_hover_text(tip).named(tip);
-                if resp.hovered() {
-                    ui.painter().rect_filled(pill, style::RADIUS_CONTROL, pal.surface);
-                }
-                icons::paint(
-                    ui.painter(),
-                    Rect::from_center_size(a.center(), vec2(21.0, 21.0)),
-                    icon,
-                    if resp.hovered() { pal.activity_fg } else { pal.activity_inactive },
-                );
-                if i == 0 {
-                    resp.context_menu(|ui| {
-                        run(wb, ui, crate::i18n::t("Paleta de comandos..."), "workbench.action.showCommands");
-                        run(wb, ui, crate::i18n::t("Configurações"), "workbench.action.openSettings");
-                        run(wb, ui, crate::i18n::t("Atalhos de teclado"), "workbench.action.openGlobalKeybindings");
-                        run(wb, ui, crate::i18n::t("Temas"), "workbench.action.selectTheme");
-                    });
-                    if resp.clicked() {
-                        wb.actions.push(Action::Run("workbench.action.openSettings".into(), None));
-                    }
-                }
+            (1, false) => {
+                p.rect_stroke(Rect::from_min_max(at(-5.0, -5.0), at(5.0, 5.0)), 1.5, st, egui::StrokeKind::Middle);
             }
-        });
+            (1, true) => {
+                p.rect_stroke(Rect::from_min_max(at(-5.0, -3.0), at(3.0, 5.0)), 1.5, st, egui::StrokeKind::Middle);
+                p.line(vec![at(-3.0, -5.0), at(5.0, -5.0), at(5.0, 3.0)], st);
+            }
+            _ => {
+                p.line_segment([at(-5.0, 0.0), at(5.0, 0.0)], st);
+            }
+        }
+        if resp.clicked() {
+            ui.ctx().send_viewport_cmd(match k {
+                0 => egui::ViewportCommand::Close,
+                1 => egui::ViewportCommand::Maximized(!max),
+                _ => egui::ViewportCommand::Minimized(true),
+            });
+        }
+    }
+    W * 3.0
 }
+
+/// Resizing from the edges and the outline of a window without the system's frame.
+pub fn window_edges(wb: &Workbench, ctx: &egui::Context) {
+    use egui::viewport::ResizeDirection as D;
+    let (fixed, pointer, pressed, down) = ctx.input(|i| {
+        let v = i.viewport();
+        (v.maximized.unwrap_or(false) || v.fullscreen.unwrap_or(false), i.pointer.hover_pos(), i.pointer.primary_pressed(), i.pointer.primary_down())
+    });
+    if fixed {
+        return;
+    }
+    let r = ctx.screen_rect();
+    ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("window-outline"))).rect_stroke(
+        r,
+        0.0,
+        Stroke::new(1.0_f32, wb.pal.card_border),
+        egui::StrokeKind::Inside,
+    );
+    let Some(p) = pointer else { return };
+    if down && !pressed {
+        return;
+    }
+    const E: f32 = 5.0;
+    // Corners are easier to grab than edges.
+    let near = |d: f32, corner: bool| d < if corner { E * 2.5 } else { E };
+    let edge = p.x < r.min.x + E || p.x > r.max.x - E || p.y < r.min.y + E || p.y > r.max.y - E;
+    if !edge {
+        return;
+    }
+    let (w, e) = (near(p.x - r.min.x, true), near(r.max.x - p.x, true));
+    let (n, s) = (near(p.y - r.min.y, true), near(r.max.y - p.y, true));
+    let (dir, cursor) = match (n, s, w, e) {
+        (true, _, true, _) => (D::NorthWest, egui::CursorIcon::ResizeNwSe),
+        (true, _, _, true) => (D::NorthEast, egui::CursorIcon::ResizeNeSw),
+        (_, true, true, _) => (D::SouthWest, egui::CursorIcon::ResizeNeSw),
+        (_, true, _, true) => (D::SouthEast, egui::CursorIcon::ResizeNwSe),
+        (true, ..) => (D::North, egui::CursorIcon::ResizeVertical),
+        (_, true, ..) => (D::South, egui::CursorIcon::ResizeVertical),
+        (_, _, true, _) => (D::West, egui::CursorIcon::ResizeHorizontal),
+        _ => (D::East, egui::CursorIcon::ResizeHorizontal),
+    };
+    ctx.set_cursor_icon(cursor);
+    if pressed {
+        ctx.send_viewport_cmd(egui::ViewportCommand::BeginResize(dir));
+    }
+}
+
+pub fn activity_bar(wb: &mut Workbench, ctx: &egui::Context) {
+    if !wb.settings.bool("workbench.activityBar.visible", true) {
+        return;
+    }
+    let pal = wb.pal.clone();
+    let side = if wb.side_bar_right() { egui::SidePanel::right("activitybar-right") } else { egui::SidePanel::left("activitybar") };
+    side.exact_width(style::ACTIVITYBAR_WIDTH).resizable(false).frame(egui::Frame::NONE.fill(pal.activity_bg)).show_separator_line(false).show(ctx, |ui| {
+        let r = ui.max_rect();
+        // One rounded slot per view; the active one is an accent pill.
+        let slot = |i: f32, from_bottom: bool| {
+            let y = if from_bottom { r.max.y - style::GAP - (i + 1.0) * style::ACTIVITY_ACTION_HEIGHT } else { r.min.y + i * style::ACTIVITY_ACTION_HEIGHT };
+            Rect::from_min_size(pos2(r.min.x, y), vec2(style::ACTIVITYBAR_WIDTH, style::ACTIVITY_ACTION_HEIGHT))
+        };
+        let items = [
+            (View::Explorer, Icon::Files, crate::i18n::t("Explorador (Ctrl+Shift+E)")),
+            (View::Search, Icon::Search, crate::i18n::t("Buscar (Ctrl+Shift+F)")),
+            (View::Scm, Icon::Scm, crate::i18n::t("Controle de versão (Ctrl+Shift+G)")),
+            (View::Debug, Icon::Debug, crate::i18n::t("Rodar e depurar (Ctrl+Shift+D)")),
+            (View::Extensions, Icon::Extensions, crate::i18n::t("Extensões (Ctrl+Shift+X)")),
+        ];
+        for (i, (view, icon, tip)) in items.into_iter().enumerate() {
+            let a = slot(i as f32, false);
+            let pill = Rect::from_center_size(a.center(), vec2(38.0, 38.0));
+            let resp = ui.interact(pill, egui::Id::new(("activity", i)), Sense::click()).on_hover_text(tip).named(tip);
+            let active = wb.sidebar_visible && wb.view == view;
+            if active {
+                ui.painter().rect_filled(pill, style::RADIUS_CONTROL, pal.accent_subtle);
+            } else if resp.hovered() {
+                ui.painter().rect_filled(pill, style::RADIUS_CONTROL, pal.surface);
+            }
+            let col = if active {
+                pal.accent_ink
+            } else if resp.hovered() {
+                pal.activity_fg
+            } else {
+                pal.activity_inactive
+            };
+            icons::paint(ui.painter(), Rect::from_center_size(a.center(), vec2(21.0, 21.0)), icon, col);
+            let badge = match view {
+                View::Scm => wb.scm.change_count(),
+                _ => 0,
+            };
+            if badge > 0 {
+                let text = if badge > 99 { "99+".to_string() } else { badge.to_string() };
+                let w = 16.0f32.max(7.0 * text.len() as f32 + 7.0);
+                let b = Rect::from_center_size(pos2(pill.max.x - 6.0, pill.min.y + 7.0), vec2(w, 16.0));
+                ui.painter().rect(b, 8.0, pal.accent, Stroke::new(2.0_f32, pal.activity_bg), egui::StrokeKind::Outside);
+                ui.painter().text(b.center(), Align2::CENTER_CENTER, text, style::semibold(9.5), pal.badge_fg);
+            }
+            if resp.clicked() {
+                if wb.view == view && wb.sidebar_visible {
+                    wb.sidebar_visible = false;
+                } else {
+                    wb.view = view;
+                    wb.sidebar_visible = true;
+                }
+            }
+        }
+        {
+            let tip = crate::i18n::t("Gerenciar");
+            let a = slot(0.0, true);
+            let pill = Rect::from_center_size(a.center(), vec2(38.0, 38.0));
+            let resp = ui.interact(pill, egui::Id::new("activity-bottom"), Sense::click()).on_hover_text(tip).named(tip);
+            if resp.hovered() {
+                ui.painter().rect_filled(pill, style::RADIUS_CONTROL, pal.surface);
+            }
+            icons::paint(
+                ui.painter(),
+                Rect::from_center_size(a.center(), vec2(21.0, 21.0)),
+                Icon::Gear,
+                if resp.hovered() { pal.activity_fg } else { pal.activity_inactive },
+            );
+            resp.context_menu(|ui| {
+                run(wb, ui, crate::i18n::t("Paleta de comandos..."), "workbench.action.showCommands");
+                run(wb, ui, crate::i18n::t("Configurações"), "workbench.action.openSettings");
+                run(wb, ui, crate::i18n::t("Atalhos de teclado"), "workbench.action.openGlobalKeybindings");
+                run(wb, ui, crate::i18n::t("Temas"), "workbench.action.selectTheme");
+                run(wb, ui, crate::i18n::t("Perfis..."), "workbench.profiles.actions.switchProfile");
+            });
+            if resp.clicked() {
+                wb.actions.push(Action::Run("workbench.action.openSettings".into(), None));
+            }
+        }
+    });
+}
+enum Part {
+    Icon(Icon),
+    Text(std::sync::Arc<egui::Galley>),
+}
+
+/// Splits a status item into text and icons: the marks below stand for the app's own icons.
+fn status_parts(ui: &egui::Ui, text: &str, font: &FontId, fg: egui::Color32) -> Vec<(Part, f32)> {
+    let icon = |c: char| {
+        Some(match c {
+            '⎇' => Icon::Scm,
+            '⊗' => Icon::Error,
+            '⚠' => Icon::Warning,
+            '⟳' => Icon::Sync,
+            '▶' => Icon::Debug,
+            '🔔' => Icon::Bell,
+            _ => return None,
+        })
+    };
+    let mut out: Vec<(Part, f32)> = Vec::new();
+    let mut rest = text;
+    while !rest.is_empty() {
+        let end = rest.find(|c| icon(c).is_some()).unwrap_or(rest.len());
+        if end > 0 {
+            let g = ui.painter().layout_no_wrap(rest[..end].to_string(), font.clone(), fg);
+            let w = g.size().x;
+            out.push((Part::Text(g), w));
+        }
+        rest = &rest[end..];
+        if let Some(c) = rest.chars().next() {
+            out.push((Part::Icon(icon(c).unwrap()), 14.0));
+            rest = &rest[c.len_utf8()..];
+        }
+    }
+    out
+}
+
 pub fn status_bar(wb: &mut Workbench, ctx: &egui::Context) {
     if !wb.settings.bool("workbench.statusBar.visible", true) {
         return;
@@ -323,19 +465,29 @@ pub fn status_bar(wb: &mut Workbench, ctx: &egui::Context) {
             let font = FontId::proportional(style::STATUSBAR_FONT);
             let pending: std::cell::RefCell<Vec<Action>> = Default::default();
             let item = |ui: &mut egui::Ui, x: &mut f32, right: bool, text: String, tip: &str, cmd: Option<&str>| {
-                let g = ui.painter().layout_no_wrap(text.clone(), font.clone(), fg);
-                let w = g.size().x + 18.0;
+                let parts = status_parts(ui, &text, &font, fg);
+                let w = parts.iter().map(|(_, w)| w).sum::<f32>() + 16.0;
                 let rr = if right {
                     Rect::from_min_size(pos2(*x - w, r.min.y), vec2(w, r.height()))
                 } else {
                     Rect::from_min_size(pos2(*x, r.min.y), vec2(w, r.height()))
                 };
                 let resp = ui.interact(rr, egui::Id::new(("status", text.clone(), right)), Sense::click());
-                super::a11y::name(&resp, egui::WidgetType::Button, text.clone());
+                // An item that is only an icon goes by its tip.
+                super::a11y::name(&resp, egui::WidgetType::Button, if text.chars().any(|c| c.is_alphanumeric()) { text.clone() } else { tip.to_string() });
                 if resp.hovered() && cmd.is_some() {
                     ui.painter().rect_filled(rr.shrink2(vec2(1.0, 4.0)), style::RADIUS_ROW, pal.surface);
                 }
-                ui.painter().galley(pos2(rr.min.x + 9.0, rr.center().y - g.size().y / 2.0), g, fg);
+                let mut px = rr.min.x + 8.0;
+                for (part, w) in parts {
+                    match part {
+                        Part::Icon(i) => icons::paint(ui.painter(), Rect::from_center_size(pos2(px + 7.0, rr.center().y), vec2(14.0, 14.0)), i, fg),
+                        Part::Text(g) => {
+                            ui.painter().galley(pos2(px, rr.center().y - g.size().y / 2.0), g, fg);
+                        }
+                    }
+                    px += w;
+                }
                 if !tip.is_empty() {
                     resp.clone().on_hover_text(tip);
                 }
@@ -352,6 +504,17 @@ pub fn status_bar(wb: &mut Workbench, ctx: &egui::Context) {
             };
             let mut x = r.min.x + 10.0;
 
+            // The profile in use, when it is not the default one: its folder is where settings are.
+            if let Some(p) = wb.settings.user_file.parent().filter(|p| p.parent().is_some_and(|d| d.ends_with("User/profiles"))).and_then(|p| p.file_name()) {
+                item(
+                    ui,
+                    &mut x,
+                    false,
+                    p.to_string_lossy().into_owned(),
+                    crate::i18n::t("Perfil de configurações"),
+                    Some("workbench.profiles.actions.switchProfile"),
+                );
+            }
             if wb.scm.root.is_some() {
                 let st = &wb.scm.status;
                 let sync = if st.ahead + st.behind > 0 { format!("  ↓{} ↑{}", st.behind, st.ahead) } else { String::new() };
@@ -362,14 +525,21 @@ pub fn status_bar(wb: &mut Workbench, ctx: &egui::Context) {
                 rustide_lsp::Severity::Warning => (e, w + 1),
                 _ => (e, w),
             });
-            item(ui, &mut x, false, format!("⊗ {e}  ⚠ {w}"), crate::i18n::t("Nenhum problema"), Some("workbench.actions.view.problems"));
+            item(
+                ui,
+                &mut x,
+                false,
+                format!("⊗ {e}  ⚠ {w}"),
+                &crate::tf!("Erros: {e}, avisos: {w}", "Errors: {e}, warnings: {w}"),
+                Some("workbench.actions.view.problems"),
+            );
             if wb.debug.active() {
-                item(ui, &mut x, false, "▶ Depurando".into(), "", Some("workbench.view.debug"));
+                item(ui, &mut x, false, format!("▶ {}", crate::i18n::t("Depurando")), "", Some("workbench.view.debug"));
             }
             // Items extensions put on the left.
             let ext_items = wb.ext_host.as_ref().map(|h| h.status_items.clone()).unwrap_or_default();
             for s in ext_items.iter().filter(|s| !s.right) {
-                item(ui, &mut x, false, s.text.clone(), &s.tooltip, s.command.as_deref());
+                item(ui, &mut x, false, s.text.clone(), &s.tooltip, s.command.is_some().then(|| format!("_extHost.status:{}", s.id)).as_deref());
             }
             if let Some((m, t)) = &wb.status_message {
                 if t.elapsed() < Duration::from_secs(5) {
@@ -380,6 +550,13 @@ pub fn status_bar(wb: &mut Workbench, ctx: &egui::Context) {
             if !wb.lsp.progress.is_empty() {
                 let p: String = wb.lsp.progress.chars().take(60).collect();
                 item(ui, &mut x, false, format!("⟳ {p}"), "", None);
+            }
+            if let Some(h) = &wb.ext_host {
+                for p in h.progress.iter().filter(|p| !p.text.is_empty()).take(2) {
+                    let text: String = p.text.chars().take(60).collect();
+                    let cancel = p.cancellable.then(|| format!("_extHost.cancel:{}", p.id));
+                    item(ui, &mut x, false, format!("⟳ {text}"), if p.cancellable { crate::i18n::t("Clique para cancelar") } else { "" }, cancel.as_deref());
+                }
             }
             let mut rx = r.max.x - 10.0;
             item(ui, &mut rx, true, "🔔".into(), crate::i18n::t("Notificações"), Some("notifications.toggleList"));
@@ -400,7 +577,7 @@ pub fn status_bar(wb: &mut Workbench, ctx: &egui::Context) {
                     )
                 };
                 for s in ext_items.iter().filter(|s| s.right) {
-                    item(ui, &mut rx, true, s.text.clone(), &s.tooltip, s.command.as_deref());
+                    item(ui, &mut rx, true, s.text.clone(), &s.tooltip, s.command.is_some().then(|| format!("_extHost.status:{}", s.id)).as_deref());
                 }
                 if let Some(s) = wb.lsp.status_for(&lang) {
                     item(ui, &mut rx, true, format!("{{}} {s}"), crate::i18n::t("Servidor de linguagem"), Some("workbench.action.output.toggleOutput"));
@@ -465,8 +642,10 @@ pub fn dialogs(wb: &mut Workbench, ctx: &egui::Context) {
                 ui.label(RichText::new(title.as_str()).font(style::semibold(15.0)).color(pal.fg));
                 ui.add_space(4.0);
                 let te = ui.add(egui::TextEdit::singleline(value).desired_width(f32::INFINITY));
+                super::a11y::text_field(&te, title.as_str(), value);
                 te.request_focus();
-                if let Err(e) = rustide_files::ops::validate_name(value) {
+                let file_name = matches!(action.as_str(), "newFile" | "newFolder" | "rename");
+                if let (true, Err(e)) = (file_name, rustide_files::ops::validate_name(value)) {
                     if !value.is_empty() {
                         ui.label(RichText::new(e).color(pal.error).size(12.0));
                     }
@@ -566,7 +745,9 @@ pub fn notifications(wb: &mut Workbench, ctx: &egui::Context) {
         .notifications
         .iter()
         .enumerate()
-        .filter(|(_, n)| n.at.elapsed() < Duration::from_secs(if matches!(n.severity, Severity::Error) { 12 } else { 6 }))
+        .filter(|(_, n)| {
+            !n.closed && (!n.buttons.is_empty() || n.at.elapsed() < Duration::from_secs(if matches!(n.severity, Severity::Error) { 12 } else { 6 }))
+        })
         .map(|(i, _)| i)
         .collect();
     if live.is_empty() || (wb.screenshot.is_some() && wb.shot_wait_ext.is_none()) {
@@ -582,24 +763,68 @@ pub fn notifications(wb: &mut Workbench, ctx: &egui::Context) {
             Severity::Info => (Icon::Info, pal.info),
         };
         let text = n.text.clone();
-        let h = 56.0;
-        y -= h + 6.0;
-        egui::Area::new(egui::Id::new(("toast", i))).fixed_pos(pos2(screen.max.x - 470.0, y)).order(egui::Order::Foreground).show(ctx, |ui| {
+        // Toasts stack upwards by their real height, known after the first frame.
+        let id = egui::Id::new(("toast", i));
+        let h = ctx.data(|d| d.get_temp::<f32>(id)).unwrap_or(48.0);
+        y -= h + 8.0;
+        let mut close = false;
+        let buttons = n.buttons.clone();
+        let mut picked: Option<String> = None;
+        let shown = egui::Area::new(id).fixed_pos(pos2(screen.max.x - 440.0 - style::GAP * 2.0, y)).order(egui::Order::Foreground).show(ctx, |ui| {
             egui::Frame::NONE
                 .fill(pal.widget_bg)
-                .stroke(Stroke::new(1.0_f32, pal.card_border))
-                .corner_radius(style::RADIUS_POPOVER)
+                .stroke(Stroke::new(1.0_f32, pal.widget_border))
+                .corner_radius(style::RADIUS_CONTROL)
                 .shadow(ctx.style().visuals.popup_shadow)
-                .inner_margin(14)
+                .inner_margin(egui::Margin { left: 14, right: 10, top: 12, bottom: 12 })
                 .show(ui, |ui| {
-                    ui.set_width(430.0);
-                    ui.horizontal(|ui| {
-                        let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
+                    ui.set_width(416.0);
+                    ui.horizontal_top(|ui| {
+                        let (r, _) = ui.allocate_exact_size(vec2(16.0, 18.0), Sense::hover());
                         icons::paint(ui.painter(), r, icon, col);
-                        ui.add(egui::Label::new(RichText::new(text).color(pal.fg)).wrap());
+                        ui.allocate_ui(vec2(360.0, 0.0), |ui| {
+                            ui.set_width(360.0);
+                            ui.add(egui::Label::new(RichText::new(text).color(pal.fg)).wrap());
+                        });
+                        let (b, resp) = ui.allocate_exact_size(vec2(20.0, 20.0), Sense::click());
+                        super::a11y::name(&resp, egui::WidgetType::Button, crate::i18n::t("Fechar aviso"));
+                        if resp.hovered() {
+                            ui.painter().rect_filled(b, style::RADIUS_ROW, pal.surface);
+                        }
+                        icons::paint(ui.painter(), b.shrink(4.0), Icon::Close, pal.desc);
+                        close = resp.clicked();
                     });
+                    if !buttons.is_empty() {
+                        ui.add_space(8.0);
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min).with_main_wrap(true), |ui| {
+                            for (k, b) in buttons.iter().enumerate().rev() {
+                                // The first choice is the main one.
+                                let (fg, bg) = if k == 0 { (pal.button_fg, pal.button_bg) } else { (pal.fg, pal.surface) };
+                                if ui.add(egui::Button::new(RichText::new(b).color(fg)).fill(bg).min_size(vec2(0.0, 26.0))).clicked() {
+                                    picked = Some(b.clone());
+                                }
+                            }
+                        });
+                    }
                 });
         });
+        let height = shown.response.rect.height();
+        if (height - h).abs() > 0.5 {
+            ctx.data_mut(|d| d.insert_temp(id, height));
+            ctx.request_repaint();
+        }
+        let n = &mut wb.notifications[i];
+        n.closed |= close;
+        // It stays while the mouse is on it.
+        if ctx.input(|i| i.pointer.hover_pos()).is_some_and(|p| shown.response.rect.contains(p)) {
+            n.at = std::time::Instant::now();
+        }
+        n.closed |= picked.is_some();
+        if n.closed {
+            n.buttons.clear();
+            let reply = n.reply.take();
+            wb.answer_message(reply, picked);
+        }
     }
 }
 

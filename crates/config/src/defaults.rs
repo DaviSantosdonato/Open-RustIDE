@@ -79,6 +79,12 @@ pub fn registry() -> Vec<SettingDef> {
         s!("workbench.sideBar.location", "left", "Lado da barra lateral.", ["left", "right"]),
         s!("workbench.statusBar.visible", true, "Mostrar a barra de status."),
         s!("workbench.activityBar.visible", true, "Mostrar a barra de atividades."),
+        SettingDef {
+            key: "window.titleBarStyle",
+            default: || json!(if cfg!(windows) { "custom" } else { "native" }),
+            description: "Barra de título: a do app (menus e botões da janela numa barra só) ou a do sistema. Vale ao abrir de novo.",
+            options: &["custom", "native"],
+        },
         s!("window.zoomLevel", 0, "Zoom (cada passo é 20%)."),
         s!("git.enabled", true, "Usar o Git."),
         s!("git.path", null, "Caminho do git."),
@@ -109,6 +115,7 @@ pub fn registry() -> Vec<SettingDef> {
             "Quais extensões podem rodar código (precisa do Node.js): só as instaladas no Open RustIDE, todas (inclusive as da pasta do VS Code) ou nenhuma.",
             ["own", "all", "off"]
         ),
+        s!("extensions.disabled", [], "Extensões que não rodam código, pelo identificador. Vale para o perfil em uso."),
         s!("debug.adapters", {
             "lldb": ["lldb-dap"],
             "cppdbg": ["OpenDebugAD7"],

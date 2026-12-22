@@ -32,18 +32,64 @@ pub struct Scope {
     pub reference: i64,
 }
 
+/// What a breakpoint does besides stopping (DAP `SourceBreakpoint`): stop only when `condition`
+/// holds, after `hit_condition` hits, or log `log_message` instead of stopping (a logpoint).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BreakpointOptions {
+    pub condition: String,
+    pub hit_condition: String,
+    pub log_message: String,
+}
+
+impl BreakpointOptions {
+    pub fn is_plain(&self) -> bool {
+        self.condition.is_empty() && self.hit_condition.is_empty() && self.log_message.is_empty()
+    }
+}
+
 #[derive(Debug)]
 pub enum DapEvent {
     Initialized,
-    Stopped { thread_id: i64, reason: String, description: String },
+    Stopped {
+        thread_id: i64,
+        reason: String,
+        description: String,
+    },
     Continued,
-    Output { category: String, text: String },
+    Output {
+        category: String,
+        text: String,
+    },
     Threads(Vec<(i64, String)>),
-    StackTrace { thread_id: i64, frames: Vec<StackFrame> },
-    Scopes { frame_id: i64, scopes: Vec<Scope> },
-    Variables { reference: i64, variables: Vec<Variable> },
-    Evaluate { expression: String, result: String },
-    BreakpointsVerified { path: PathBuf, lines: Vec<(usize, bool)> },
+    StackTrace {
+        thread_id: i64,
+        frames: Vec<StackFrame>,
+    },
+    Scopes {
+        frame_id: i64,
+        scopes: Vec<Scope>,
+    },
+    Variables {
+        reference: i64,
+        variables: Vec<Variable>,
+    },
+    /// An answer to `evaluate`; `watch` when it was for a watch expression (then `result` holds
+    /// the error text if the adapter could not evaluate it).
+    Evaluate {
+        expression: String,
+        result: String,
+        watch: bool,
+    },
+    /// The adapter changed a variable (`setVariable`).
+    VariableSet {
+        reference: i64,
+        name: String,
+        value: String,
+    },
+    BreakpointsVerified {
+        path: PathBuf,
+        lines: Vec<(usize, bool)>,
+    },
     Terminated,
     Exited(i64),
     Error(String),
@@ -66,6 +112,7 @@ pub struct DapClient {
     launch: Value,
     request_kind: String,
     breakpoints: BTreeMap<PathBuf, Vec<usize>>,
+    options: HashMap<(PathBuf, usize), BreakpointOptions>,
     pub capabilities: Value,
 }
 
@@ -82,6 +129,7 @@ impl DapClient {
             request_kind: config["request"].as_str().unwrap_or("launch").to_string(),
             launch: config,
             breakpoints,
+            options: HashMap::new(),
             capabilities: Value::Null,
         };
         let adapter_id = c.launch["type"].as_str().unwrap_or("open-rustide").to_string();
@@ -111,14 +159,41 @@ impl DapClient {
         }
     }
 
+    /// Sets what the breakpoint at `line` does besides stopping; sent with the file's breakpoints.
+    pub fn set_breakpoint_options(&mut self, path: &Path, line: usize, opts: BreakpointOptions) {
+        let key = (path.to_path_buf(), line);
+        if opts.is_plain() {
+            self.options.remove(&key);
+        } else {
+            self.options.insert(key, opts);
+        }
+        if self.state != State::Initializing && self.breakpoints.contains_key(path) {
+            self.send_breakpoints(path);
+        }
+    }
+
     fn send_breakpoints(&mut self, path: &Path) {
         let lines = self.breakpoints.get(path).cloned().unwrap_or_default();
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let bps: Vec<Value> = lines
+            .iter()
+            .map(|l| {
+                let mut b = json!({"line": l + 1});
+                if let Some(o) = self.options.get(&(path.to_path_buf(), *l)) {
+                    for (k, v) in [("condition", &o.condition), ("hitCondition", &o.hit_condition), ("logMessage", &o.log_message)] {
+                        if !v.is_empty() {
+                            b[k] = json!(v);
+                        }
+                    }
+                }
+                b
+            })
+            .collect();
         self.request(
             "setBreakpoints",
             json!({
                 "source": {"name": name, "path": path.to_string_lossy()},
-                "breakpoints": lines.iter().map(|l| json!({"line": l + 1})).collect::<Vec<_>>(),
+                "breakpoints": bps,
                 "sourceModified": false
             }),
         );
@@ -159,6 +234,17 @@ impl DapClient {
     }
     pub fn evaluate(&mut self, expression: &str, frame_id: Option<i64>) {
         self.request("evaluate", json!({"expression": expression, "frameId": frame_id, "context": "repl"}));
+    }
+    /// Evaluates a watch expression; the answer comes as `Evaluate { watch: true, .. }`.
+    pub fn evaluate_watch(&mut self, expression: &str, frame_id: Option<i64>) {
+        self.request("evaluate", json!({"expression": expression, "frameId": frame_id, "context": "watch"}));
+    }
+    /// Asks the adapter to change a variable of `reference` (when it supports `setVariable`).
+    pub fn set_variable(&mut self, reference: i64, name: &str, value: &str) {
+        self.request("setVariable", json!({"variablesReference": reference, "name": name, "value": value}));
+    }
+    pub fn supports(&self, capability: &str) -> bool {
+        self.capabilities[capability].as_bool().unwrap_or(false)
     }
     pub fn disconnect(&mut self) {
         self.request("disconnect", json!({"restart": false, "terminateDebuggee": true}));
@@ -230,6 +316,10 @@ impl DapClient {
                 let Some((cmd, args)) = self.pending.remove(&rs) else { return };
                 if v["success"] == false {
                     let msg = v["body"]["error"]["format"].as_str().or(v["message"].as_str()).unwrap_or("request failed");
+                    if cmd == "evaluate" && args["context"] == "watch" {
+                        out.push(DapEvent::Evaluate { expression: args["expression"].as_str().unwrap_or("").into(), result: msg.into(), watch: true });
+                        return;
+                    }
                     out.push(DapEvent::Error(format!("{cmd}: {msg}")));
                     return;
                 }
@@ -303,6 +393,12 @@ impl DapClient {
                     "evaluate" => out.push(DapEvent::Evaluate {
                         expression: args["expression"].as_str().unwrap_or("").into(),
                         result: b["result"].as_str().unwrap_or("").into(),
+                        watch: args["context"] == "watch",
+                    }),
+                    "setVariable" => out.push(DapEvent::VariableSet {
+                        reference: args["variablesReference"].as_i64().unwrap_or(0),
+                        name: args["name"].as_str().unwrap_or("").into(),
+                        value: b["value"].as_str().unwrap_or("").into(),
                     }),
                     "setBreakpoints" => {
                         let path = PathBuf::from(args["source"]["path"].as_str().unwrap_or(""));

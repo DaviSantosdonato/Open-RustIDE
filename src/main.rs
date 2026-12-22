@@ -78,10 +78,13 @@ fn main() -> eframe::Result<()> {
         std::process::exit(setup(install, quiet, install::Options { shortcuts, launch }));
     }
     let shot = screenshot.is_some();
+    // macOS keeps its own title bar: the window buttons live there.
+    let custom_frame = !cfg!(target_os = "macos") && rustide_config::Settings::load(folder.as_deref()).string("window.titleBarStyle") == "custom";
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Open RustIDE")
         .with_inner_size(size)
         .with_min_inner_size([640.0, 400.0])
+        .with_decorations(!custom_frame)
         .with_icon(egui::IconData { rgba: brand::icon_rgba(64), width: 64, height: 64 });
     if shot {
         // Drawn off screen so checks never cover what the person is doing.
@@ -106,7 +109,9 @@ fn main() -> eframe::Result<()> {
         Box::new(move |cc| {
             Ok(Box::new({
                 timing_mark("gl_ready");
-                workbench::Workbench::new(&cc.egui_ctx, folder, files, screenshot.map(|p| (p, scene)))
+                let mut wb = workbench::Workbench::new(&cc.egui_ctx, folder, files, screenshot.map(|p| (p, scene)));
+                wb.custom_frame = custom_frame;
+                wb
             }))
         }),
     )

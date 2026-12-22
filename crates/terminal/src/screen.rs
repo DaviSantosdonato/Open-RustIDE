@@ -39,6 +39,8 @@ pub struct Screen {
     pub lines: Vec<Vec<Cell>>,
     pub scrollback: VecDeque<Vec<Cell>>,
     pub max_scrollback: usize,
+    /// Lines gone from the top of the scrollback: `dropped + i` names line `i` for good.
+    pub dropped: usize,
     pub cursor: (usize, usize),
     saved: (usize, usize),
     pen: Cell,
@@ -64,6 +66,7 @@ impl Screen {
             lines: vec![vec![Cell::default(); cols]; rows],
             scrollback: VecDeque::new(),
             max_scrollback,
+            dropped: 0,
             cursor: (0, 0),
             saved: (0, 0),
             pen: Cell::default(),
@@ -119,6 +122,7 @@ impl Screen {
         self.scrollback.push_back(l);
         while self.scrollback.len() > self.max_scrollback {
             self.scrollback.pop_front();
+            self.dropped += 1;
         }
     }
 
@@ -169,6 +173,22 @@ impl Screen {
 
     pub fn text(&self) -> String {
         (0..self.total_lines()).map(|i| self.line_at(i).iter().map(|c| c.ch).collect::<String>().trim_end().to_string()).collect::<Vec<_>>().join("\n")
+    }
+
+    /// The text between two (line, column) positions; line numbers count dropped lines. Rows are
+    /// trimmed at the end, as every terminal does when copying.
+    pub fn text_between(&self, from: (usize, usize), to: (usize, usize)) -> String {
+        let (a, b) = if from <= to { (from, to) } else { (to, from) };
+        let first = a.0.max(self.dropped);
+        let last = (b.0 + 1).min(self.dropped + self.total_lines());
+        let rows = (first..last).map(|l| {
+            let row = self.line_at(l - self.dropped);
+            let start = if l == a.0 { a.1.min(row.len()) } else { 0 };
+            let end = if l == b.0 { b.1.min(row.len()) } else { row.len() };
+            let s: String = row[start..end.max(start)].iter().map(|c| c.ch).collect();
+            s.trim_end().to_string()
+        });
+        rows.collect::<Vec<_>>().join("\n")
     }
 
     fn erase(&mut self, row: usize, from: usize, to: usize) {
@@ -329,7 +349,10 @@ impl Perform for Screen {
                             self.erase(row, 0, cols);
                         }
                     }
-                    3 => self.scrollback.clear(),
+                    3 => {
+                        self.dropped += self.scrollback.len();
+                        self.scrollback.clear();
+                    }
                     _ => {}
                 }
             }
@@ -474,6 +497,19 @@ impl Perform for Screen {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn copies_the_selected_text_even_after_old_lines_are_gone() {
+        let mut s = Screen::new(10, 2, 2);
+        let mut p = vte::Parser::new();
+        p.advance(&mut s, b"um dois\r\ntres\r\nquatro");
+        assert_eq!(s.text_between((0, 3), (1, 4)), "dois\ntres");
+        // Backwards is the same selection.
+        assert_eq!(s.text_between((1, 4), (0, 3)), "dois\ntres");
+        p.advance(&mut s, b"\r\ncinco\r\nseis");
+        assert_eq!(s.dropped, 1);
+        assert_eq!(s.text_between((1, 0), (2, 6)), "tres\nquatro");
+        assert_eq!(s.text_between((0, 0), (0, 5)), "");
+    }
     #[test]
     fn basic_vt() {
         let mut s = Screen::new(10, 3, 100);

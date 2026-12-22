@@ -10,11 +10,11 @@ pub enum Icon {
     Debug,
     Extensions,
     Gear,
-    Account,
+    Bell,
+    Ellipsis,
     ChevronRight,
     ChevronDown,
     Close,
-    Dot,
     Plus,
     Minus,
     Discard,
@@ -57,11 +57,11 @@ fn lucide(icon: Icon) -> Option<&'static str> {
         Icon::Debug => "bug-play",
         Icon::Extensions => "blocks",
         Icon::Gear => "settings",
-        Icon::Account => "circle-user",
+        Icon::Bell => "bell",
+        Icon::Ellipsis => "ellipsis",
         Icon::ChevronRight => "chevron-right",
         Icon::ChevronDown => "chevron-down",
         Icon::Close => "x",
-        Icon::Dot => "circle-small",
         Icon::Plus => "plus",
         Icon::Minus => "minus",
         Icon::Discard => "undo-2",
@@ -108,11 +108,11 @@ ui_icons!(
     "bug-play",
     "blocks",
     "settings",
-    "circle-user",
+    "bell",
+    "ellipsis",
     "chevron-right",
     "chevron-down",
     "x",
-    "circle-small",
     "plus",
     "minus",
     "undo-2",
@@ -246,9 +246,14 @@ fn paint_drawn(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
             }
             p.circle_stroke(c, 5.2 * u, st);
         }
-        Icon::Account => {
-            p.circle_stroke(at(0.0, -3.0), 3.5 * u, st);
-            p.add(Shape::line(vec![at(-7.0, 8.0), at(-5.0, 3.0), at(5.0, 3.0), at(7.0, 8.0)], st));
+        Icon::Bell => {
+            p.circle_stroke(at(0.0, -1.0), 5.0 * u, st);
+            line(at(-6.0, 4.0), at(6.0, 4.0));
+        }
+        Icon::Ellipsis => {
+            for x in [-5.0, 0.0, 5.0] {
+                p.circle_filled(at(x, 0.0), 1.2 * u, color);
+            }
         }
         Icon::ChevronRight => {
             p.add(Shape::line(vec![at(-2.0, -4.0), at(2.0, 0.0), at(-2.0, 4.0)], st));
@@ -259,9 +264,6 @@ fn paint_drawn(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
         Icon::Close => {
             line(at(-4.0, -4.0), at(4.0, 4.0));
             line(at(4.0, -4.0), at(-4.0, 4.0));
-        }
-        Icon::Dot => {
-            p.circle_filled(c, 4.0 * u, color);
         }
         Icon::Plus => {
             line(at(-5.0, 0.0), at(5.0, 0.0));

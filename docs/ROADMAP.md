@@ -30,13 +30,16 @@ O trabalho anda em ciclos curtos: inspecionar, entender, achar o problema, plane
 
 ## Ciclo 4 — Edição profissional
 
-- Quebra de linha e dobra de código.
+- Quebra de linha e dobra de código: feitas. Falta usar as faixas de dobra do servidor de linguagem e guardar as dobras entre sessões.
 - Editor de diferenças lado a lado.
 - Snippets, ações de código, inlay hints, tokens semânticos.
 
-## Ciclo 5 — Sintaxe de verdade
+## Ciclo 5 — Sintaxe e extensões
 
-- Gramáticas TextMate (com `fancy-regex` ou Oniguruma) e tree-sitter atrás da interface `Tokenizer`.
+- Gramáticas TextMate das extensões instaladas: feitas. Falta tree-sitter.
+- Grupos de editores nos dois sentidos, terminais divididos e perfis: feitos.
+- Falta na API de extensões: menus `editor/title`, símbolos do projeto, tokens semânticos na tela, ícones na margem, segredos guardados em disco (hoje só na memória). A ativação da extensão de Markdown do VS Code não foi confirmada.
+- Fora do plano por enquanto: desenvolvimento remoto (SSH, contêiner, WSL) e sincronizar configurações por um servidor.
 
 ## Extensões — próximos passos
 

@@ -155,3 +155,537 @@ fn breakpoint_with_f9_and_the_debug_view() {
     h.run_steps(3);
     assert!(h.query_by_label("Rodar sem depurar (Ctrl+F5)").is_some(), "the Run and Debug view did not open");
 }
+
+/// The scripted debug adapter built with the workspace (`cargo test --workspace` builds it).
+fn fake_dap() -> Option<PathBuf> {
+    // Test executables live somewhere under target/<profile>, where cargo puts the bins.
+    let name = format!("fake-dap{}", std::env::consts::EXE_SUFFIX);
+    std::env::current_exe().ok()?.ancestors().map(|d| d.join(&name)).find(|p| p.exists())
+}
+
+#[test]
+fn watch_set_a_variable_and_a_breakpoint_condition() {
+    let env = setup("inspecao");
+    let Some(adapter) = fake_dap() else {
+        eprintln!("fake-dap not built; skipping");
+        return;
+    };
+    let settings = serde_json::json!({ "update.check": false, "debug.adapters": { "fake": [adapter] } });
+    std::fs::write(env.profile.join("User").join("settings.json"), settings.to_string()).unwrap();
+    std::fs::create_dir_all(env.folder.join(".vscode")).unwrap();
+    std::fs::write(
+        env.folder.join(".vscode").join("launch.json"),
+        r#"{ "configurations": [{ "name": "Falso", "type": "fake", "request": "launch", "program": "demo" }] }"#,
+    )
+    .unwrap();
+    let mut h = harness(&env.folder);
+    h.get_by_label("notas.txt").simulate_click();
+    h.run_steps(3);
+    h.press_key(Key::F9);
+    h.state_mut().debug.load_launch(&env.folder);
+    h.get_by_label("Rodar e depurar (Ctrl+Shift+D)").simulate_click();
+    h.run_steps(2);
+    h.press_key(Key::F5);
+    run_until(&mut h, "the adapter to stop", |wb| wb.debug.stopped() && !wb.debug.variables.is_empty());
+
+    // Watch an expression: the + of the WATCH section, type, Enter.
+    h.get_by_label("Adicionar expressão").simulate_click();
+    h.run_steps(3);
+    h.get_by(|n| n.role() == Role::TextInput && n.label().as_deref() == Some("Expressão para inspecionar")).type_text("x");
+    h.run_steps(2);
+    h.press_key(Key::Enter);
+    run_until(&mut h, "the watch value", |wb| wb.debug.watch_values.get("x").map(String::as_str) == Some("x = 84"));
+    assert!(h.query_by_label("x: x = 84").is_some(), "the watch row is not there for a screen reader");
+
+    // Change a variable from the keyboard: focus it, F2, replace the value, Enter.
+    h.get_by_label("x: 42").focus();
+    h.run_steps(1);
+    h.press_key(Key::F2);
+    h.run_steps(3);
+    let all = if cfg!(target_os = "macos") {
+        Modifiers { mac_cmd: true, command: true, ..Default::default() }
+    } else {
+        Modifiers { ctrl: true, command: true, ..Default::default() }
+    };
+    h.press_key_modifiers(all, Key::A);
+    h.get_by(|n| n.role() == Role::TextInput && n.label().as_deref() == Some("Novo valor de x")).type_text("7");
+    h.run_steps(2);
+    h.press_key(Key::Enter);
+    run_until(&mut h, "the new value", |wb| wb.debug.variables.get(&100).is_some_and(|v| v[0].value == "7"));
+
+    // A condition on the breakpoint (the box opens from the list of breakpoints).
+    h.get_by_label("Condição do breakpoint na linha 1").simulate_click();
+    h.run_steps(3);
+    h.get_by(|n| n.role() == Role::TextInput && n.label().as_deref() == Some("Parar só quando esta condição for verdadeira (linha 1)")).type_text("x > 1");
+    h.run_steps(2);
+    h.press_key(Key::Enter);
+    h.run_steps(3);
+    let opts: Vec<_> = h.state().debug.bp_options.values().map(|o| o.condition.clone()).collect();
+    assert_eq!(opts, ["x > 1"]);
+    h.state_mut().actions.push(super::Action::Run("workbench.action.debug.stop".into(), None));
+    h.run_steps(3);
+}
+
+/// Every control a screen reader reaches has a name, in each main view.
+#[test]
+fn every_control_has_a_name() {
+    let env = setup("nomes");
+    let mut h = harness(&env.folder);
+    h.get_by_label("notas.txt").simulate_click();
+    h.run_steps(3);
+    let mut missing = Vec::new();
+    for view in [
+        "Explorador (Ctrl+Shift+E)",
+        "Buscar (Ctrl+Shift+F)",
+        "Controle de versão (Ctrl+Shift+G)",
+        "Rodar e depurar (Ctrl+Shift+D)",
+        "Extensões (Ctrl+Shift+X)",
+    ] {
+        h.get_by_label(view).simulate_click();
+        h.run_steps(3);
+        let controls = h.query_all(egui_kittest::kittest::by()).filter(|n| {
+            matches!(n.role(), Role::Button | Role::CheckBox | Role::TextInput | Role::MultilineTextInput | Role::ComboBox | Role::Link | Role::Slider)
+        });
+        for n in controls {
+            let name = n.label().unwrap_or_default();
+            if name.trim().is_empty() {
+                missing.push(format!("{view}: {:?} {:?}", n.role(), n.value()));
+            }
+        }
+    }
+    missing.sort();
+    missing.dedup();
+    assert!(missing.is_empty(), "controls without a name:\n{}", missing.join("\n"));
+}
+
+fn ctrl(shift: bool) -> Modifiers {
+    if cfg!(target_os = "macos") {
+        Modifiers { mac_cmd: true, command: true, shift, ..Default::default() }
+    } else {
+        Modifiers { ctrl: true, command: true, shift, ..Default::default() }
+    }
+}
+
+#[test]
+fn fold_a_block_and_wrap_long_lines() {
+    let env = setup("dobra");
+    let long = "palavra ".repeat(60);
+    std::fs::write(env.folder.join("a.rs"), format!("fn a() {{\n    let x = 1;\n    let y = 2;\n}}\n// {long}\nfn b() {{}}\n")).unwrap();
+    let mut h = harness(&env.folder);
+    h.get_by_label("a.rs").simulate_click();
+    h.run_steps(4);
+    let id = h.state().active_doc_id().unwrap();
+    let rows = |h: &mut Harness<'static, Workbench>, wrap: Option<usize>| h.state_mut().docs.get_mut(&id).unwrap().view_map(wrap).count();
+    let all = rows(&mut h, None);
+
+    h.state_mut().actions.push(super::Action::Run("editor.fold".into(), None));
+    h.run_steps(3);
+    assert_eq!(rows(&mut h, None), all - 2, "the body of the function should be hidden");
+    // The arrow keys step over what is hidden.
+    h.get_by_label("Editor, a.rs, linha 1").focus();
+    h.run_steps(2);
+    h.press_key(Key::ArrowDown);
+    h.run_steps(2);
+    assert_eq!(h.state().docs[&id].ed.primary().head.line, 3);
+
+    h.state_mut().actions.push(super::Action::Run("editor.unfoldAll".into(), None));
+    h.run_steps(3);
+    assert_eq!(rows(&mut h, None), all);
+
+    h.state_mut().actions.push(super::Action::Run("editor.action.toggleWordWrap".into(), None));
+    h.run_steps(3);
+    assert_eq!(h.state().docs[&id].wrap, Some(true));
+    h.state_mut().docs.get_mut(&id).unwrap().scroll.x = 500.0;
+    h.run_steps(2);
+    assert_eq!(h.state().docs[&id].scroll.x, 0.0, "a wrapped editor never scrolls sideways");
+    // Going down inside the long line moves one row, not one line.
+    h.state_mut().docs.get_mut(&id).unwrap().goto(rustide_text::Position::new(4, 0));
+    h.run_steps(2);
+    h.press_key(Key::ArrowDown);
+    h.run_steps(2);
+    let head = h.state().docs[&id].ed.primary().head;
+    assert_eq!(head.line, 4);
+    assert!(head.col > 40, "the cursor stayed at column {}", head.col);
+}
+
+#[test]
+fn many_tabs_scroll_and_can_be_reordered() {
+    let env = setup("abas");
+    for i in 0..20 {
+        std::fs::write(env.folder.join(format!("arquivo_{i:02}.txt")), "x\n").unwrap();
+    }
+    let mut h = harness(&env.folder);
+    for i in 0..20 {
+        let path = env.folder.join(format!("arquivo_{i:02}.txt"));
+        h.state_mut().open_path(&path, None, false);
+    }
+    h.run_steps(4);
+    let title = |h: &Harness<'static, Workbench>, i: usize| match &h.state().groups[0].tabs[i] {
+        super::Tab::Doc(id) => h.state().docs[id].title(),
+        _ => String::new(),
+    };
+    assert_eq!(h.state().groups[0].active, 19);
+    h.state_mut().actions.push(super::Action::Run("_rustide.moveTab".into(), Some(serde_json::json!([0, 19, 0, 0]))));
+    h.run_steps(3);
+    assert_eq!((title(&h, 0), title(&h, 1)), ("arquivo_19.txt".into(), "arquivo_00.txt".into()));
+    assert_eq!(h.state().groups[0].active, 0, "the moved tab stays active");
+    // To a second group, and back: the empty group goes away.
+    h.state_mut().actions.push(super::Action::Run("workbench.action.splitEditor".into(), None));
+    h.run_steps(3);
+    assert_eq!(h.state().groups.len(), 2);
+    h.state_mut().move_tab(0, 3, 1, 0);
+    assert_eq!((h.state().groups[0].tabs.len(), h.state().groups[1].tabs.len(), h.state().active_group), (19, 2, 1));
+    h.state_mut().move_tab(1, 0, 0, 3);
+    h.state_mut().move_tab(1, 0, 0, 0);
+    assert_eq!((h.state().groups.len(), h.state().active_group), (1, 0));
+    assert_eq!(h.state().groups[0].tabs.len(), 20);
+    h.run_steps(2);
+}
+
+#[test]
+fn go_to_a_symbol_without_a_language_server() {
+    let env = setup("simbolos");
+    std::fs::write(env.folder.join("a.rs"), "struct Casa;\n\nimpl Casa {\n    fn porta() {}\n}\n\nfn janela() {}\n").unwrap();
+    let mut h = harness(&env.folder);
+    h.get_by_label("a.rs").simulate_click();
+    h.run_steps(4);
+    h.press_key_modifiers(ctrl(true), Key::O);
+    h.run_steps(3);
+    h.get_by_label("Entrada rápida").type_text("jan");
+    h.run_steps(3);
+    h.press_key(Key::Enter);
+    h.run_steps(4);
+    let id = h.state().active_doc_id().unwrap();
+    assert_eq!(h.state().docs[&id].ed.primary().head.line, 6);
+}
+
+#[test]
+fn themes_show_while_choosing_and_escape_brings_the_old_one_back() {
+    let env = setup("temas");
+    let mut h = harness(&env.folder);
+    let before = h.state().theme.name.clone();
+    h.state_mut().actions.push(super::Action::Run("workbench.action.selectTheme".into(), None));
+    h.run_steps(3);
+    h.press_key(Key::ArrowDown);
+    h.run_steps(3);
+    assert_ne!(h.state().theme.name, before);
+    h.press_key(Key::Escape);
+    h.run_steps(3);
+    assert_eq!(h.state().theme.name, before);
+    assert!(h.state().quick.is_none());
+}
+
+#[test]
+fn layout_settings_and_window_buttons() {
+    let env = setup("janela");
+    let mut h = harness(&env.folder);
+    assert!(h.query_by_label("Fechar janela").is_none(), "with the system's frame there are no buttons of our own");
+    h.state_mut().custom_frame = true;
+    h.run_steps(2);
+    for label in ["Minimizar janela", "Maximizar janela", "Fechar janela"] {
+        assert!(h.query_by_label(label).is_some(), "no {label:?}");
+    }
+    let x = |h: &Harness<'static, Workbench>| h.get_by_label("Explorador (Ctrl+Shift+E)").raw_bounds().unwrap().x0;
+    assert!(x(&h) < 100.0);
+    h.state_mut().settings.set_user("workbench.sideBar.location", "right".into()).unwrap();
+    h.run_steps(3);
+    assert!(x(&h) > 1200.0, "the activity bar should be on the right");
+    h.state_mut().settings.set_user("workbench.activityBar.visible", false.into()).unwrap();
+    h.run_steps(3);
+    assert!(h.query_by_label("Explorador (Ctrl+Shift+E)").is_none());
+    // Zen mode leaves only the editor.
+    h.state_mut().actions.push(super::Action::Run("workbench.action.toggleZenMode".into(), None));
+    h.run_steps(3);
+    assert!(h.query_by_label("Fechar janela").is_none());
+    // Its notice can be dismissed.
+    h.get_by_label("Fechar aviso").simulate_click();
+    h.run_steps(3);
+    assert!(h.query_by_label("Fechar aviso").is_none());
+}
+
+#[test]
+fn select_and_copy_in_the_terminal() {
+    use eframe::egui::{pos2, Event, OutputCommand, PointerButton};
+    let env = setup("terminal");
+    let mut h = harness(&env.folder);
+    h.state_mut().new_terminal(None);
+    if h.state().terminals.is_empty() {
+        eprintln!("no shell; skipping");
+        return;
+    }
+    h.run_steps(4);
+    // Straight to the screen, so the test does not depend on the shell.
+    let paint = |h: &Harness<'static, Workbench>| {
+        let mut s = h.state().terminals[0].term.screen.lock().unwrap();
+        let top = s.scrollback.len();
+        assert_eq!(top, 0);
+        for (i, ch) in "marca de teste".chars().enumerate() {
+            s.lines[0][i].ch = ch;
+        }
+    };
+    let area = h.ctx.read_response(super::panel::terminal_id()).unwrap().rect;
+    let cw = h.state().char_width;
+    let (a, b) = (pos2(area.min.x + 1.0, area.min.y + 5.0), pos2(area.min.x + cw * 5.0, area.min.y + 5.0));
+    let button = |pos, pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Default::default() };
+    h.input_mut().events.push(Event::PointerMoved(a));
+    h.step();
+    h.input_mut().events.push(button(a, true));
+    h.step();
+    h.input_mut().events.push(Event::PointerMoved(pos2((a.x + b.x) / 2.0, a.y)));
+    h.step();
+    h.input_mut().events.push(Event::PointerMoved(b));
+    h.step();
+    h.input_mut().events.push(button(b, false));
+    h.step();
+    assert_eq!(h.state().terminals[0].selection, Some(((0, 0), (0, 5))));
+    paint(&h);
+    h.input_mut().events.push(Event::Copy);
+    h.step();
+    let copied = h.output().platform_output.commands.iter().any(|c| matches!(c, OutputCommand::CopyText(t) if t == "marca"));
+    assert!(copied, "Ctrl+C did not copy the selection");
+    assert!(h.state().terminals[0].selection.is_none());
+}
+
+#[test]
+fn split_down_with_two_views_of_one_file_and_restore_it() {
+    let env = setup("dividir");
+    let text: String = (1..=300).map(|i| format!("linha {i}\n")).collect();
+    std::fs::write(env.folder.join("longo.txt"), text).unwrap();
+    let mut h = harness(&env.folder);
+    h.state_mut().open_path(&env.folder.join("longo.txt"), None, false);
+    h.run_steps(3);
+    let run = |h: &mut Harness<'static, Workbench>, cmd: &str| {
+        h.state_mut().actions.push(super::Action::Run(cmd.into(), None));
+        h.run_steps(3);
+    };
+    let line = |h: &Harness<'static, Workbench>| h.state().docs.values().find(|d| d.title() == "longo.txt").unwrap().ed.primary().head.line;
+    run(&mut h, "workbench.action.splitEditorDown");
+    assert!(h.state().groups.len() == 2 && h.state().groups[1].below && h.state().active_group == 1);
+    // Each group keeps its own place in the same file.
+    let id = h.state().active_doc_id().unwrap();
+    h.state_mut().docs.get_mut(&id).unwrap().goto(rustide_text::Position::new(250, 0));
+    h.run_steps(4);
+    let far = h.state().docs[&id].scroll.y;
+    assert!(far > 1000.0);
+    run(&mut h, "workbench.action.focusPreviousGroup");
+    assert_eq!((h.state().active_group, line(&h)), (0, 0));
+    assert!(h.state().docs[&id].scroll.y < 1.0);
+    run(&mut h, "workbench.action.focusNextGroup");
+    assert_eq!((h.state().active_group, line(&h)), (1, 250));
+    assert_eq!(h.state().docs[&id].scroll.y, far);
+    // To the right of the column, not in the middle of it.
+    run(&mut h, "workbench.action.focusPreviousGroup");
+    run(&mut h, "workbench.action.splitEditor");
+    assert_eq!(h.state().groups.iter().map(|g| g.below).collect::<Vec<_>>(), [false, true, false]);
+    assert_eq!(h.state().active_group, 2);
+    // Closing the top one of a column leaves the bottom one in its place.
+    h.state_mut().close_tab(0, 0, false);
+    h.run_steps(2);
+    assert_eq!(h.state().groups.iter().map(|g| g.below).collect::<Vec<_>>(), [false, false]);
+    run(&mut h, "workbench.action.splitEditorDown");
+    h.state_mut().save_session();
+    let again = Harness::builder().with_size((1360.0, 860.0)).build_eframe(move |cc| Workbench::new(&cc.egui_ctx, None, Vec::new(), None));
+    assert_eq!(again.state().groups.iter().map(|g| g.below).collect::<Vec<_>>(), [false, false, true], "the layout was not restored");
+    assert_eq!(again.state().active_group, 2);
+}
+
+#[test]
+fn split_terminals_side_by_side() {
+    let env = setup("terminais");
+    let mut h = harness(&env.folder);
+    h.state_mut().new_terminal(None);
+    if h.state().terminals.is_empty() {
+        eprintln!("no shell; skipping");
+        return;
+    }
+    h.run_steps(3);
+    let whole = h.ctx.read_response(super::panel::terminal_id()).unwrap().rect;
+    h.state_mut().split_terminal();
+    h.state_mut().new_terminal(None);
+    h.state_mut().active_terminal = 1;
+    h.run_steps(3);
+    let half = h.ctx.read_response(super::panel::terminal_id()).unwrap().rect;
+    assert!(half.width() < whole.width() * 0.55 && half.min.x > whole.min.x + half.width(), "{whole:?} {half:?}");
+    let s = h.state_mut();
+    assert_eq!((s.terminal_panes(0), s.terminal_panes(1), s.terminal_panes(2)), (0..2, 0..2, 2..3));
+    s.run_command(&Default::default(), "workbench.action.terminal.focusNextPane", None);
+    assert_eq!(s.active_terminal, 0);
+    s.remove_terminal(0);
+    assert_eq!((s.terminals.len(), s.terminal_panes(0), s.active_terminal), (2, 0..1, 0));
+    h.run_steps(2);
+}
+
+/// Profiles: a new one starts from the one in use, keeps its own settings and goes to the trash.
+#[test]
+fn profiles_keep_their_own_settings() {
+    let env = setup("perfis");
+    let mut h = harness(&env.folder);
+    let run = |h: &mut Harness<'static, Workbench>, cmd: &str| {
+        h.state_mut().actions.push(super::Action::Run(cmd.into(), None));
+        h.run_steps(4);
+    };
+    run(&mut h, "workbench.profiles.actions.createProfile");
+    h.get_by_label("Começar com o que está em uso").simulate_click();
+    h.run_steps(4);
+    h.get_by(|n| n.role() == Role::TextInput && n.label().as_deref() == Some("Nome do perfil")).type_text("Aulas");
+    h.run_steps(2);
+    h.press_key(Key::Enter);
+    h.run_steps(4);
+    let own = env.profile.join("User").join("profiles").join("Aulas");
+    assert_eq!(h.state().settings.user_file, own.join("settings.json"));
+    assert_eq!(h.state().settings.get("update.check"), false, "copied from the default profile");
+    h.state_mut().settings.set_user("editor.tabSize", serde_json::json!(3)).unwrap();
+
+    // The name in the status bar opens the list.
+    h.get_by_label("Aulas").simulate_click();
+    h.run_steps(4);
+    h.get_by_label("Padrão").simulate_click();
+    h.run_steps(4);
+    assert_eq!(h.state().settings.get("editor.tabSize"), 4);
+    h.state_mut().switch_profile(Some("Aulas"));
+    assert_eq!(h.state().settings.get("editor.tabSize"), 3);
+
+    h.state_mut().ask_delete_profile("Aulas");
+    h.run_steps(4);
+    assert!(own.exists(), "it asks first");
+    h.state_mut().dialog = None;
+    h.state_mut().delete_profile(&own);
+    h.run_steps(3);
+    assert!(!own.exists() && env.profile.join("trash").exists());
+    assert_eq!(h.state().settings.user_file, env.profile.join("User").join("settings.json"));
+}
+
+fn copy_dir(from: &std::path::Path, to: &std::path::Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap().flatten() {
+        if e.path().is_dir() {
+            copy_dir(&e.path(), &to.join(e.file_name()));
+        } else {
+            std::fs::copy(e.path(), to.join(e.file_name())).unwrap();
+        }
+    }
+}
+
+/// VS Code's own CSS extension, as it is on this computer, giving suggestions and problems.
+#[test]
+#[ignore = "needs VS Code and Node installed"]
+fn the_css_extension_of_vscode_works_here() {
+    let env = setup("css");
+    let local = PathBuf::from(std::env::var_os("LOCALAPPDATA").expect("Windows only")).join("Programs").join("Microsoft VS Code");
+    let inside = |d: PathBuf| d.join("resources").join("app").join("extensions").join("css-language-features");
+    let from = std::fs::read_dir(&local).unwrap().flatten().map(|e| inside(e.path())).chain([inside(local.clone())]).find(|p| p.exists()).expect("VS Code");
+    copy_dir(&from, &env.profile.join("extensions").join("vscode.css-language-features"));
+    std::fs::write(env.folder.join("a.css"), ".x {\n  colr: blue;\n  \n}\n").unwrap();
+    let mut h = harness(&env.folder);
+    h.get_by_label("a.css").simulate_click();
+    run_until(&mut h, "its diagnostics", |wb| wb.docs.values().any(|d| d.diagnostics.iter().any(|x| x.message.contains("colr"))));
+    let id = h.state().active_doc_id().unwrap();
+    h.state_mut().docs.get_mut(&id).unwrap().ed.set_cursor(rustide_text::Position::new(2, 2), false);
+    h.run_steps(2);
+    let label = "Editor, a.css, linha 3";
+    h.get_by_label(label).focus();
+    h.get_by_label(label).type_text("displ");
+    run_until(&mut h, "its suggestions", |wb| wb.completion.as_ref().is_some_and(|c| c.items.iter().any(|i| i.label == "display" && i.range.is_some())));
+    h.press_key(Key::Enter);
+    h.run_steps(3);
+    assert!(h.state().docs[&id].ed.model.line(2).starts_with("  display: "), "{}", h.state().docs[&id].ed.model.text());
+    h.state_mut().ext_host.as_mut().unwrap().shutdown();
+}
+
+#[test]
+fn enter_accepts_a_suggestion() {
+    let env = setup("sugestao");
+    let mut h = harness(&env.folder);
+    std::fs::write(env.folder.join("a.txt"), "palavra_longa\n\n").unwrap();
+    h.state_mut().open_path(&env.folder.join("a.txt"), Some(rustide_text::Position::new(1, 0)), false);
+    h.run_steps(3);
+    h.get_by_label("Editor, a.txt, linha 2").focus();
+    h.get_by_label("Editor, a.txt, linha 2").type_text("pal");
+    run_until(&mut h, "a word of the file", |wb| wb.completion.is_some());
+    h.press_key(Key::Enter);
+    h.run_steps(3);
+    assert_eq!(h.state_mut().active_doc().unwrap().ed.model.text(), "palavra_longa\npalavra_longa\n");
+}
+
+/// An extension with code, from its `package.json` to what shows on screen: decorations, a menu
+/// entry, a choice box, a message with buttons, a setting and a text that is not a file.
+#[test]
+fn an_extension_changes_the_editor() {
+    if rustide_rpc::which("node").is_none() {
+        return;
+    }
+    let env = setup("extensao");
+    let dir = env.profile.join("extensions").join("t.demo-1.0.0");
+    std::fs::create_dir_all(&dir).unwrap();
+    let package = r#"{ "name": "demo", "publisher": "t", "version": "1.0.0", "main": "./main.js", "engines": { "vscode": "*" },
+      "activationEvents": ["onStartupFinished"],
+      "contributes": {
+        "commands": [{ "command": "demo.escolher", "title": "Escolher uma fruta" }, { "command": "demo.oculto", "title": "Comando oculto" }],
+        "menus": {
+          "editor/context": [
+            { "command": "demo.escolher", "when": "resourceExtname =~ /^\\.txt$/ && demo.pronto", "group": "navigation" },
+            { "command": "demo.oculto", "when": "resourceExtname == .rs" }
+          ],
+          "commandPalette": [{ "command": "demo.oculto", "when": "false" }]
+        }
+      } }"#;
+    std::fs::write(dir.join("package.json"), package).unwrap();
+    let code = r##"
+const vscode = require('vscode');
+exports.activate = async (context) => {
+  vscode.commands.executeCommand('setContext', 'demo.pronto', true);
+  const mark = vscode.window.createTextEditorDecorationType({ backgroundColor: '#ff000040', after: { contentText: ' <- aqui' } });
+  const paint = (e) => e && e.setDecorations(mark, [new vscode.Range(0, 0, 0, 3)]);
+  vscode.window.onDidChangeActiveTextEditor(paint);
+  paint(vscode.window.activeTextEditor);
+  vscode.workspace.registerTextDocumentContentProvider('demo', { provideTextDocumentContent: (uri) => 'texto de ' + uri.path });
+  const changes = [];
+  vscode.workspace.onDidChangeTextDocument((e) => changes.push(...e.contentChanges.map((c) => `${c.range.start.character}+${c.text}`)));
+  context.subscriptions.push(vscode.commands.registerCommand('demo.escolher', async () => {
+    const fruta = await vscode.window.showQuickPick(['uva', { label: 'pera', description: 'verde' }], { placeHolder: 'Qual fruta?' });
+    const resposta = await vscode.window.showWarningMessage(`Gravar ${fruta.label || fruta}?`, 'Gravar', 'Deixar');
+    if (resposta !== 'Gravar') return;
+    await vscode.workspace.getConfiguration().update('editor.tabSize', 3, vscode.ConfigurationTarget.Global);
+    await context.globalState.update('fruta', fruta.label || fruta);
+    const doc = await vscode.workspace.openTextDocument(vscode.Uri.parse('demo:/' + context.globalState.get('fruta') + '.txt'));
+    await vscode.window.showTextDocument(doc);
+    vscode.window.setStatusBarMessage('mudou: ' + changes.join(','));
+  }));
+};
+"##;
+    std::fs::write(dir.join("main.js"), code).unwrap();
+    let mut h = harness(&env.folder);
+    h.get_by_label("notas.txt").simulate_click();
+    run_until(&mut h, "the extension to decorate the text", |wb| wb.docs.values().any(|d| d.decorations.len() == 1));
+    let deco = h.state().docs.values().next().unwrap().decorations[0].clone();
+    assert_eq!(deco.after.as_ref().map(|a| a.text.as_str()), Some(" <- aqui"));
+    assert!(deco.background.is_some());
+    h.get_by_label("Editor, notas.txt, linha 1").type_text("x");
+    h.run_steps(3);
+
+    // Its entry in the menu of the text, which only shows where its condition holds.
+    run_until(&mut h, "the context the menu depends on", |wb| wb.ext_host.as_ref().is_some_and(|e| e.context.contains_key("demo.pronto")));
+    let entries = h.state().ext_menu(&h.ctx, "editor/context", &|_| None);
+    assert_eq!(entries.iter().map(|e| e.title.as_str()).collect::<Vec<_>>(), ["Escolher uma fruta"]);
+    assert_eq!(h.state().ext_hidden_commands(&h.ctx).into_iter().collect::<Vec<_>>(), ["demo.oculto"]);
+    h.state_mut().actions.push(super::Action::Run(entries[0].command.clone(), None));
+
+    run_until(&mut h, "the choice box", |wb| wb.quick.as_ref().is_some_and(|q| q.live.as_ref().is_some_and(|l| l.items.len() == 2)));
+    h.run_steps(2);
+    h.get_by(|n| n.role() == Role::TextInput && n.label().as_deref() == Some("Qual fruta?")).type_text("ver");
+    h.run_steps(3);
+    // Found by what is beside the label.
+    assert!(h.query_by_label("uva").is_none());
+    h.press_key(Key::Enter);
+    run_until(&mut h, "the message with its buttons", |wb| wb.quick.is_none() && wb.notifications.iter().any(|n| n.buttons.len() == 2));
+    assert_eq!(h.state().notifications.last().unwrap().text, "Gravar pera?");
+    h.run_steps(3);
+    h.get_by_label("Gravar").simulate_click();
+    run_until(&mut h, "the text the extension provides", |wb| wb.docs.values().any(|d| d.uri.is_some()));
+    let d = h.state().docs.values().find(|d| d.uri.is_some()).unwrap();
+    assert_eq!((d.title(), d.ed.model.text(), d.is_dirty()), ("pera.txt".to_string(), "texto de /pera.txt".to_string(), false));
+    run_until(&mut h, "the setting", |wb| wb.settings.get("editor.tabSize") == 3);
+    run_until(&mut h, "what it saw being typed", |wb| wb.ext_host.as_ref().is_some_and(|e| e.status_items.iter().any(|s| s.text == "mudou: 0+x")));
+    assert!(h.state().notifications.last().unwrap().closed);
+    h.state_mut().ext_host.as_mut().unwrap().shutdown();
+}

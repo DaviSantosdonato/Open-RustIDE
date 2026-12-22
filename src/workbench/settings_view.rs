@@ -235,7 +235,7 @@ pub fn welcome(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect) {
                 }
             }
         };
-        let recent = recent_folders();
+        let recent: Vec<_> = wb.recent.iter().take(8).cloned().collect();
         let recents = |ui: &mut egui::Ui, acts: &mut Vec<Action>| {
             section_title(ui, &pal, crate::i18n::t("Recentes"));
             if recent.is_empty() {
@@ -300,12 +300,6 @@ fn action_row(ui: &mut egui::Ui, pal: &style::Palette, icon: Icon, label: &str, 
     }
     resp.clicked()
 }
-fn recent_folders() -> Vec<std::path::PathBuf> {
-    let Ok(t) = std::fs::read_to_string(rustide_config::paths::state_file()) else { return Vec::new() };
-    let v: Value = serde_json::from_str(&t).unwrap_or(Value::Null);
-    v["folder"].as_str().map(|f| vec![std::path::PathBuf::from(f)]).unwrap_or_default()
-}
-
 pub fn extension_details(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: &str) {
     let pal = wb.pal.clone();
     let Some(e) = wb.extensions.iter().find(|x| x.id == id).cloned() else { return };
@@ -317,8 +311,11 @@ pub fn extension_details(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: 
         ui.label(RichText::new(&e.description).color(pal.fg));
         ui.add_space(8.0);
         let runs = super::ext_host::runnable(wb).iter().any(|x| x.id == e.id);
+        let off = wb.settings.get("extensions.disabled").as_array().cloned().unwrap_or_default();
+        let is_off = off.iter().any(|x| x.as_str().is_some_and(|x| x.eq_ignore_ascii_case(&e.id)));
         let state = match (&e.main, runs, wb.ext_host.as_ref().is_some_and(|h| h.alive)) {
             (None, _, _) => crate::i18n::t("Só contribuições declarativas (temas, linguagens, configurações)."),
+            (Some(_), false, _) if is_off => crate::i18n::t("Desabilitada neste perfil: o código dela não roda."),
             (Some(_), true, true) => crate::i18n::t("Código rodando no processo das extensões."),
             (Some(_), true, false) => crate::i18n::t("Tem código; ele roda quando o Node.js estiver disponível."),
             (Some(_), false, _) => crate::i18n::t("Tem código, mas não roda: só as extensões instaladas no Open RustIDE rodam (extensions.runCode)."),
@@ -334,6 +331,14 @@ pub fn extension_details(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: 
                     if ui.add_enabled(!busy, egui::Button::new(label)).clicked() {
                         wb.market_install(l);
                     }
+                }
+                if e.main.is_some() && ui.button(if is_off { crate::i18n::t("Habilitar") } else { crate::i18n::t("Desabilitar") }).clicked() {
+                    let mut list: Vec<Value> = off.into_iter().filter(|x| !x.as_str().is_some_and(|x| x.eq_ignore_ascii_case(&e.id))).collect();
+                    if !is_off {
+                        list.push(Value::String(e.id.clone()));
+                    }
+                    let _ = wb.settings.set_user("extensions.disabled", if list.is_empty() { Value::Null } else { Value::Array(list) });
+                    wb.pending_settings_apply = true;
                 }
                 if ui.button(crate::i18n::t("Desinstalar")).clicked() {
                     wb.actions.push(super::Action::Run("_extensions.uninstall".into(), Some(Value::String(e.id.clone()))));
@@ -372,7 +377,7 @@ pub fn extension_details(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: 
             RichText::new(crate::tf!(
                 "{} gramáticas · {} arquivos de snippets · {} configurações",
                 "{} grammars · {} snippet files · {} settings",
-                e.grammars,
+                e.grammars.len(),
                 e.snippets,
                 e.settings
             ))

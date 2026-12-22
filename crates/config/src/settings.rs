@@ -154,17 +154,35 @@ impl Settings {
     /// Writes one key into the user settings file, keeping its other keys
     /// (comments are not preserved when the file is rewritten).
     pub fn set_user(&mut self, key: &str, value: Value) -> std::io::Result<()> {
-        let mut root =
-            std::fs::read_to_string(&self.user_file).ok().and_then(|t| jsonc::parse(&t).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default();
+        self.set_in(&self.user_file.clone(), key, value)
+    }
+
+    /// The same for the folder's own settings (`.vscode/settings.json`).
+    pub fn set_workspace(&mut self, key: &str, value: Value) -> std::io::Result<()> {
+        match self.workspace_file.clone() {
+            Some(f) => self.set_in(&f, key, value),
+            None => self.set_user(key, value),
+        }
+    }
+
+    fn set_in(&mut self, file: &Path, key: &str, value: Value) -> std::io::Result<()> {
+        let mut root = match std::fs::read_to_string(file) {
+            // A file with a mistake in it is left as it is instead of losing what it says.
+            Ok(t) if !t.trim().is_empty() => jsonc::parse(&t)
+                .ok()
+                .and_then(|v| v.as_object().cloned())
+                .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidData, format!("{}: JSON inválido", file.display())))?,
+            _ => Map::new(),
+        };
         if value.is_null() {
             root.remove(key);
         } else {
             root.insert(key.to_string(), value);
         }
-        if let Some(dir) = self.user_file.parent() {
+        if let Some(dir) = file.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        std::fs::write(&self.user_file, serde_json::to_string_pretty(&Value::Object(root)).unwrap_or_default())?;
+        std::fs::write(file, serde_json::to_string_pretty(&Value::Object(root)).unwrap_or_default())?;
         self.reload();
         Ok(())
     }

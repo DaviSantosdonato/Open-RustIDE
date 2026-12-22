@@ -30,7 +30,9 @@ fn main() {
         };
         let event = |send: &mut dyn FnMut(Value), name: &str, body: Value| send(json!({"seq": 0, "type": "event", "event": name, "body": body}));
         match command.as_str() {
-            "initialize" => respond(send, true, json!({"supportsConfigurationDoneRequest": true})),
+            "initialize" => {
+                respond(send, true, json!({"supportsConfigurationDoneRequest": true, "supportsConditionalBreakpoints": true, "supportsSetVariable": true}))
+            }
             "launch" => {
                 if args["program"] == "fail" {
                     respond(send, false, json!({}));
@@ -45,7 +47,9 @@ fn main() {
                     .cloned()
                     .unwrap_or_default()
                     .iter()
-                    .map(|b| json!({"line": b["line"], "verified": b["line"] != 99}))
+                    // Refuses line 99 and any breakpoint whose condition is "invalida", so a test
+                    // can see that conditions arrive.
+                    .map(|b| json!({"line": b["line"], "verified": b["line"] != 99 && b["condition"] != "invalida"}))
                     .collect();
                 respond(send, true, json!({"breakpoints": bps}));
             }
@@ -63,7 +67,9 @@ fn main() {
             }
             "scopes" => respond(send, true, json!({"scopes": [{"name": "Locals", "variablesReference": 100}]})),
             "variables" => respond(send, true, json!({"variables": [{"name": "x", "value": "42", "type": "i32", "variablesReference": 0}]})),
+            "evaluate" if args["expression"] == "nada" => respond(send, false, json!({"error": {"format": "nada is not defined"}})),
             "evaluate" => respond(send, true, json!({"result": format!("{} = 84", args["expression"].as_str().unwrap_or(""))})),
+            "setVariable" => respond(send, true, json!({"value": args["value"]})),
             "continue" => {
                 respond(send, true, json!({"allThreadsContinued": true}));
                 event(send, "continued", json!({"threadId": 1}));

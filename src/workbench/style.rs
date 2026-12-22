@@ -19,20 +19,24 @@ pub const RADIUS_ROW: u8 = 6;
 /// Sidebar, editor and panel are cards on the window background, `GAP` apart.
 pub const GAP: f32 = 6.0;
 pub const ACTIVITYBAR_WIDTH: f32 = 52.0;
-pub const ACTIVITY_ACTION_HEIGHT: f32 = 44.0;
-pub const STATUSBAR_HEIGHT: f32 = 28.0;
+pub const ACTIVITY_ACTION_HEIGHT: f32 = 42.0;
+pub const STATUSBAR_HEIGHT: f32 = 26.0;
 pub const STATUSBAR_FONT: f32 = 12.0;
-pub const TAB_HEIGHT: f32 = 40.0;
-pub const TITLEBAR_HEIGHT: f32 = 44.0;
-pub const BREADCRUMBS_HEIGHT: f32 = 26.0;
+pub const TAB_HEIGHT: f32 = 38.0;
+pub const TITLEBAR_HEIGHT: f32 = 40.0;
+pub const BREADCRUMBS_HEIGHT: f32 = 24.0;
 pub const PANE_HEADER_HEIGHT: f32 = 28.0;
-pub const LIST_ROW_HEIGHT: f32 = 26.0;
+pub const LIST_ROW_HEIGHT: f32 = 24.0;
 pub const UI_FONT: f32 = 13.0;
 pub const SCROLLBAR_SIZE: f32 = 14.0;
 pub const CURSOR_BLINK_MS: u128 = 500;
 
+/// A theme's color. Themes count on see-through colors being mixed as browsers do, on the
+/// values as written; egui's own conversion goes through linear light and comes out stronger.
 pub fn c(v: [u8; 4]) -> Color32 {
-    Color32::from_rgba_unmultiplied(v[0], v[1], v[2], v[3])
+    let a = v[3] as u16;
+    let m = |x: u8| ((x as u16 * a + 127) / 255) as u8;
+    Color32::from_rgba_premultiplied(m(v[0]), m(v[1]), m(v[2]), v[3])
 }
 
 #[derive(Clone)]

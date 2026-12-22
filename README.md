@@ -14,11 +14,11 @@
 
 ## O que já funciona
 
-- **Editor:** vários cursores, desfazer e refazer, comentar linhas, buscar e substituir, ir para a linha, minimapa.
-- **Projeto:** explorador de arquivos, abas, editores lado a lado, abrir rápido por nome e paleta de comandos.
+- **Editor:** vários cursores, desfazer e refazer, comentar linhas, buscar e substituir, ir para a linha, minimapa, dobra de código, quebra de linha e modo zen.
+- **Projeto:** explorador de arquivos, abas que se arrastam, editores lado a lado, abrir rápido por nome, ir para o símbolo e paleta de comandos.
 - **Busca em todo o projeto,** com substituição.
 - **Git:** ver mudanças, preparar, descartar, commit, branches, pull e push, e as linhas alteradas marcadas ao lado do código.
-- **Terminal integrado.**
+- **Terminal integrado,** com copiar e colar e Ctrl+clique para abrir `arquivo:linha`.
 - **Linguagens:** cliente nativo do protocolo de linguagem (LSP), com erros e avisos, hover, completar, ir para a definição, referências, formatar, renomear e símbolos. Basta ter o servidor da linguagem instalado.
 - **Rattle:** suporte nativo à linguagem verificada Rattle (`.rt`) e às provas em AnTT (`.antt`): cores, ícones, estrutura do arquivo, snippets de contratos e compilação com Bazel. Veja `docs/exemplos/rattle`.
 - **Depuração:** cliente nativo do protocolo de depuração (DAP), com breakpoints, pilha de chamadas, variáveis e console.

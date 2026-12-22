@@ -2,6 +2,22 @@
 
 ## Próxima versão
 
+- **Extensões mexem no editor:** decorações, menus do botão direito, listas de escolha com marcas, avisos com botões, progresso, documentos virtuais, terminais e configurações. As extensões de CSS, JSON, HTML, TypeScript, Emmet e npm que vêm com o VS Code ativam no nosso processo de extensões; a de CSS foi conferida também dentro do editor.
+- **Gramáticas TextMate:** o editor colore com as gramáticas das extensões instaladas.
+- **Grupos de editores** lado a lado ou um embaixo do outro, e **terminais divididos**.
+- **Perfis** (engrenagem › Perfis): cada um com suas configurações, atalhos e snippets. Dá para exportar e importar.
+- Desabilitar uma extensão sem desinstalar (`extensions.disabled`).
+- Corrigido: Enter com a lista de sugestões aberta fechava a lista em vez de aceitar. Cores transparentes de temas saíam mais fortes que o pedido. Um `settings.json` com erro de escrita não é mais sobrescrito.
+- **Dobra de código:** setas na margem, "⋯" no bloco dobrado (um clique abre), Ctrl+Shift+[ e Ctrl+Shift+], Ctrl+K Ctrl+L, dobrar tudo (Ctrl+K Ctrl+0) e desdobrar tudo (Ctrl+K Ctrl+J). O cursor pula o que está escondido, e a dobra acompanha as edições.
+- **Quebra de linha:** Alt+Z no editor aberto ou `editor.wordWrap` para todos. A continuação respeita o recuo da linha.
+- **Barra de título própria no Windows:** menus, busca e botões da janela numa barra só. Arrastar move, dois cliques maximizam e as bordas redimensionam. `window.titleBarStyle: "native"` volta à do sistema, que continua sendo o padrão no Linux e no macOS.
+- **Abas:** as que não cabem agora rolam (antes sumiam), a ativa está sempre à vista, e dá para arrastar para reordenar ou levar para outro grupo. O botão "⋯" abre um menu; antes fechava tudo.
+- **Terminal:** selecionar com o mouse (palavra com dois cliques, linha com três), Ctrl+C copia quando há seleção, botão direito copia ou cola, e Ctrl+clique abre endereços e `arquivo:linha`.
+- **Ir para o símbolo** (Ctrl+Shift+O ou `@`) com ícones e filtro, também sem servidor de linguagem. A trilha acima do editor mostra os símbolos em volta do cursor e é clicável.
+- **Modo zen** (Ctrl+K Z), **pastas recentes** (Ctrl+R; antes só a última ficava guardada), tema **Open World Meia-noite** e prévia do tema enquanto você escolhe.
+- Avisos com botão de fechar, que ficam na tela enquanto o mouse está neles. Ícones de arquivo no abrir rápido e ícones por tipo nas sugestões. Barra de status com ícones do app no lugar de emojis. Medidas mais compactas.
+- Configurações que existiam e não faziam nada agora funcionam: `editor.wordWrap`, `editor.renderLineHighlight`, `editor.minimap.maxColumn`, `editor.quickSuggestionsDelay`, `files.eol`, `terminal.integrated.cursorBlinking`, `workbench.sideBar.location`, `workbench.activityBar.visible`, `git.decorations.enabled` e `scm.diffDecorations`.
+- Removido: o botão "Contas", que não fazia nada.
 - Painéis web de extensões também no Linux (X11, com WebKitGTK 4.1) e na barra lateral (`registerWebviewViewProvider`). O CI abre um painel de verdade no Windows, no Linux e no macOS e confere a troca de mensagens.
 - macOS: um executável universal (Apple Silicon e Intel) e o app `Open RustIDE.app`.
 - Leitor de tela: o editor anuncia o arquivo e a linha, e lê o texto da linha do cursor. Botões que só apareciam com o mouse agora também existem para teclado e leitor de tela.
