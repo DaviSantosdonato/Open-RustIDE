@@ -93,9 +93,9 @@ pub mod keys {
     use std::sync::Mutex;
 
     /// Stands in for the vault, so tests never touch the person's.
-    static MEMORY: Mutex<Option<HashMap<&'static str, String>>> = Mutex::new(None);
+    static MEMORY: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
 
-    fn memory<T>(f: impl FnOnce(&mut HashMap<&'static str, String>) -> T) -> Option<T> {
+    fn memory<T>(f: impl FnOnce(&mut HashMap<String, String>) -> T) -> Option<T> {
         MEMORY.lock().unwrap_or_else(|e| e.into_inner()).as_mut().map(f)
     }
 
@@ -116,6 +116,87 @@ pub mod keys {
         keyring::Entry::new("Open RustIDE", s.id).map_err(|e| e.to_string())
     }
 
+    /// The vaults of some systems take only short texts, so a secret goes in parts.
+    const PART: usize = 600;
+
+    fn raw(name: &str) -> Result<Option<String>, String> {
+        if let Some(v) = memory(|m| m.get(name).cloned()) {
+            return Ok(v);
+        }
+        match keyring::Entry::new("Open RustIDE", name).and_then(|e| e.get_password()) {
+            Ok(v) => Ok(Some(v)),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
+    fn raw_set(name: &str, value: Option<&str>) -> Result<(), String> {
+        let kept = memory(|m| match value {
+            Some(v) => m.insert(name.into(), v.into()),
+            None => m.remove(name),
+        });
+        if kept.is_some() {
+            return Ok(());
+        }
+        let e = keyring::Entry::new("Open RustIDE", name).map_err(|e| e.to_string())?;
+        match value.map(|v| e.set_password(v)).unwrap_or_else(|| e.delete_credential()) {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
+    fn part(ext: &str, key: &str, n: usize) -> String {
+        format!("ext:{}:{key}#{n}", ext.to_lowercase())
+    }
+
+    /// A secret an extension keeps. The first part starts with how many there are.
+    pub fn secret(ext: &str, key: &str) -> Result<Option<String>, String> {
+        let Some(first) = raw(&part(ext, key, 0))? else { return Ok(None) };
+        let Some((n, text)) = first.split_once(':') else { return Ok(None) };
+        let mut out = text.to_string();
+        for i in 1..n.parse().unwrap_or(1) {
+            match raw(&part(ext, key, i))? {
+                Some(p) => out.push_str(&p),
+                None => return Ok(None),
+            }
+        }
+        Ok(Some(out))
+    }
+
+    /// Keeps a secret of an extension, or forgets it.
+    pub fn set_secret(ext: &str, key: &str, value: Option<&str>) -> Result<(), String> {
+        let old: usize = raw(&part(ext, key, 0))?.and_then(|f| f.split_once(':')?.0.parse().ok()).unwrap_or(0);
+        let chars: Vec<char> = value.unwrap_or("").chars().collect();
+        let mut parts: Vec<String> = chars.chunks(PART).map(|c| c.iter().collect()).collect();
+        if value.is_some() {
+            if parts.is_empty() {
+                parts.push(String::new());
+            }
+            parts[0] = format!("{}:{}", parts.len(), parts[0]);
+        }
+        // The first part goes last: half a secret is never taken for a whole one.
+        for (i, p) in parts.iter().enumerate().rev() {
+            raw_set(&part(ext, key, i), Some(p))?;
+        }
+        for i in parts.len()..old {
+            raw_set(&part(ext, key, i), None)?;
+        }
+        let mut names = secret_names(ext)?;
+        let known = names.iter().any(|n| n == key);
+        if known != value.is_some() {
+            names.retain(|n| n != key);
+            names.extend(value.map(|_| key.to_string()));
+            let list = names.join("\n");
+            raw_set(&part(ext, "", 0), Some(&list).filter(|l| !l.is_empty()).map(|l| l.as_str()))?;
+        }
+        Ok(())
+    }
+
+    /// The names of the secrets of an extension.
+    pub fn secret_names(ext: &str) -> Result<Vec<String>, String> {
+        Ok(raw(&part(ext, "", 0))?.unwrap_or_default().lines().map(String::from).collect())
+    }
+
     /// The key kept here, or the one in the variable the service's own tools use. The vault may
     /// ask the person to open it: not to be called where the window waits.
     pub fn find(s: &Service) -> Option<(Key, From)> {
@@ -132,7 +213,7 @@ pub mod keys {
     }
 
     pub fn set(s: &'static Service, key: &str) -> Result<(), String> {
-        if memory(|m| m.insert(s.id, key.trim().into())).is_some() {
+        if memory(|m| m.insert(s.id.into(), key.trim().into())).is_some() {
             return Ok(());
         }
         entry(s)?.set_password(key.trim()).map_err(|e| e.to_string())

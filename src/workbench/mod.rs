@@ -19,20 +19,24 @@ pub mod diff_view;
 pub mod document;
 pub mod editor_view;
 pub mod ext_host;
+pub mod ext_more;
 pub mod ext_ui;
 mod file_icons_gen;
+pub mod git_more;
 pub mod icons;
 pub mod layout;
 pub mod lsp;
 pub mod markdown;
 pub mod marketplace;
 mod media;
+mod more;
 pub mod outline;
 pub mod panel;
 pub mod profiles;
 pub mod providers;
 pub mod quick_input;
 pub mod rattle;
+pub mod run_more;
 pub mod scm;
 pub mod settings_view;
 pub mod sidebar;
@@ -78,6 +82,8 @@ pub struct Group {
     pub active: usize,
     /// Index of the preview (italic) tab that the next preview open replaces.
     pub preview: Option<usize>,
+    /// Tabs kept at the left; closing many at once leaves them.
+    pub pinned: Vec<Tab>,
     /// Under the group before it, in the same column.
     pub below: bool,
     /// Share of the editor area: the width of a column is its first group's.
@@ -89,7 +95,7 @@ pub struct Group {
 
 impl Default for Group {
     fn default() -> Self {
-        Group { tabs: Vec::new(), active: 0, preview: None, below: false, width: 1.0, height: 1.0, view: None }
+        Group { tabs: Vec::new(), active: 0, preview: None, pinned: Vec::new(), below: false, width: 1.0, height: 1.0, view: None }
     }
 }
 
@@ -158,6 +164,9 @@ pub enum Dialog {
 pub struct TermTab {
     pub term: rustide_terminal::Terminal,
     pub title: String,
+    /// The name the person, or the task, gave it.
+    pub name: Option<String>,
+    pub task: Option<run_more::TaskWatch>,
     pub scroll_offset: usize,
     /// Selected text, from where the mouse went down to where it is: (line, column) positions
     /// that keep pointing at the same text while the terminal scrolls.
@@ -315,6 +324,9 @@ pub struct Workbench {
     timeline_cache: (Option<PathBuf>, String, Vec<rustide_git::Commit>),
     pub terminal_focus_request: bool,
     pub file_undo: Vec<rustide_files::ops::FileOp>,
+    pub more: more::More,
+    pub ext_more: ext_more::ExtMore,
+    pub run: run_more::Run,
 }
 
 pub struct Lightbulb {
@@ -366,6 +378,9 @@ impl Workbench {
             side_card: None,
             chat: chat::Chat::new(ctx),
             suggest: Default::default(),
+            more: Default::default(),
+            ext_more: Default::default(),
+            run: Default::default(),
             inline_edit: None,
             providers: Default::default(),
             view: View::Explorer,
@@ -566,6 +581,30 @@ impl Workbench {
                 self.split_terminal();
             }
             "simbolos" => self.open_quick("@"),
+            "projeto" => self.open_quick("#document"),
+            "espiar" => {
+                let at = |f: &str, line| rustide_lsp::Location {
+                    path: here.join("src").join("workbench").join(f),
+                    range: rustide_lsp::Range { start: (line, 4), end: (line, 20) },
+                };
+                self.open_peek(vec![at("view_map.rs", 40), at("more.rs", 90)]);
+            }
+            // A merge with a conflict, what extensions bring to the text and the terminal's search.
+            "conflito" => {
+                let dir = std::env::temp_dir().join("open-rustide-conflito");
+                let _ = std::fs::create_dir_all(&dir);
+                let file = dir.join("contas.rs");
+                let src = "/// Soma os valores.\nfn total(valores: &[f64]) -> f64 {\n<<<<<<< HEAD\n    valores.iter().sum()\n=======\n    valores.iter().copied().fold(0.0, |a, b| a + b)\n>>>>>>> outra\n}\n\n#[test]\nfn soma() {\n    assert_eq!(total(&[1.0, 2.0]), 3.0);\n}\n";
+                let _ = std::fs::write(&file, src);
+                let _ = std::fs::write(dir.join("notas.txt"), "notas\n");
+                self.open_folder(dir.clone());
+                self.open_path(&dir.join("notas.txt"), None, false);
+                self.actions.push(Action::Run("workbench.action.pinEditor".into(), None));
+                self.open_path(&file, None, false);
+                self.view = View::Scm;
+                self.new_terminal(None);
+                self.actions.push(Action::Run("workbench.action.terminal.focusFind".into(), None));
+            }
             "configuracoes" => self.show_tab(Tab::Settings, false),
             "provedor" => {
                 self.panel_visible = false;
@@ -1347,6 +1386,7 @@ impl Workbench {
                             "path": d.path.as_ref().map(|p| p.to_string_lossy().into_owned()),
                             "line": d.ed.primary().head.line, "col": d.ed.primary().head.col,
                             "backup": if dirty { Value::String(d.ed.model.text()) } else { Value::Null },
+                            "pinned": g.pinned.contains(t),
                         }));
                     }
                 }
@@ -1431,6 +1471,9 @@ impl Workbench {
                                 d.ed.set_text(b);
                                 d.goto(pos);
                             }
+                        }
+                        if t["pinned"] == true {
+                            self.run_more_command("workbench.action.pinEditor", &None);
                         }
                         any = true;
                     }
@@ -1595,6 +1638,13 @@ impl Workbench {
         }
         // Language servers.
         self.lsp_tick();
+        self.more_tick();
+        self.clone_tick();
+        self.run_tick(ctx);
+        self.ext_more_tick(ctx);
+        for g in &mut self.groups {
+            g.settle_pins();
+        }
         self.ext_host_tick(ctx.input(|i| i.focused));
         self.base_languages_tick();
         self.blame_tick();
@@ -1617,6 +1667,9 @@ impl Workbench {
         for t in &mut self.terminals {
             if t.term.dirty.swap(false, std::sync::atomic::Ordering::Relaxed) {
                 ctx.request_repaint();
+                if let Some(w) = &mut t.task {
+                    w.dirty = true;
+                }
                 let title = t.term.screen.lock().unwrap().title.clone();
                 if !title.is_empty() {
                     t.title = title;
@@ -1781,6 +1834,7 @@ impl eframe::App for Workbench {
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(self.pal.base).inner_margin(margin)).show(ctx, |ui| {
             self.main_area(ui);
         });
+        more::peek_widget(self, ctx);
         quick_input::show(self, ctx);
         chrome::dialogs(self, ctx);
         chrome::notifications(self, ctx);
@@ -1836,7 +1890,8 @@ impl Workbench {
     fn screenshot_tick(&mut self, ctx: &Context) {
         let Some(path) = self.screenshot.clone() else { return };
         let lsp_pending = self.shot_wait_lsp.map(|t| {
-            let has = self.active_doc().map(|d| !d.inlay.is_empty()).unwrap_or(false);
+            // The commands beside the functions come a little after the hints.
+            let has = self.active_doc().is_some_and(|d| !d.inlay.is_empty() && (!d.lenses.server.is_empty() || t.elapsed() > Duration::from_secs(20)));
             !has && t.elapsed() < Duration::from_secs(180)
         });
         let debug_pending = self.shot_wait_debug.map(|t| !(self.debug.stopped() && !self.debug.variables.is_empty()) && t.elapsed() < Duration::from_secs(60));

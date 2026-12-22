@@ -54,6 +54,12 @@ Logos e READMEs de extensões são baixados do registro em segundo plano, só qu
 - **Sugestões num processo à parte:** sem ferramentas, sem as configurações do projeto e fora da pasta dele. O padrão é só quando a pessoa pede, porque cada sugestão gasta o limite da conta e envia código.
 - **O que uma pasta não decide:** o caminho dos programas de IA e o envio automático de código só são lidos das configurações do usuário.
 
+## Extensões
+
+- **Os comandos ao lado do código (CodeLens) ficam no fim da linha,** e não numa linha a mais acima dela: as linhas do texto não mudam de lugar quando eles chegam.
+- **Segredos de extensões** ficam no cofre de senhas do sistema, separados por extensão. Se o cofre falhar, valem só enquanto o editor está aberto; nunca vão para um arquivo.
+- **Extensões se atualizam sozinhas,** só as que foram instaladas pelo Open RustIDE. O processo delas reinicia uma vez, no fim.
+
 ## Testes
 
 - Cada crate testa a própria lógica (`cargo test --workspace`).

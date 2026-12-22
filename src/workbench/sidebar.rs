@@ -114,7 +114,7 @@ fn section(ui: &mut egui::Ui, pal: &Palette, title: &str, open: &mut bool) -> Re
     section_header(ui, pal, title, open).rect
 }
 
-fn section_header(ui: &mut egui::Ui, pal: &Palette, title: &str, open: &mut bool) -> egui::Response {
+pub(super) fn section_header(ui: &mut egui::Ui, pal: &Palette, title: &str, open: &mut bool) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), style::PANE_HEADER_HEIGHT), Sense::click());
     super::a11y::name(&resp, egui::WidgetType::CollapsingHeader, title);
     let first = r.min.y <= ui.max_rect().min.y + style::PART_TITLE_HEIGHT + 1.0;
@@ -973,6 +973,9 @@ fn scm(wb: &mut Workbench, ui: &mut egui::Ui) {
                 if primary_button(ui, &pal, crate::i18n::t("Abrir pasta")) {
                     wb.actions.push(Action::Run("workbench.action.files.openFolder".into(), None));
                 }
+                if primary_button(ui, &pal, crate::i18n::t("Clonar um repositório")) {
+                    wb.actions.push(Action::Run("git.clone".into(), None));
+                }
             } else if rustide_rpc::which("git").is_none() {
                 ui.label(RichText::new(crate::i18n::t("O Git não foi encontrado. Instale o Git ou indique o caminho em \"git.path\".")).color(pal.sidebar_fg));
             } else {
@@ -982,6 +985,7 @@ fn scm(wb: &mut Workbench, ui: &mut egui::Ui) {
                 }
             }
         });
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| super::ext_more::controls_ui(wb, ui));
         return;
     }
     if header_button(ui, &pal, h, 0, Icon::Refresh, crate::i18n::t("Atualizar")) {
@@ -989,6 +993,9 @@ fn scm(wb: &mut Workbench, ui: &mut egui::Ui) {
     }
     if header_button(ui, &pal, h, 1, Icon::Sync, crate::i18n::t("Pull e push")) {
         wb.actions.push(Action::Run("git.sync".into(), None));
+    }
+    if header_button(ui, &pal, h, 3, Icon::Ellipsis, crate::i18n::t("Mais ações do Git")) {
+        wb.actions.push(Action::Run("git.more".into(), None));
     }
     if header_button(ui, &pal, h, 2, Icon::Check, "Commit (Ctrl+Enter)") {
         wb.actions.push(Action::Run("git.commit".into(), None));
@@ -1030,7 +1037,7 @@ fn scm(wb: &mut Workbench, ui: &mut egui::Ui) {
         }
         if let Some(b) = &wb.scm.busy {
             if b != "status" {
-                ui.label(RichText::new(format!("Rodando git {b}...")).size(12.0).color(pal.desc));
+                ui.label(RichText::new(crate::tf!("Rodando git {b}...", "Running git {b}...")).size(12.0).color(pal.desc));
             }
         }
         if let Some(e) = wb.scm.error.clone() {
@@ -1130,6 +1137,7 @@ fn scm(wb: &mut Workbench, ui: &mut egui::Ui) {
                 });
             }
         }
+        super::ext_more::controls_ui(wb, ui);
         // History (VS Code's Source Control Graph).
         if !wb.scm.log.is_empty() {
             ui.add_space(6.0);
@@ -1140,10 +1148,30 @@ fn scm(wb: &mut Workbench, ui: &mut egui::Ui) {
                 return;
             }
             for (i, c) in wb.scm.log.clone().iter().enumerate() {
-                let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), style::LIST_ROW_HEIGHT), Sense::hover());
+                let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), style::LIST_ROW_HEIGHT), Sense::click());
+                super::a11y::name(&resp, egui::WidgetType::Button, format!("Commit {}", c.message));
                 if resp.hovered() {
                     style::row_fill(ui.painter(), r, pal.list_hover);
                 }
+                if resp.clicked() {
+                    wb.actions.push(Action::Run("git.showCommit".into(), Some(serde_json::json!(c.hash))));
+                }
+                resp.context_menu(|ui| {
+                    for (label, cmd) in [
+                        (crate::i18n::t("Ver o que mudou"), "git.showCommit"),
+                        (crate::i18n::t("Trazer para este branch (cherry-pick)"), "git.cherryPick"),
+                        (crate::i18n::t("Fazer um commit que desfaz este"), "git.revertCommit"),
+                    ] {
+                        if style::menu_item(ui, label, "").clicked() {
+                            wb.actions.push(Action::Run(cmd.into(), Some(serde_json::json!(c.hash))));
+                            ui.close_menu();
+                        }
+                    }
+                    if style::menu_item(ui, crate::i18n::t("Copiar o código do commit"), "").clicked() {
+                        ui.ctx().copy_text(c.hash.clone());
+                        ui.close_menu();
+                    }
+                });
                 let x = r.min.x + 20.0;
                 if i + 1 < wb.scm.log.len() {
                     ui.painter().vline(x, r.center().y..=r.max.y, Stroke::new(2.0_f32, pal.list_highlight));
@@ -1309,6 +1337,27 @@ fn debug(wb: &mut Workbench, ui: &mut egui::Ui) {
         }
         // Breakpoints.
         section(ui, &pal, crate::i18n::t("Breakpoints"), &mut open);
+        for (id, label, on) in &mut wb.debug.exception_filters {
+            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), style::LIST_ROW_HEIGHT), Sense::click());
+            let tip = crate::tf!("Parar em: {label}", "Stop on: {label}");
+            resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, *on, &tip));
+            if resp.hovered() {
+                style::row_fill(ui.painter(), r, pal.list_hover);
+            }
+            let b = Rect::from_center_size(pos2(r.min.x + 22.0, r.center().y), vec2(14.0, 14.0));
+            ui.painter().rect_stroke(b, 3.0, Stroke::new(1.0_f32, pal.desc), egui::StrokeKind::Inside);
+            if *on {
+                icons::small(ui.painter(), b.center(), Icon::Check, pal.sidebar_fg);
+            }
+            row_text(ui, r.min.x + 36.0, r.center().y, r.max.x - 8.0, label, FontId::proportional(style::UI_FONT), pal.sidebar_fg);
+            if resp.on_hover_text(&tip).clicked() {
+                *on = !*on;
+                wb.debug.exceptions.insert(id.clone(), *on);
+                if let Some(c) = wb.debug.client.as_mut() {
+                    c.set_exception(id, *on);
+                }
+            }
+        }
         let bps: Vec<(PathBuf, usize)> = wb.debug.breakpoints.iter().flat_map(|(p, s)| s.iter().map(move |l| (p.clone(), *l))).collect();
         for (p, l) in bps {
             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), style::LIST_ROW_HEIGHT), Sense::click());

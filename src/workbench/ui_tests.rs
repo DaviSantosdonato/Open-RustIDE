@@ -445,6 +445,12 @@ fn select_and_copy_in_the_terminal() {
     let copied = h.output().platform_output.commands.iter().any(|c| matches!(c, OutputCommand::CopyText(t) if t == "marca"));
     assert!(copied, "Ctrl+C did not copy the selection");
     assert!(h.state().terminals[0].selection.is_none());
+
+    // The search box finds the word on the screen.
+    h.state_mut().run.find = Some(super::run_more::TermFind { query: "teste".into(), ..Default::default() });
+    paint(&h);
+    h.step();
+    assert!(h.state().run.find.as_ref().unwrap().matches.contains(&(0, 9, 14)));
 }
 
 #[test]
@@ -903,4 +909,174 @@ fn an_image_is_attached_and_sent() {
     h.get_by_label("Tirar a imagem").simulate_click();
     h.run_steps(3);
     assert!(h.state().chat.images.is_empty());
+}
+
+/// Commands on lines, colors, margin pictures, secrets, symbols of the project and a source
+/// control, all from one extension.
+#[test]
+fn an_extension_brings_lenses_secrets_and_its_source_control() {
+    if rustide_rpc::which("node").is_none() {
+        return;
+    }
+    let env = setup("extensao2");
+    let dir = env.profile.join("extensions").join("t.mais-1.0.0");
+    std::fs::create_dir_all(&dir).unwrap();
+    let package = r#"{ "name": "mais", "publisher": "t", "version": "1.0.0", "main": "./main.js", "engines": { "vscode": "*" },
+      "activationEvents": ["onStartupFinished"],
+      "contributes": {
+        "commands": [{ "command": "mais.titulo", "title": "Do título" }, { "command": "mais.enviar", "title": "Enviar este" }],
+        "menus": {
+          "editor/title": [{ "command": "mais.titulo", "when": "resourceExtname == .txt" }],
+          "scm/resourceState/context": [{ "command": "mais.enviar", "when": "scmProvider == caixa && scmResourceState == novo" }]
+        }
+      } }"#;
+    std::fs::write(dir.join("package.json"), package).unwrap();
+    let code = r##"
+const vscode = require('vscode');
+exports.activate = async (context) => {
+  const said = (t) => vscode.window.setStatusBarMessage(t);
+  const all = { scheme: 'file' };
+  vscode.languages.registerCodeLensProvider(all, {
+    provideCodeLenses: () => [new vscode.CodeLens(new vscode.Range(0, 0, 0, 1))],
+    resolveCodeLens: (l) => { l.command = { title: '$(play) Rodar isto', command: 'mais.rodar', arguments: [{ vivo: () => 'sim' }] }; return l; },
+  });
+  vscode.commands.registerCommand('mais.rodar', (o) => said('rodou ' + o.vivo()));
+  vscode.commands.registerCommand('mais.titulo', (uri) => said('titulo ' + uri.fsPath.split(/[\\/]/).pop()));
+  const legend = new vscode.SemanticTokensLegend(['function'], ['declaration']);
+  vscode.languages.registerDocumentSemanticTokensProvider(all, { provideDocumentSemanticTokens: () => {
+    const b = new vscode.SemanticTokensBuilder(legend);
+    b.push(new vscode.Range(0, 0, 0, 3), 'function', ['declaration']);
+    return b.build();
+  } }, legend);
+  vscode.languages.registerWorkspaceSymbolProvider({ provideWorkspaceSymbols: (q) => [new vscode.SymbolInformation('achado_' + q, vscode.SymbolKind.Function, '', new vscode.Location(vscode.Uri.file(vscode.workspace.workspaceFolders[0].uri.fsPath + '/notas.txt'), new vscode.Position(0, 1)))] });
+  const mark = vscode.window.createTextEditorDecorationType({ gutterIconPath: vscode.Uri.file('/icone.svg') });
+  const paint = (e) => e && e.setDecorations(mark, [new vscode.Range(0, 0, 0, 0)]);
+  vscode.window.onDidChangeActiveTextEditor(paint);
+  paint(vscode.window.activeTextEditor);
+  const long = 'á'.repeat(1500);
+  await context.secrets.store('chave', long);
+  const kept = await context.secrets.get('chave');
+  await context.secrets.delete('chave');
+  const gone = await context.secrets.get('chave');
+  vscode.window.setStatusBarMessage('');
+  const item = vscode.window.createStatusBarItem();
+  item.text = `segredo ${kept === long} ${gone}`;
+  item.show();
+  const scm = vscode.scm.createSourceControl('caixa', 'Caixa');
+  scm.inputBox.placeholder = 'O que mudou';
+  scm.acceptInputCommand = { command: 'mais.aceitar', title: 'Guardar' };
+  const g = scm.createResourceGroup('g', 'Para guardar');
+  g.resourceStates = [{ resourceUri: vscode.Uri.file('/x/novo.txt'), contextValue: 'novo', command: { command: 'mais.ver', title: '', arguments: ['novo'] }, decorations: { tooltip: 'Arquivo novo' } }];
+  vscode.commands.registerCommand('mais.ver', (n) => said('viu ' + n));
+  vscode.commands.registerCommand('mais.enviar', (r) => said('enviou ' + r.contextValue));
+  vscode.commands.registerCommand('mais.aceitar', () => { said('guardou ' + scm.inputBox.value); scm.inputBox.value = ''; g.resourceStates = []; });
+};
+"##;
+    std::fs::write(dir.join("main.js"), code).unwrap();
+    let mut h = harness(&env.folder);
+    let says = |text: &'static str| move |wb: &Workbench| wb.ext_host.as_ref().is_some_and(|e| e.status_items.iter().any(|s| s.text == text));
+    h.get_by_label("notas.txt").simulate_click();
+    run_until(&mut h, "the secret, whole and then gone", says("segredo true undefined"));
+
+    let doc = |wb: &Workbench| wb.docs.values().find(|d| d.title() == "notas.txt").map(|d| (d.lenses.ext.len(), d.semantic.len(), d.decorations.len()));
+    run_until(&mut h, "lens, color and picture", move |wb| doc(wb) == Some((1, 1, 1)));
+    let icon = h.state().docs.values().next().unwrap().decorations[0].gutter.clone().unwrap();
+    assert!(icon.ends_with("icone.svg"), "{icon}");
+    h.get_by_label("Rodar isto").simulate_click();
+    run_until(&mut h, "the command of the line, with its live argument", says("rodou sim"));
+
+    h.get_by_label("Mais ações").simulate_click();
+    h.run_steps(3);
+    h.get_by_label("Do título").simulate_click();
+    run_until(&mut h, "the entry in the menu of the editor", says("titulo notas.txt"));
+
+    h.state_mut().project_symbols("abc");
+    run_until(&mut h, "a symbol of the project", |wb| wb.more.found("achado_abc"));
+
+    h.get_by_label("Controle de versão (Ctrl+Shift+G)").simulate_click();
+    h.run_steps(4);
+    h.get_by(|n| n.label().is_some_and(|l| l.ends_with("novo.txt"))).simulate_click();
+    run_until(&mut h, "the file of the source control", says("viu novo"));
+    let keys = |k: &str| match k {
+        "scmProvider" => Some("caixa".to_string()),
+        "scmResourceState" => Some("novo".to_string()),
+        _ => None,
+    };
+    let entries = h.state().ext_menu(&h.ctx, "scm/resourceState/context", &keys);
+    assert_eq!(entries.len(), 1);
+    let c = &h.state().ext_more.controls[0];
+    let target = serde_json::json!([{"$scm": {"key": c.key, "group": "g", "path": c.groups[0].resources[0].path}}]);
+    h.state_mut().actions.push(super::Action::Run(entries[0].command.clone(), Some(target)));
+    run_until(&mut h, "the menu of the file", says("enviou novo"));
+    h.get_by_role(Role::MultilineTextInput).type_text("primeira");
+    h.run_steps(3);
+    h.get_by_label("Guardar").simulate_click();
+    run_until(&mut h, "the message", says("guardou primeira"));
+    run_until(&mut h, "the empty list", |wb| {
+        wb.ext_more.controls[0].groups[0].resources.is_empty() && wb.ext_more.controls[0].input.as_ref().unwrap().0.is_empty()
+    });
+    h.state_mut().ext_host.as_mut().unwrap().shutdown();
+}
+
+#[test]
+fn solve_a_conflict_and_pin_a_tab() {
+    let env = setup("novas");
+    std::fs::write(env.folder.join("b.txt"), "a\n<<<<<<< HEAD\nnosso\n=======\ndeles\n>>>>>>> outra\n").unwrap();
+    let mut h = harness(&env.folder);
+    h.get_by_label("notas.txt").simulate_click();
+    h.run_steps(3);
+    let b = env.folder.join("b.txt");
+    h.state_mut().open_path(&b, None, false);
+    h.run_steps(4);
+    h.get_by_label("Aceitar a que chega").simulate_click();
+    h.run_steps(4);
+    assert_eq!(h.state_mut().active_doc().unwrap().ed.model.text(), "a\ndeles\n");
+    assert!(h.query_by_label("Aceitar a que chega").is_none());
+
+    // A pinned tab comes first and stays when the others close.
+    h.state_mut().actions.push(super::Action::Run("workbench.action.files.save".into(), None));
+    h.state_mut().actions.push(super::Action::Run("workbench.action.pinEditor".into(), None));
+    h.run_steps(4);
+    let title = |h: &Harness<'static, Workbench>, i: usize| match h.state().groups[0].tabs[i] {
+        super::Tab::Doc(id) => h.state().docs[&id].title(),
+        _ => String::new(),
+    };
+    assert_eq!(title(&h, 0), "b.txt");
+    h.state_mut().actions.push(super::Action::Run("workbench.action.closeAllEditors".into(), None));
+    h.run_steps(4);
+    assert_eq!(h.state().groups[0].tabs.len(), 1);
+    assert_eq!(title(&h, 0), "b.txt");
+}
+
+/// With the real rust-analyzer and cargo: the "Run Test" beside a test runs it in the terminal.
+#[test]
+#[ignore = "needs rust-analyzer and takes a while"]
+fn run_a_test_from_its_line() {
+    let env = setup("rodar");
+    std::fs::create_dir_all(env.folder.join("src")).unwrap();
+    std::fs::write(env.folder.join("Cargo.toml"), "[package]\nname = \"contas\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[workspace]\n").unwrap();
+    let main = env.folder.join("src").join("main.rs");
+    std::fs::write(&main, "fn main() {}\n\n#[test]\nfn dobra() {\n    assert_eq!(2 * 2, 4);\n}\n").unwrap();
+    let mut h = harness(&env.folder);
+    h.state_mut().open_path(&main, None, false);
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    let wait = |h: &mut Harness<'static, Workbench>, what: &str, done: &dyn Fn(&Workbench) -> bool| {
+        while !done(h.state()) {
+            assert!(std::time::Instant::now() < until, "timed out: {what}");
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(30));
+        }
+        h.run_steps(2);
+    };
+    wait(&mut h, "the lens", &|wb| wb.docs.values().any(|d| d.lenses.server.iter().any(|l| l.title.contains("Run Test"))));
+    let title = h.state().docs.values().flat_map(|d| d.lenses.server.clone()).find(|l| l.title.contains("Run Test")).unwrap().title;
+    h.get_by_label(&title).simulate_click();
+    wait(&mut h, "the result in the terminal", &|wb| {
+        wb.terminals.iter().any(|t| {
+            let s = t.term.screen.lock().unwrap();
+            s.text_between((0, 0), (200, 0)).contains("1 passed")
+        })
+    });
+    h.state_mut().terminals.clear();
+    h.state_mut().lsp.shutdown_all();
 }

@@ -18,7 +18,7 @@ pub enum Severity {
     Hint = 4,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Range {
     pub start: (usize, usize),
     pub end: (usize, usize),
@@ -40,7 +40,7 @@ pub struct Diagnostic {
     pub raw: Value,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct CompletionItem {
     pub label: String,
     pub kind: u64,
@@ -52,6 +52,41 @@ pub struct CompletionItem {
     pub filter_text: String,
     /// `insert_text` uses snippet syntax (`$1`, `${1:x}`), expanded when accepted.
     pub snippet: bool,
+    /// What it does, in Markdown, once the server told.
+    pub doc: String,
+    /// Changes elsewhere in the file that come with it, such as an import.
+    pub extra: Vec<TextEdit>,
+    /// The item as the server sent it, for `completionItem/resolve`.
+    pub raw: Value,
+}
+
+/// A symbol found by name in the whole project.
+#[derive(Clone, Debug)]
+pub struct WorkspaceSymbol {
+    pub name: String,
+    pub container: String,
+    pub kind: u64,
+    pub at: Location,
+}
+
+/// What a piece of text is, by the server's understanding of the code.
+/// A command a server offers on a line ("Run test").
+#[derive(Clone, Debug, PartialEq)]
+pub struct CodeLens {
+    pub line: usize,
+    pub title: String,
+    /// The LSP `Command`.
+    pub command: Value,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SemanticToken {
+    pub line: usize,
+    /// UTF-16 columns.
+    pub start16: usize,
+    pub len16: usize,
+    pub kind: String,
+    pub modifiers: Vec<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -60,7 +95,7 @@ pub struct Location {
     pub range: Range,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TextEdit {
     pub range: Range,
     pub new_text: String,
@@ -151,6 +186,13 @@ pub fn prepare_rename(r: &Value) -> Option<(Range, Option<String>)> {
     r["defaultBehavior"].as_bool().filter(|b| *b).map(|_| (Range { start: (usize::MAX, 0), end: (usize::MAX, 0) }, None))
 }
 
+fn code_lens(l: &Value) -> Option<CodeLens> {
+    let title = l["command"]["title"].as_str().filter(|t| !t.is_empty())?;
+    // Marks that only choose between the drawings of a symbol show as boxes here.
+    let title = title.replace(['\u{fe0e}', '\u{fe0f}'], "");
+    Some(CodeLens { line: l["range"]["start"]["line"].as_u64()? as usize, title, command: l["command"].clone() })
+}
+
 fn code_action(a: &Value) -> CodeAction {
     // A bare Command has `command` as a string; a CodeAction has it as an object.
     let command = if a["command"].is_string() { Some(a.clone()) } else { a.get("command").filter(|c| c.is_object()).cloned() };
@@ -224,7 +266,34 @@ pub enum LspEvent {
     RenameEdit(Vec<(PathBuf, Vec<TextEdit>)>, Vec<(PathBuf, PathBuf)>),
     /// An action resolved with its edit, ready to apply.
     ResolvedAction(CodeAction),
+    /// Actions asked by kind (`source.organizeImports`), to apply without asking.
+    SourceActions(Vec<CodeAction>),
     SignatureHelp(Option<SignatureHelp>),
+    /// Documentation and extra edits of a completion item, by its label.
+    ResolvedCompletion {
+        label: String,
+        detail: String,
+        doc: String,
+        extra: Vec<TextEdit>,
+    },
+    WorkspaceSymbols {
+        query: String,
+        symbols: Vec<WorkspaceSymbol>,
+    },
+    SemanticTokens {
+        path: PathBuf,
+        tokens: Vec<SemanticToken>,
+    },
+    /// The server learned more: semantic tokens and hints should be asked again.
+    Refresh,
+    /// Commands shown in the text; `more` adds to the ones already there.
+    CodeLenses {
+        path: PathBuf,
+        lenses: Vec<CodeLens>,
+        more: bool,
+    },
+    /// Where the symbol is defined, to be shown without leaving the file.
+    Peek(Vec<Location>),
     InlayHints {
         path: PathBuf,
         hints: Vec<InlayHint>,
@@ -269,7 +338,17 @@ enum Pending {
     Hover(PathBuf),
     Completion(PathBuf),
     Definition,
+    Peek,
     References,
+    WorkspaceSymbols(String),
+    SemanticTokens(PathBuf),
+    CodeLens(PathBuf),
+    ResolveLens(PathBuf),
+    SourceActions,
+    ResolveCompletion(String),
+    /// The item to follow from, and whether to its callers.
+    PrepareCalls(bool),
+    Calls(bool),
     Format(PathBuf),
     Rename,
     Symbols(PathBuf),
@@ -332,6 +411,24 @@ fn text_edits(v: &Value) -> Vec<TextEdit> {
         .unwrap_or_default()
 }
 
+/// The relative numbers of `textDocument/semanticTokens/full`, with their names.
+/// Tokens as they travel (five numbers each, relative to the one before), with their names.
+pub fn semantic_tokens(data: &Value, legend: &Value) -> Vec<SemanticToken> {
+    let name = |list: &str, i: usize| legend[list][i].as_str().unwrap_or("").to_string();
+    let n: Vec<usize> = data.as_array().into_iter().flatten().map(|v| v.as_u64().unwrap_or(0) as usize).collect();
+    let (mut line, mut start) = (0, 0);
+    n.as_chunks::<5>()
+        .0
+        .iter()
+        .map(|t| {
+            start = if t[0] == 0 { start + t[1] } else { t[1] };
+            line += t[0];
+            let modifiers = (0..32).filter(|b| t[4] >> b & 1 == 1).map(|b| name("tokenModifiers", b)).collect();
+            SemanticToken { line, start16: start, len16: t[2], kind: name("tokenTypes", t[3]), modifiers }
+        })
+        .collect()
+}
+
 impl LspClient {
     pub fn start(language: &str, cmd: &[String], root: &Path) -> std::io::Result<LspClient> {
         let proc = Process::spawn(cmd, Some(root))?;
@@ -360,12 +457,21 @@ impl LspClient {
                 "textDocument": {
                     "synchronization": {"didSave": true, "dynamicRegistration": false},
                     "hover": {"contentFormat": ["markdown", "plaintext"]},
-                    "completion": {"completionItem": {"snippetSupport": true, "documentationFormat": ["markdown", "plaintext"]}},
+                    "completion": {"completionItem": {"snippetSupport": true, "documentationFormat": ["markdown", "plaintext"], "resolveSupport": {"properties": ["documentation", "detail", "additionalTextEdits"]}}},
                     "definition": {"linkSupport": true},
                     "typeDefinition": {"linkSupport": true},
                     "implementation": {"linkSupport": true},
                     "references": {},
                     "formatting": {},
+                    "rangeFormatting": {},
+                    "callHierarchy": {},
+                    "semanticTokens": {
+                        "requests": {"full": true},
+                        "tokenTypes": ["namespace", "type", "class", "enum", "interface", "struct", "typeParameter", "parameter", "variable", "property", "enumMember", "event", "function", "method", "macro", "keyword", "modifier", "comment", "string", "number", "regexp", "operator", "decorator"],
+                        "tokenModifiers": ["declaration", "definition", "readonly", "static", "deprecated", "abstract", "async", "modification", "documentation", "defaultLibrary"],
+                        "formats": ["relative"],
+                        "augmentsSyntaxTokens": true
+                    },
                     "rename": {"prepareSupport": true},
                     "documentSymbol": {"hierarchicalDocumentSymbolSupport": true},
                     "publishDiagnostics": {"relatedInformation": false},
@@ -376,10 +482,13 @@ impl LspClient {
                     },
                     "signatureHelp": {"signatureInformation": {"documentationFormat": ["markdown", "plaintext"], "parameterInformation": {"labelOffsetSupport": true}, "activeParameterSupport": true}},
                     "inlayHint": {},
+                    "codeLens": {},
                     "documentHighlight": {}
                 },
-                "workspace": {"configuration": true, "workspaceFolders": true, "applyEdit": true, "executeCommand": {}, "workspaceEdit": {"documentChanges": true, "resourceOperations": ["rename"]}},
-                "window": {"workDoneProgress": true}
+                "workspace": {"symbol": {}, "semanticTokens": {"refreshSupport": true}, "inlayHint": {"refreshSupport": true}, "codeLens": {"refreshSupport": true}, "configuration": true, "workspaceFolders": true, "applyEdit": true, "executeCommand": {}, "workspaceEdit": {"documentChanges": true, "resourceOperations": ["rename"]}},
+                "window": {"workDoneProgress": true},
+                // rust-analyzer offers "Run" over tests and `main` to editors that know this command.
+                "experimental": {"commands": {"commands": ["rust-analyzer.runSingle"]}}
             }
         });
         c.request_raw("initialize", params, Pending::Initialize);
@@ -463,6 +572,53 @@ impl LspClient {
             json!({"textDocument": {"uri": path_to_uri(path)}, "options": {"tabSize": tab_size, "insertSpaces": insert_spaces}}),
             Pending::Format(path.to_path_buf()),
         );
+    }
+    /// Formats only from `start` to `end`, as (line, UTF-16 column).
+    pub fn range_formatting(&mut self, path: &Path, start: (usize, usize), end: (usize, usize), tab_size: usize, insert_spaces: bool) {
+        self.request(
+            "textDocument/rangeFormatting",
+            json!({
+                "textDocument": {"uri": path_to_uri(path)},
+                "range": {"start": {"line": start.0, "character": start.1}, "end": {"line": end.0, "character": end.1}},
+                "options": {"tabSize": tab_size, "insertSpaces": insert_spaces}
+            }),
+            Pending::Format(path.to_path_buf()),
+        );
+    }
+    pub fn peek_definition(&mut self, path: &Path, line: usize, col16: usize) {
+        self.request("textDocument/definition", Self::pos(path, line, col16), Pending::Peek);
+    }
+    pub fn workspace_symbols(&mut self, query: &str) {
+        self.request("workspace/symbol", json!({"query": query}), Pending::WorkspaceSymbols(query.to_string()));
+    }
+    pub fn semantic_tokens(&mut self, path: &Path) {
+        self.request("textDocument/semanticTokens/full", json!({"textDocument": {"uri": path_to_uri(path)}}), Pending::SemanticTokens(path.to_path_buf()));
+    }
+    pub fn code_lens(&mut self, path: &Path) {
+        self.request("textDocument/codeLens", json!({"textDocument": {"uri": path_to_uri(path)}}), Pending::CodeLens(path.to_path_buf()));
+    }
+    pub fn supports_semantic_tokens(&self) -> bool {
+        let full = &self.capabilities["semanticTokensProvider"]["full"];
+        !(full.is_null() || *full == Value::Bool(false))
+    }
+    pub fn resolves_completion(&self) -> bool {
+        self.capabilities["completionProvider"]["resolveProvider"] == Value::Bool(true)
+    }
+    pub fn resolve_completion(&mut self, item: &CompletionItem) {
+        self.request("completionItem/resolve", item.raw.clone(), Pending::ResolveCompletion(item.label.clone()));
+    }
+    /// Actions of one kind for the whole file, to apply at once (organize imports, fix all).
+    pub fn source_actions(&mut self, path: &Path, kind: &str, last: (usize, usize)) {
+        let p = json!({
+            "textDocument": {"uri": path_to_uri(path)},
+            "range": {"start": {"line": 0, "character": 0}, "end": {"line": last.0, "character": last.1}},
+            "context": {"diagnostics": [], "only": [kind]}
+        });
+        self.request("textDocument/codeAction", p, Pending::SourceActions);
+    }
+    /// Who calls the function at a position, or whom it calls. Answers as `References`.
+    pub fn calls(&mut self, path: &Path, line: usize, col16: usize, incoming: bool) {
+        self.request("textDocument/prepareCallHierarchy", Self::pos(path, line, col16), Pending::PrepareCalls(incoming));
     }
     pub fn rename(&mut self, path: &Path, line: usize, col16: usize, new_name: &str) {
         let mut p = Self::pos(path, line, col16);
@@ -555,6 +711,10 @@ impl LspClient {
                         Value::Array(vec![Value::Null; n])
                     }
                     "workspace/workspaceFolders" => Value::Array(vec![]),
+                    "workspace/semanticTokens/refresh" | "workspace/inlayHint/refresh" | "workspace/codeLens/refresh" => {
+                        out.push(LspEvent::Refresh);
+                        Value::Null
+                    }
                     _ => Value::Null,
                 };
                 let _ = self.proc.send(&json!({"jsonrpc": "2.0", "id": id, "result": result}));
@@ -609,6 +769,12 @@ impl LspClient {
                 let r = &v["result"];
                 if let Some(err) = v.get("error") {
                     out.push(LspEvent::Log(format!("[{}] error: {}", self.server_name, err["message"].as_str().unwrap_or(""))));
+                    // A save may be waiting for the format; a list, for its rows.
+                    match p {
+                        Pending::Format(path) => out.push(LspEvent::Edits { path, edits: Vec::new() }),
+                        Pending::WorkspaceSymbols(query) => out.push(LspEvent::WorkspaceSymbols { query, symbols: Vec::new() }),
+                        _ => {}
+                    }
                     return;
                 }
                 match p {
@@ -650,6 +816,9 @@ impl LspClient {
                                             range: range_v,
                                             snippet: it["insertTextFormat"].as_u64() == Some(2),
                                             label,
+                                            doc: parse_markup(&it["documentation"]),
+                                            extra: text_edits(&it["additionalTextEdits"]),
+                                            raw: it.clone(),
                                         }
                                     })
                                     .collect()
@@ -658,6 +827,59 @@ impl LspClient {
                         out.push(LspEvent::Completion { path, items });
                     }
                     Pending::Definition => out.push(LspEvent::Definition(locations(r))),
+                    Pending::Peek => out.push(LspEvent::Peek(locations(r))),
+                    Pending::WorkspaceSymbols(query) => {
+                        let symbols = r
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .filter_map(|s| {
+                                Some(WorkspaceSymbol {
+                                    name: s["name"].as_str()?.to_string(),
+                                    container: s["containerName"].as_str().unwrap_or("").to_string(),
+                                    kind: s["kind"].as_u64().unwrap_or(0),
+                                    at: locations(&s["location"]).pop()?,
+                                })
+                            })
+                            .collect();
+                        out.push(LspEvent::WorkspaceSymbols { query, symbols });
+                    }
+                    Pending::SemanticTokens(path) => {
+                        let tokens = semantic_tokens(&r["data"], &self.capabilities["semanticTokensProvider"]["legend"]);
+                        out.push(LspEvent::SemanticTokens { path, tokens });
+                    }
+                    Pending::SourceActions => out.push(LspEvent::SourceActions(r.as_array().into_iter().flatten().map(code_action).collect())),
+                    Pending::ResolveCompletion(label) => out.push(LspEvent::ResolvedCompletion {
+                        label,
+                        detail: r["detail"].as_str().unwrap_or("").to_string(),
+                        doc: parse_markup(&r["documentation"]),
+                        extra: text_edits(&r["additionalTextEdits"]),
+                    }),
+                    Pending::PrepareCalls(incoming) => match r.get(0) {
+                        Some(item) => {
+                            let method = if incoming { "callHierarchy/incomingCalls" } else { "callHierarchy/outgoingCalls" };
+                            self.request(method, json!({"item": item}), Pending::Calls(incoming));
+                        }
+                        None => out.push(LspEvent::References(Vec::new())),
+                    },
+                    Pending::Calls(incoming) => {
+                        let list = r
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .flat_map(|c| {
+                                // Callers are shown at each call; what is called, where it is defined.
+                                let item = &c[if incoming { "from" } else { "to" }];
+                                let path = uri_to_path(item["uri"].as_str().unwrap_or(""));
+                                let at = |r: &Value| Location { path: path.clone(), range: range(r) };
+                                match incoming {
+                                    true => c["fromRanges"].as_array().into_iter().flatten().map(at).collect::<Vec<_>>(),
+                                    false => vec![at(&item["selectionRange"])],
+                                }
+                            })
+                            .collect();
+                        out.push(LspEvent::References(list));
+                    }
                     Pending::References => out.push(LspEvent::References(locations(r))),
                     Pending::Format(path) => out.push(LspEvent::Edits { path, edits: text_edits(r) }),
                     Pending::Rename => out.push(LspEvent::RenameEdit(workspace_edit(r), workspace_renames(r))),
@@ -668,6 +890,16 @@ impl LspClient {
                     }
                     Pending::Resolve => out.push(LspEvent::ResolvedAction(code_action(r))),
                     Pending::Signature => out.push(LspEvent::SignatureHelp(signature_help(r))),
+                    Pending::CodeLens(path) => {
+                        let (ready, open): (Vec<&Value>, Vec<&Value>) = r.as_array().into_iter().flatten().partition(|l| l["command"].is_object());
+                        out.push(LspEvent::CodeLenses { path: path.clone(), lenses: ready.into_iter().filter_map(code_lens).collect(), more: false });
+                        if self.capabilities["codeLensProvider"]["resolveProvider"] == Value::Bool(true) {
+                            for l in open.into_iter().take(200) {
+                                self.request("codeLens/resolve", l.clone(), Pending::ResolveLens(path.clone()));
+                            }
+                        }
+                    }
+                    Pending::ResolveLens(path) => out.push(LspEvent::CodeLenses { path, lenses: code_lens(r).into_iter().collect(), more: true }),
                     Pending::Inlay(path) => out.push(LspEvent::InlayHints { path, hints: inlay_hints(r) }),
                     Pending::Highlight(path) => {
                         let ranges = r.as_array().map(|a| a.iter().map(|h| range(&h["range"])).collect()).unwrap_or_default();
@@ -753,6 +985,14 @@ mod tests {
         assert!(c.command.is_some());
         let h = inlay_hints(&json!([{"position": {"line": 2, "character": 5}, "label": [{"value": ": "}, {"value": "i32"}]}]));
         assert_eq!(h[0].label, ": i32");
+    }
+
+    #[test]
+    fn semantic_tokens_are_relative() {
+        let legend = json!({"tokenTypes": ["type", "function"], "tokenModifiers": ["static", "readonly"]});
+        let t = semantic_tokens(&json!([2, 5, 3, 1, 0, 0, 4, 2, 0, 2, 1, 1, 1, 1, 3]), &legend);
+        let seen: Vec<_> = t.iter().map(|t| (t.line, t.start16, t.len16, t.kind.as_str(), t.modifiers.join(","))).collect();
+        assert_eq!(seen, [(2, 5, 3, "function", "".into()), (2, 9, 2, "type", "readonly".into()), (3, 1, 1, "function", "static,readonly".into())]);
     }
 
     #[test]

@@ -40,6 +40,10 @@ pub struct EditorState {
     /// Line comment token of the language (`//`, `#`, `--`...), if any.
     pub line_comment: Option<String>,
     pub block_comment: Option<(String, String)>,
+    /// Steps of `grow_selection`: the selections before and after each one.
+    pub(crate) grown: Vec<(Vec<Selection>, Vec<Selection>)>,
+    /// Where the cursors were, with the version of the text (`cursorUndo`).
+    pub(crate) cursors: Vec<(u64, Vec<Selection>)>,
 }
 
 fn chars(s: &str) -> Vec<char> {
@@ -54,6 +58,8 @@ impl EditorState {
             options: EditorOptions::default(),
             line_comment: Some("//".into()),
             block_comment: Some(("/*".into(), "*/".into())),
+            grown: Vec::new(),
+            cursors: Vec::new(),
         }
     }
 

@@ -26,6 +26,8 @@ pub const SKIP_SHELL: &[&str] = &[
     "workbench.view.scm",
     "workbench.view.debug",
     "workbench.view.extensions",
+    "workbench.action.terminal.focusFind",
+    "workbench.action.debug.restart",
     "workbench.action.debug.start",
     "workbench.action.debug.continue",
     "workbench.action.debug.stop",
@@ -65,6 +67,18 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("workbench.action.quickOpen", "Ir para o arquivo..."),
     ("workbench.action.gotoLine", "Ir para a linha..."),
     ("workbench.action.gotoSymbol", "Ir para o símbolo..."),
+    ("workbench.action.showAllSymbols", "Ir para o símbolo no projeto..."),
+    ("workbench.action.navigateToLastEditLocation", "Ir: última edição"),
+    ("workbench.action.files.saveWithoutFormatting", "Arquivo: salvar sem formatar"),
+    ("workbench.files.action.compareWithSaved", "Arquivo: comparar com o salvo"),
+    ("workbench.files.action.compareFileWith", "Arquivo: comparar com outro arquivo..."),
+    ("workbench.files.action.compareWithClipboard", "Arquivo: comparar com a área de transferência"),
+    ("copyFilePath", "Arquivo: copiar o caminho"),
+    ("copyRelativeFilePath", "Arquivo: copiar o caminho relativo"),
+    ("workbench.action.pinEditor", "Exibir: fixar a aba"),
+    ("workbench.action.unpinEditor", "Exibir: soltar a aba"),
+    ("workbench.action.closeOtherEditors", "Exibir: fechar os outros editores"),
+    ("workbench.action.closeEditorsToTheRight", "Exibir: fechar os editores à direita"),
     ("workbench.action.files.newUntitledFile", "Arquivo: novo arquivo de texto"),
     ("workbench.action.files.openFile", "Arquivo: abrir arquivo..."),
     ("workbench.action.files.openFolder", "Arquivo: abrir pasta..."),
@@ -134,6 +148,36 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("editor.action.selectAll", "Selecionar tudo"),
     ("expandLineSelection", "Expandir seleção da linha"),
     ("editor.action.addSelectionToNextFindMatch", "Adicionar seleção à próxima ocorrência"),
+    ("editor.action.selectHighlights", "Selecionar todas as ocorrências"),
+    ("editor.action.moveSelectionToNextFindMatch", "Pular esta ocorrência e selecionar a próxima"),
+    ("editor.action.insertCursorAtEndOfEachLineSelected", "Adicionar cursores no fim das linhas"),
+    ("cursorUndo", "Desfazer o último cursor"),
+    ("editor.action.smartSelect.expand", "Expandir a seleção"),
+    ("editor.action.smartSelect.shrink", "Encolher a seleção"),
+    ("editor.action.jumpToBracket", "Ir para o colchete que combina"),
+    ("editor.action.selectToBracket", "Selecionar até o colchete que combina"),
+    ("editor.action.blockComment", "Comentar bloco"),
+    ("editor.action.joinLines", "Juntar linhas"),
+    ("editor.action.sortLinesAscending", "Ordenar linhas (A a Z)"),
+    ("editor.action.sortLinesDescending", "Ordenar linhas (Z a A)"),
+    ("editor.action.removeDuplicateLines", "Apagar linhas repetidas"),
+    ("editor.action.reverseLines", "Inverter a ordem das linhas"),
+    ("editor.action.insertLineAfter", "Inserir linha abaixo"),
+    ("editor.action.insertLineBefore", "Inserir linha acima"),
+    ("deleteAllRight", "Apagar até o fim da linha"),
+    ("deleteAllLeft", "Apagar até o começo da linha"),
+    ("editor.action.transpose", "Trocar as letras em volta do cursor"),
+    ("editor.action.transformToUppercase", "Transformar em MAIÚSCULAS"),
+    ("editor.action.transformToLowercase", "Transformar em minúsculas"),
+    ("editor.action.transformToTitlecase", "Transformar em Título"),
+    ("editor.action.transformToSnakecase", "Transformar em snake_case"),
+    ("editor.action.transformToCamelcase", "Transformar em camelCase"),
+    ("editor.action.transformToKebabcase", "Transformar em kebab-case"),
+    ("editor.foldLevel1", "Dobrar nível 1"),
+    ("editor.foldLevel2", "Dobrar nível 2"),
+    ("editor.foldLevel3", "Dobrar nível 3"),
+    ("editor.foldLevel4", "Dobrar nível 4"),
+    ("editor.foldLevel5", "Dobrar nível 5"),
     ("editor.action.insertCursorAbove", "Adicionar cursor acima"),
     ("editor.action.insertCursorBelow", "Adicionar cursor abaixo"),
     ("editor.action.moveLinesUpAction", "Mover linha para cima"),
@@ -151,6 +195,12 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("editor.action.goToReferences", "Ir para as referências"),
     ("editor.action.rename", "Renomear símbolo"),
     ("editor.action.formatDocument", "Formatar documento"),
+    ("editor.action.formatSelection", "Formatar a seleção"),
+    ("editor.action.organizeImports", "Organizar importações"),
+    ("editor.action.fixAll", "Corrigir tudo o que dá para corrigir"),
+    ("editor.action.peekDefinition", "Espiar a definição"),
+    ("references-view.showIncomingCalls", "Mostrar quem chama esta função"),
+    ("references-view.showOutgoingCalls", "Mostrar o que esta função chama"),
     ("editor.action.quickFix", "Ações de código e correções rápidas"),
     ("editor.action.triggerParameterHints", "Mostrar a assinatura da função"),
     ("editor.action.marker.next", "Ir para o próximo problema"),
@@ -160,6 +210,9 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("workbench.action.terminal.focusNextPane", "Terminal: ir para o painel ao lado"),
     ("workbench.action.terminal.focusPreviousPane", "Terminal: ir para o painel anterior"),
     ("workbench.action.terminal.toggleTerminal", "Exibir: terminal"),
+    ("workbench.action.terminal.newWithProfile", "Terminal: novo terminal, escolhendo o programa..."),
+    ("workbench.action.terminal.rename", "Terminal: renomear..."),
+    ("workbench.action.terminal.focusFind", "Terminal: localizar"),
     ("workbench.action.terminal.kill", "Terminal: fechar o terminal ativo"),
     ("workbench.action.terminal.clear", "Terminal: limpar"),
     ("workbench.action.tasks.runTask", "Tarefas: rodar tarefa"),
@@ -167,6 +220,9 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("workbench.action.debug.start", "Depurar: iniciar"),
     ("workbench.action.debug.run", "Depurar: rodar sem depurar"),
     ("workbench.action.debug.stop", "Depurar: parar"),
+    ("workbench.action.debug.restart", "Depurar: reiniciar"),
+    ("editor.debug.action.runToCursor", "Depurar: rodar até o cursor"),
+    ("workbench.debug.viewlet.action.removeAllBreakpoints", "Depurar: remover todos os breakpoints"),
     ("workbench.action.debug.continue", "Depurar: continuar"),
     ("workbench.action.debug.pause", "Depurar: pausar"),
     ("workbench.action.debug.stepOver", "Depurar: pular"),
@@ -182,6 +238,19 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("git.init", "Git: criar repositório"),
     ("git.refresh", "Git: atualizar"),
     ("git.commit", "Git: commit"),
+    ("git.commitAmend", "Git: refazer o último commit (amend)"),
+    ("git.undoCommit", "Git: desfazer o último commit"),
+    ("git.stageSelectedRanges", "Git: preparar só esta alteração"),
+    ("git.revertSelectedRanges", "Git: desfazer só esta alteração"),
+    ("git.cleanAll", "Git: descartar todas as alterações..."),
+    ("workbench.action.editor.nextChange", "Ir para a próxima alteração do arquivo"),
+    ("workbench.action.editor.previousChange", "Ir para a alteração anterior do arquivo"),
+    ("merge-conflict.accept.current", "Conflito: aceitar a atual"),
+    ("merge-conflict.accept.incoming", "Conflito: aceitar a que chega"),
+    ("merge-conflict.accept.both", "Conflito: aceitar as duas"),
+    ("merge-conflict.accept.all-current", "Conflito: aceitar a atual em todos"),
+    ("merge-conflict.accept.all-incoming", "Conflito: aceitar a que chega em todos"),
+    ("merge-conflict.next", "Conflito: ir para o próximo"),
     ("git.stageAll", "Git: preparar todas as alterações"),
     ("git.unstageAll", "Git: tirar todas da preparação"),
     ("git.pull", "Git: pull"),
@@ -190,6 +259,18 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("git.sync", "Git: sincronizar"),
     ("git.checkout", "Git: trocar de branch..."),
     ("git.branch", "Git: criar branch..."),
+    ("git.renameBranch", "Git: renomear o branch..."),
+    ("git.deleteBranch", "Git: apagar branch..."),
+    ("git.rebase", "Git: rebase do branch..."),
+    ("git.rebaseContinue", "Git: continuar o rebase"),
+    ("git.rebaseAbort", "Git: cancelar o rebase"),
+    ("git.createTag", "Git: criar tag..."),
+    ("git.deleteTag", "Git: apagar tag..."),
+    ("git.pushTags", "Git: enviar as tags"),
+    ("git.pushForce", "Git: enviar por cima (force)..."),
+    ("git.cherryPick", "Git: trazer um commit (cherry-pick)..."),
+    ("git.addRemote", "Git: adicionar repositório remoto..."),
+    ("git.clone", "Git: clonar um repositório..."),
     ("git.openChange", "Git: ver alterações"),
     ("git.stash", "Git: guardar alterações (stash)..."),
     ("git.stashPop", "Git: recuperar stash e apagar..."),
@@ -241,7 +322,7 @@ fn arg_path(args: &Option<Value>, key: &str) -> Option<PathBuf> {
 }
 
 impl Workbench {
-    fn with_doc(&mut self, f: impl FnOnce(&mut super::document::Document)) {
+    pub(super) fn with_doc(&mut self, f: impl FnOnce(&mut super::document::Document)) {
         if let Some(id) = self.active_doc_id() {
             if let Some(d) = self.docs.get_mut(&id) {
                 let before = d.ed.selections.iter().map(|s| s.start().line).min().unwrap_or(0);
@@ -293,6 +374,16 @@ impl Workbench {
                     c.set_variable(r, name, value);
                 }
             }
+            return;
+        }
+        if action == "termRename" {
+            if let Some(t) = self.terminals.get_mut(self.active_terminal) {
+                t.name = Some(value.trim().to_string()).filter(|v| !v.is_empty());
+            }
+            return;
+        }
+        if let Some(what) = action.strip_prefix("git:") {
+            self.git_dialog(what, target, value);
             return;
         }
         if action == "gitStash" {
@@ -447,10 +538,9 @@ impl Workbench {
             }
             "workbench.action.files.save" => {
                 if let Some(id) = self.active_doc_id() {
-                    if self.settings.bool_for("editor.formatOnSave", self.docs.get(&id).map(|d| d.language.as_str()), false) {
-                        self.lsp_request("format", None);
+                    if !self.format_then_save(id) {
+                        self.save_doc(id, false);
                     }
-                    self.save_doc(id, false);
                 }
             }
             "workbench.action.files.saveAs" => {
@@ -479,6 +569,14 @@ impl Workbench {
                 let g = self.active_group;
                 if !self.groups[g].tabs.is_empty() {
                     let a = self.groups[g].active;
+                    if self.groups[g].is_pinned(a) {
+                        // Ctrl+W leaves a pinned tab open and goes to the next one, if any.
+                        let n = self.groups[g].pinned.len();
+                        if n < self.groups[g].tabs.len() {
+                            self.groups[g].active = n;
+                        }
+                        return;
+                    }
                     self.close_tab(g, a, false);
                 }
             }
@@ -490,7 +588,7 @@ impl Workbench {
                         continue;
                     }
                     for t in (0..self.groups[g].tabs.len()).rev() {
-                        if g < self.groups.len() && t < self.groups[g].tabs.len() {
+                        if g < self.groups.len() && t < self.groups[g].tabs.len() && !self.groups[g].is_pinned(t) {
                             self.close_tab(g, t, false);
                             if self.dialog.is_some() {
                                 return;
@@ -503,7 +601,7 @@ impl Workbench {
                 let g = self.active_group;
                 for t in (0..self.groups[g].tabs.len()).rev() {
                     let dirty = matches!(&self.groups[g].tabs[t], Tab::Doc(id) if self.docs.get(id).is_some_and(|d| d.is_dirty()));
-                    if !dirty {
+                    if !dirty && !self.groups[g].is_pinned(t) {
                         self.close_tab(g, t, false);
                         // Closing the last tab closes the group.
                         if self.groups.get(g).is_none_or(|g| g.tabs.is_empty()) {
@@ -518,7 +616,7 @@ impl Workbench {
                     .map(|a| (a["group"].as_u64().unwrap_or(0) as usize, a["keep"].as_u64().unwrap_or(0) as usize))
                     .unwrap_or((self.active_group, self.groups[self.active_group].active));
                 for t in (0..self.groups[g].tabs.len()).rev() {
-                    if t != keep {
+                    if t != keep && !self.groups[g].is_pinned(t) {
                         self.close_tab(g, t, false);
                     }
                 }
@@ -831,6 +929,11 @@ impl Workbench {
                 }
                 self.show_rename_preview(num(2) as usize);
             }
+            "_lens.run" => {
+                if let Some(c) = &args {
+                    self.run_lens(c);
+                }
+            }
             "_lightbulb.open" => {
                 if let Some(b) = self.lightbulb.take() {
                     self.show_code_actions(b.actions);
@@ -879,7 +982,6 @@ impl Workbench {
                     self.terminal_focus_request = true;
                 }
             }
-            "workbench.action.tasks.runTask" | "workbench.action.tasks.build" => self.run_task(cmd.ends_with("build")),
             "rustide.runCommandLine" => {
                 if let Some(Value::String(c)) = args {
                     self.run_in_terminal(&c, None);
@@ -992,6 +1094,9 @@ impl Workbench {
                 }
             }
             c if self.chat_command(c, args.as_ref()) => {}
+            c if self.more_command(ctx, c, &args) => {}
+            c if self.git_more_command(c, &args) => {}
+            c if self.run_more_command(c, &args) => {}
             c if c.starts_with("git.") => self.git_command(c, args),
             "explorer.newFile" | "explorer.newFolder" => {
                 let target = self.explorer_selected.clone().map(|p| if p.is_dir() { p } else { p.parent().unwrap().to_path_buf() }).or(self.folder.clone());
@@ -1104,46 +1209,6 @@ impl Workbench {
 
     /// Tasks from `.vscode/tasks.json` (`label`, `command`, `args`, `group`), plus detected
     /// ones (cargo, npm scripts) like VS Code's task providers.
-    fn run_task(&mut self, build: bool) {
-        let Some(f) = self.folder.clone() else { return };
-        let mut tasks: Vec<(String, String, bool)> = Vec::new();
-        if let Ok(t) = std::fs::read_to_string(f.join(".vscode").join("tasks.json")) {
-            if let Ok(v) = rustide_config::jsonc::parse(&t) {
-                for t in v["tasks"].as_array().into_iter().flatten() {
-                    let mut c = t["command"].as_str().unwrap_or("").to_string();
-                    for a in t["args"].as_array().into_iter().flatten() {
-                        c.push(' ');
-                        c.push_str(a.as_str().unwrap_or(""));
-                    }
-                    let is_build = t["group"] == "build" || t["group"]["kind"] == "build";
-                    tasks.push((t["label"].as_str().unwrap_or(&c).to_string(), c, is_build));
-                }
-            }
-        }
-        if f.join("Cargo.toml").exists() {
-            tasks.push(("cargo: build".into(), "cargo build".into(), true));
-            tasks.push(("cargo: test".into(), "cargo test".into(), false));
-            tasks.push(("cargo: run".into(), "cargo run".into(), false));
-        }
-        if let Ok(t) = std::fs::read_to_string(f.join("package.json")) {
-            if let Ok(v) = serde_json::from_str::<Value>(&t) {
-                for (k, _) in v["scripts"].as_object().into_iter().flatten() {
-                    tasks.push((format!("npm: {k}"), format!("npm run {k}"), k == "build"));
-                }
-            }
-        }
-        let list: Vec<_> = tasks.into_iter().filter(|t| !build || t.2).collect();
-        if list.is_empty() {
-            self.status(crate::i18n::t("Nenhuma tarefa. Crie .vscode/tasks.json para configurar tarefas."));
-            return;
-        }
-        let items = list
-            .into_iter()
-            .map(|(l, c, _)| PickItem { label: l, detail: c.clone(), action: Action::Run("rustide.runCommandLine".into(), Some(Value::String(c))) })
-            .collect();
-        self.open_picker(if build { crate::i18n::t("Escolha a tarefa de build") } else { crate::i18n::t("Escolha a tarefa") }, items);
-    }
-
     fn git_command(&mut self, cmd: &str, args: Option<Value>) {
         let path = arg_path(&args, "path");
         match cmd {
@@ -1166,9 +1231,16 @@ impl Workbench {
                     self.sidebar_visible = true;
                     return;
                 }
-                let all = self.scm.status.staged.is_empty();
+                // Nothing staged: everything goes in, new files too.
+                let all: Vec<PathBuf> =
+                    if self.scm.status.staged.is_empty() { self.scm.status.changes.iter().map(|c| c.path.clone()).collect() } else { Vec::new() };
                 self.scm.message.clear();
-                self.scm.run_op("commit", move |r| r.commit(&msg, all));
+                self.scm.run_op("commit", move |r| {
+                    if !all.is_empty() {
+                        r.stage(&all)?;
+                    }
+                    r.commit(&msg, false)
+                });
             }
             "git.stage" => {
                 if let Some(p) = path {
@@ -1187,11 +1259,6 @@ impl Workbench {
             "git.unstageAll" => {
                 let ps: Vec<PathBuf> = self.scm.status.staged.iter().map(|c| c.path.clone()).collect();
                 self.scm.run_op("reset", move |r| r.unstage(&ps).map(|_| String::new()));
-            }
-            "git.clean" => {
-                if let Some(c) = path.and_then(|p| self.scm.status.changes.iter().find(|c| c.path == p).cloned()) {
-                    self.scm.run_op("checkout", move |r| r.discard(&c).map(|_| String::new()));
-                }
             }
             "git.pull" => self.scm.run_op("pull", |r| r.pull()),
             "git.push" => self.scm.run_op("push", |r| r.push()),
@@ -1212,6 +1279,10 @@ impl Workbench {
                     0,
                     PickItem { label: crate::i18n::t("+ Criar branch...").into(), detail: String::new(), action: Action::Run("git.branch".into(), None) },
                 );
+                for b in self.scm.repo().map(|r| r.remote_branches()).unwrap_or_default() {
+                    let detail = crate::i18n::t("no servidor").into();
+                    items.push(PickItem { label: b.clone(), detail, action: Action::Run("git.checkoutRemote".into(), Some(Value::String(b))) });
+                }
                 self.open_picker(crate::i18n::t("Escolha o branch ou tag"), items);
             }
             "git.checkoutTo" => {
@@ -1301,17 +1372,7 @@ impl Workbench {
                         let base = repo.show_index(&p).unwrap_or(head);
                         (base, std::fs::read_to_string(&p).unwrap_or_default(), crate::i18n::t("Preparado / HEAD"), crate::i18n::t("Arquivo atual"))
                     };
-                    let lang = self.language_for(&p);
-                    // One diff tab per file: reopening refreshes it.
-                    let id = match self.diffs.iter().find(|(_, d)| d.path == p).map(|(k, _)| *k) {
-                        Some(k) => k,
-                        None => {
-                            self.next_doc += 1;
-                            self.next_doc - 1
-                        }
-                    };
-                    self.diffs.insert(id, super::diff_view::DiffTab::new(p.clone(), &lang, &old, &new, left, right));
-                    self.show_tab(Tab::Diff(id), false);
+                    self.open_diff(&p, &old, &new, left, right);
                 }
             }
             _ => self.status(&crate::tf!("O comando '{cmd}' não existe", "Command '{cmd}' not found")),

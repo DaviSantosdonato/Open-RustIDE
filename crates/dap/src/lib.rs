@@ -80,6 +80,10 @@ pub enum DapEvent {
         result: String,
         watch: bool,
     },
+    /// The value of what the mouse rests on.
+    Hover {
+        result: String,
+    },
     /// The adapter changed a variable (`setVariable`).
     VariableSet {
         reference: i64,
@@ -114,6 +118,8 @@ pub struct DapClient {
     breakpoints: BTreeMap<PathBuf, Vec<usize>>,
     options: HashMap<(PathBuf, usize), BreakpointOptions>,
     pub capabilities: Value,
+    /// Exception filters turned on or off; the others follow the adapter's default.
+    pub exceptions: HashMap<String, bool>,
 }
 
 impl DapClient {
@@ -131,6 +137,7 @@ impl DapClient {
             breakpoints,
             options: HashMap::new(),
             capabilities: Value::Null,
+            exceptions: HashMap::new(),
         };
         let adapter_id = c.launch["type"].as_str().unwrap_or("open-rustide").to_string();
         c.request(
@@ -243,6 +250,36 @@ impl DapClient {
     pub fn set_variable(&mut self, reference: i64, name: &str, value: &str) {
         self.request("setVariable", json!({"variablesReference": reference, "name": name, "value": value}));
     }
+    /// Like `evaluate`, for what the mouse rests on: answers with `Hover`, and an error is silent.
+    pub fn evaluate_hover(&mut self, expression: &str, frame_id: Option<i64>) {
+        self.request("evaluate", json!({"expression": expression, "frameId": frame_id, "context": "hover"}));
+    }
+
+    /// Kinds of exception the adapter can stop on: id, label and whether it is on.
+    pub fn exception_filters(&self) -> Vec<(String, String, bool)> {
+        let list = self.capabilities["exceptionBreakpointFilters"].as_array();
+        list.into_iter()
+            .flatten()
+            .filter_map(|f| {
+                let id = f["filter"].as_str()?.to_string();
+                let on = self.exceptions.get(&id).copied().unwrap_or(f["default"] == true);
+                Some((id, f["label"].as_str().unwrap_or("").to_string(), on))
+            })
+            .collect()
+    }
+
+    pub fn set_exception(&mut self, id: &str, on: bool) {
+        self.exceptions.insert(id.to_string(), on);
+        if self.state != State::Initializing && self.state != State::Ended {
+            self.send_exceptions();
+        }
+    }
+
+    fn send_exceptions(&mut self) {
+        let on: Vec<String> = self.exception_filters().into_iter().filter(|f| f.2).map(|f| f.0).collect();
+        self.request("setExceptionBreakpoints", json!({"filters": on}));
+    }
+
     pub fn supports(&self, capability: &str) -> bool {
         self.capabilities[capability].as_bool().unwrap_or(false)
     }
@@ -278,7 +315,7 @@ impl DapClient {
                         for f in files {
                             self.send_breakpoints(&f);
                         }
-                        self.request("setExceptionBreakpoints", json!({"filters": []}));
+                        self.send_exceptions();
                         self.request("configurationDone", json!({}));
                         self.state = State::Running;
                         out.push(DapEvent::Initialized);
@@ -318,6 +355,9 @@ impl DapClient {
                     let msg = v["body"]["error"]["format"].as_str().or(v["message"].as_str()).unwrap_or("request failed");
                     if cmd == "evaluate" && args["context"] == "watch" {
                         out.push(DapEvent::Evaluate { expression: args["expression"].as_str().unwrap_or("").into(), result: msg.into(), watch: true });
+                        return;
+                    }
+                    if cmd == "evaluate" && args["context"] == "hover" {
                         return;
                     }
                     out.push(DapEvent::Error(format!("{cmd}: {msg}")));
@@ -390,6 +430,7 @@ impl DapClient {
                             .unwrap_or_default();
                         out.push(DapEvent::Variables { reference: args["variablesReference"].as_i64().unwrap_or(0), variables });
                     }
+                    "evaluate" if args["context"] == "hover" => out.push(DapEvent::Hover { result: b["result"].as_str().unwrap_or("").into() }),
                     "evaluate" => out.push(DapEvent::Evaluate {
                         expression: args["expression"].as_str().unwrap_or("").into(),
                         result: b["result"].as_str().unwrap_or("").into(),

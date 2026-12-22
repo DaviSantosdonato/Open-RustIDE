@@ -103,6 +103,7 @@ pub fn decorations(d: &Document, theme: &Theme, p: &Value) -> Vec<Decoration> {
         whole_line: s["wholeLine"] == true,
         before: attached(&s["before"]),
         after: attached(&s["after"]),
+        gutter: s["gutter"].as_str().map(String::from),
         ..Default::default()
     };
     p["ranges"]
@@ -252,6 +253,7 @@ impl Workbench {
         if !settled || self.lsp.client(&lang).is_some() {
             return;
         }
+        self.want_semantic(id);
         let Some(h) = self.ext_host.as_ref().filter(|h| h.alive) else { return };
         let (has_hints, has_marks) = (h.features.contains("inlay"), h.features.contains("highlight"));
         let d = self.docs.get_mut(&id).unwrap();
@@ -489,6 +491,20 @@ impl Workbench {
                 if let (Some(h), Some(k)) = (self.ext_host.as_mut(), p["key"].as_str()) {
                     h.context.insert(k.to_string(), p["value"].clone());
                 }
+            }
+            "refreshLenses" => {
+                self.docs.values_mut().for_each(|d| d.lenses.asked = u64::MAX);
+            }
+            "refreshTokens" => {
+                self.docs.values_mut().for_each(|d| d.semantic.asked = u64::MAX);
+            }
+            "scm" => self.on_ext_scm(p),
+            "secret" => {
+                // Answered when the vault does.
+                if let Some(id) = id {
+                    self.ext_secret(id, p);
+                }
+                return true;
             }
             "refreshHints" => {
                 self.docs.values_mut().for_each(|d| d.inlay_asked = u64::MAX);

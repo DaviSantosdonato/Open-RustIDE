@@ -77,6 +77,12 @@ pub fn show(wb: &mut Workbench, ui: &mut egui::Ui) {
         if action(ui, Icon::Plus, crate::i18n::t("Novo terminal (Ctrl+Shift+`)")) {
             wb.actions.push(Action::Run("workbench.action.terminal.new".into(), None));
         }
+        if action(ui, Icon::ChevronDown, crate::i18n::t("Escolher o programa do terminal")) {
+            wb.actions.push(Action::Run("workbench.action.terminal.newWithProfile".into(), None));
+        }
+        if action(ui, Icon::Search, crate::i18n::t("Localizar no terminal (Ctrl+F)")) {
+            wb.actions.push(Action::Run("workbench.action.terminal.focusFind".into(), None));
+        }
         if action(ui, Icon::Split, crate::i18n::t("Dividir terminal")) {
             wb.actions.push(Action::Run("workbench.action.terminal.split".into(), None));
         }
@@ -236,7 +242,7 @@ impl Workbench {
         match rustide_terminal::Terminal::spawn_env(shell, args, env, &cwd, 100, 20, scrollback) {
             Ok(t) => {
                 let title = t.shell_name.clone();
-                self.terminals.push(TermTab { term: t, title, scroll_offset: 0, selection: None, split: false, ext_id: None });
+                self.terminals.push(TermTab { term: t, title, scroll_offset: 0, selection: None, split: false, ext_id: None, name: None, task: None });
                 self.active_terminal = self.terminals.len() - 1;
                 self.panel_visible = true;
                 self.panel_view = PanelView::Terminal;
@@ -296,6 +302,10 @@ impl Workbench {
     }
 }
 
+fn tab_name(t: &TermTab) -> &str {
+    t.name.as_deref().unwrap_or_else(|| short_title(&t.title))
+}
+
 /// Shells set their own path as the title: only the program's name is shown.
 fn short_title(t: &str) -> &str {
     let t = t.trim();
@@ -349,16 +359,31 @@ fn terminal_view(wb: &mut Workbench, ui: &mut egui::Ui, body: Rect, title: Rect)
             } else if resp.hovered() {
                 style::row_fill(ui.painter(), r, pal.list_hover);
             }
-            let t: String = short_title(&wb.terminals[i].title).chars().take(18).collect();
+            let t: String = tab_name(&wb.terminals[i]).chars().take(18).collect();
             ui.painter().text(pos2(r.min.x + 32.0 + indent, r.center().y), Align2::LEFT_CENTER, t, FontId::proportional(style::UI_FONT), pal.fg);
             icons::small(ui.painter(), pos2(r.min.x + 18.0 + indent, r.center().y), Icon::Terminal, pal.icon_fg);
-            if resp.clicked() {
+            if resp.clicked() || resp.secondary_clicked() {
                 wb.active_terminal = i;
-                wb.terminal_focus_request = true;
+                wb.terminal_focus_request = resp.clicked();
             }
+            if resp.double_clicked() {
+                wb.actions.push(Action::Run("workbench.action.terminal.rename".into(), None));
+            }
+            resp.context_menu(|ui| {
+                for (label, cmd) in [
+                    (crate::i18n::t("Renomear"), "workbench.action.terminal.rename"),
+                    (crate::i18n::t("Dividir terminal"), "workbench.action.terminal.split"),
+                    (crate::i18n::t("Fechar terminal"), "workbench.action.terminal.kill"),
+                ] {
+                    if style::menu_item(ui, label, "").clicked() {
+                        wb.actions.push(Action::Run(cmd.into(), None));
+                        ui.close_menu();
+                    }
+                }
+            });
         }
     } else {
-        let t = short_title(&wb.terminals[wb.active_terminal].title).to_string();
+        let t = tab_name(&wb.terminals[wb.active_terminal]).to_string();
         ui.painter().text(pos2(title.max.x - 170.0, title.center().y), Align2::RIGHT_CENTER, t, FontId::proportional(12.0), pal.desc);
     }
     let whole = Rect::from_min_max(body.min, pos2(body.max.x - list_w, body.max.y));
@@ -370,6 +395,9 @@ fn terminal_view(wb: &mut Workbench, ui: &mut egui::Ui, body: Rect, title: Rect)
             ui.painter().vline(r.min.x, r.y_range(), Stroke::new(1.0_f32, pal.panel_border));
         }
         terminal_pane(wb, ui, r, i, panes.len() > 1);
+        if i == wb.active_terminal {
+            super::run_more::term_find(wb, ui, r);
+        }
     }
 }
 
@@ -602,6 +630,12 @@ fn terminal_pane(wb: &mut Workbench, ui: &mut egui::Ui, body: Rect, index: usize
         }
         let g = ui.fonts(|f| f.layout_job(job));
         // Over the cell backgrounds, under the text.
+        for (k, m) in wb.run.find.iter().filter(|_| active).flat_map(|f| f.matches.iter().enumerate().map(|(k, m)| (Some(k) == f.at, m))) {
+            if m.0 == abs {
+                let r = Rect::from_min_max(pos2(area.min.x + m.1 as f32 * cw, y), pos2(area.min.x + m.2 as f32 * cw, y + lh));
+                painter.rect_filled(r, 2.0, if k { pal.find_match } else { pal.find_match_hl });
+            }
+        }
         if let Some(m) = mark {
             painter.rect_filled(m, 2.0, pal.selection);
         }

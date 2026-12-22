@@ -23,6 +23,8 @@ pub struct FindState {
     pub replace_visible: bool,
     pub opts: FindOptions,
     pub replace: String,
+    /// The new text takes the capitals of the one it replaces.
+    pub preserve_case: bool,
     pub matches: Vec<(usize, usize)>,
     pub current: Option<usize>,
     pub input_focused: bool,
@@ -167,6 +169,7 @@ fn tabs_ui(wb: &mut Workbench, ui: &mut egui::Ui, gi: usize, rect: Rect, group: 
         let ui = &mut sui;
         let tab = wb.groups[gi].tabs[ti].clone();
         let is_preview = wb.groups[gi].preview == Some(ti);
+        let pinned = wb.groups[gi].is_pinned(ti);
         let active = active_tab == ti;
         let group_active = wb.active_group == gi;
         let w = widths[ti];
@@ -210,16 +213,21 @@ fn tabs_ui(wb: &mut Workbench, ui: &mut egui::Ui, gi: usize, rect: Rect, group: 
         ui.painter().galley(pos2(r.min.x + 32.0, cy - g.size().y / 2.0), g, fg);
         let cr = Rect::from_center_size(pos2(r.max.x - 16.0, cy), vec2(20.0, 20.0));
         let cresp = ui.interact(cr, egui::Id::new(("tab-close", gi, ti)), Sense::click());
-        super::a11y::name(&cresp, egui::WidgetType::Button, crate::i18n::t("Fechar"));
+        super::a11y::name(&cresp, egui::WidgetType::Button, if pinned { crate::i18n::t("Soltar a aba") } else { crate::i18n::t("Fechar") });
         if cresp.hovered() {
             ui.painter().rect_filled(cr, style::RADIUS_SMALL, pal.surface);
         }
-        if cresp.hovered() || (!dirty && (resp.hovered() || active)) {
+        if pinned && (cresp.hovered() || !dirty) {
+            icons::paint_named(ui.painter(), Rect::from_center_size(cr.center(), vec2(14.0, 14.0)), "pinned", pal.icon_fg);
+        } else if cresp.hovered() || (!dirty && (resp.hovered() || active)) {
             icons::small(ui.painter(), cr.center(), Icon::Close, pal.icon_fg);
         } else if dirty {
             icons::small(ui.painter(), cr.center(), Icon::Dirty, pal.icon_fg);
         }
-        if cresp.clicked() || resp.middle_clicked() {
+        let set_pin = |cmd: &str| Action::Run(cmd.into(), Some(serde_json::json!({"group": gi, "tab": ti})));
+        if pinned && cresp.clicked() {
+            wb.actions.push(set_pin("workbench.action.unpinEditor"));
+        } else if cresp.clicked() || resp.middle_clicked() && !pinned {
             close = Some(ti);
         } else if resp.double_clicked() {
             pin = Some(ti);
@@ -263,6 +271,19 @@ fn tabs_ui(wb: &mut Workbench, ui: &mut egui::Ui, gi: usize, rect: Rect, group: 
             }
             if style::menu_item(ui, crate::i18n::t("Fechar tudo"), "").clicked() {
                 wb.actions.push(Action::Run("workbench.action.closeAllEditors".into(), None));
+                ui.close_menu();
+            }
+            if ti + 1 < n && style::menu_item(ui, crate::i18n::t("Fechar os da direita"), "").clicked() {
+                wb.actions.push(Action::Run("workbench.action.closeEditorsToTheRight".into(), Some(serde_json::json!({"group": gi, "keep": ti}))));
+                ui.close_menu();
+            }
+            let (label, cmd) = if pinned {
+                (crate::i18n::t("Soltar a aba"), "workbench.action.unpinEditor")
+            } else {
+                (crate::i18n::t("Fixar a aba"), "workbench.action.pinEditor")
+            };
+            if style::menu_item(ui, label, "").clicked() {
+                wb.actions.push(set_pin(cmd));
                 ui.close_menu();
             }
             if style::menu_item(ui, crate::i18n::t("Manter aberto"), "").clicked() {
@@ -317,6 +338,7 @@ fn tabs_ui(wb: &mut Workbench, ui: &mut egui::Ui, gi: usize, rect: Rect, group: 
         wb.active_group = gi;
         wb.actions.push(Action::Run("workbench.action.splitEditor".into(), None));
     }
+    let title_entries = if gi == wb.active_group { wb.ext_menu(ui.ctx(), "editor/title", &|_| None) } else { Vec::new() };
     let more = action(ui, 1, Icon::Ellipsis, crate::i18n::t("Mais ações"));
     let menu = egui::Id::new(("tab-menu", gi));
     if more.clicked() {
@@ -347,6 +369,10 @@ fn tabs_ui(wb: &mut Workbench, ui: &mut egui::Ui, gi: usize, rect: Rect, group: 
                 if style::menu_item(ui, label, &key).clicked() {
                     wb.actions.push(Action::Run(cmd.into(), None));
                 }
+            }
+            if let Some(c) = super::ext_ui::menu_ui(ui, &title_entries) {
+                let file = wb.active_doc().and_then(|d| d.path.clone());
+                wb.actions.push(Action::Run(c, file.map(|f| serde_json::json!([{"$file": f}]))));
             }
         });
     });
@@ -589,10 +615,18 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
     }
     if let Some(p) = resp.interact_pointer_pos().filter(|_| fold_click.is_none()) {
         let pos = pos_at(doc, p);
-        if resp.double_clicked() {
+        if resp.triple_clicked() {
+            doc.ed.set_cursor(Position::new(pos.line, 0), false);
+            doc.ed.expand_line_selection();
+        } else if resp.double_clicked() {
             doc.ed.select_word_at(pos);
         } else if resp.drag_started_by(egui::PointerButton::Primary) || clicked {
-            if mods.alt {
+            if mods.alt && mods.shift {
+                // Shift+Alt and the mouse select a column, from the cursor or where the drag began.
+                let from = if clicked { doc.ed.primary().anchor } else { pos };
+                wb.more.column = Some(from);
+                doc.ed.select_column(from, pos);
+            } else if mods.alt {
                 doc.ed.add_cursor(pos);
             } else if mods.ctrl && clicked {
                 doc.ed.set_cursor(pos, false);
@@ -606,10 +640,15 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
                 doc.ed.set_cursor(pos, false);
             }
         } else if resp.dragged_by(egui::PointerButton::Primary) {
-            let mut s = doc.ed.primary();
-            s.head = doc.ed.model.clamp(pos);
-            let last = doc.ed.selections.len() - 1;
-            doc.ed.selections[last] = s;
+            match wb.more.column {
+                Some(from) => doc.ed.select_column(from, pos),
+                None => {
+                    let mut s = doc.ed.primary();
+                    s.head = doc.ed.model.clamp(pos);
+                    let last = doc.ed.selections.len() - 1;
+                    doc.ed.selections[last] = s;
+                }
+            }
             // Auto-scroll while dragging outside.
             if p.y < rect.min.y {
                 doc.scroll.y -= lh;
@@ -617,6 +656,9 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
                 doc.scroll.y += lh;
             }
         }
+    }
+    if !resp.dragged() {
+        wb.more.column = None;
     }
     // Right click on the margin: breakpoints with a condition, a hit count or a log message.
     let menu_line = egui::Id::new("gutter-menu-line");
@@ -627,8 +669,21 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
         }
     }
     if let Some(path) = doc.path.clone() {
+        let touches = |h: &rustide_text::diff::Hunk, l: usize| (h.new_start..h.new_start + h.new_len.max(1)).contains(&l);
         gutter.context_menu(|ui| {
             let line: usize = ui.ctx().data(|d| d.get_temp(menu_line)).unwrap_or(0);
+            if doc.hunks.iter().any(|h| touches(h, line)) {
+                for (label, cmd) in [
+                    (crate::i18n::t("Preparar só esta alteração"), "git.stageSelectedRanges"),
+                    (crate::i18n::t("Desfazer só esta alteração"), "git.revertSelectedRanges"),
+                ] {
+                    if style::menu_item(ui, label, "").clicked() {
+                        actions.push(Action::Run(cmd.into(), Some(serde_json::json!({"line": line, "doc": id}))));
+                        ui.close_menu();
+                    }
+                }
+                ui.separator();
+            }
             let arg = serde_json::json!({"path": path.to_string_lossy(), "line": line});
             for (label, cmd) in [
                 (crate::i18n::t("Ligar ou desligar breakpoint"), "editor.debug.action.toggleBreakpoint"),
@@ -744,6 +799,16 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
     let sels = doc.ed.selections.clone();
     let text_clip = Rect::from_min_max(pos2(lay.deco_left + 18.0, rect.min.y), lay.content.max);
     let tp = ui.painter_at(text_clip);
+    if doc.conflicts.0 != doc.version() {
+        let text = doc.ed.model.text();
+        doc.conflicts = (doc.version(), if text.contains("<<<<<<<") { super::git_more::conflicts(text.split('\n')) } else { Vec::new() });
+    }
+    for r in first..last {
+        if let Some(c) = super::git_more::conflict_tint(&doc.conflicts.1, view.row(r).line) {
+            let y = rect.min.y + r as f32 * lh - doc.scroll.y;
+            tp.rect_filled(Rect::from_min_size(pos2(lay.text_left, y), vec2(lay.content.max.x - lay.text_left, lh)), 0.0, c);
+        }
+    }
     // Find matches as positions (only visible ones).
     let find_vis: Vec<(Position, Position, bool)> = if wb.find.visible {
         wb.find
@@ -953,6 +1018,11 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
                 }
             }
         }
+        for &(a, b, scope) in doc.semantic.spans(line, model_lines, &text) {
+            let Some(rule) = wb.theme.token_style(scope) else { continue };
+            let (a, b) = (vcol(&tmap, a).min(chars.len()), vcol(&tmap, b).min(chars.len()));
+            colors[a..b.max(a)].fill((rule.foreground.map(style::c).unwrap_or(pal.editor_fg), rule.italic));
+        }
         // Bracket pair colors: cycle three colors by nesting depth, outside strings and comments.
         if bracket_colors {
             for (k, ch) in chars.iter().enumerate() {
@@ -1062,6 +1132,17 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
                 );
             }
         }
+        // Commands of servers and extensions, after everything else on the line.
+        if row.is_last() && !suggested {
+            let here: Vec<&rustide_lsp::CodeLens> = doc.lenses.all().filter(|l| l.line == line).collect();
+            if !here.is_empty() {
+                let area = Rect::from_min_max(pos2(lay.text_left, y), pos2(lay.content.max.x, y + lh));
+                let blamed = if line == cursor_line && doc.blame.0 == doc.version() { doc.blame.1.get(line).and_then(super::blame::label) } else { None };
+                let skip = blamed.map(|b| ui.painter().layout_no_wrap(b, FontId::proportional(wb.font_size * 0.9), pal.fg).size().x + 2.0 * cw).unwrap_or(0.0);
+                let at = pos2(x0 + text_w + cw * if doc.folds.contains_key(&line) { 6.0 } else { 3.0 } + skip, y);
+                actions.extend(super::ext_more::lens_ui(ui, id, &here, at, area, wb.font_size * 0.85, &pal).0);
+            }
+        }
         // Folding: "⋯" after a folded header; arrows in the margin while the mouse is over it.
         let folded = doc.folds.contains_key(&line);
         if folded && row.is_last() {
@@ -1127,6 +1208,9 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
             font.clone(),
             if is_cursor_line { pal.line_num_active } else { pal.line_num },
         );
+        if let Some(g) = line_decos.iter().find(|d| d.start.line == line).and_then(|d| d.gutter.as_deref()) {
+            super::media::picture(&painter, Rect::from_center_size(pos2(lay.glyph_left + 9.0, y + lh / 2.0), vec2(16.0, 16.0)), g);
+        }
         // Light bulb: yellow with a quick fix, dimmer for refactorings only.
         if let Some((_, fix)) = bulb.filter(|(l, _)| *l == line) {
             let c = pos2(lay.glyph_left + 9.0, y + lh / 2.0 - 1.5);
@@ -1200,6 +1284,15 @@ pub fn doc_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, id: u64, gi
             let y1 = (rect.min.y + view.first_row(b) as f32 * lh - doc.scroll.y).max(y0 + if view.is_hidden(a) { 0.0 } else { lh });
             if y1 >= rect.min.y && y0 <= rect.max.y {
                 painter.rect_filled(Rect::from_min_max(pos2(lay.deco_left + 1.0, y0), pos2(lay.deco_left + 4.0, y1)), 1.5, col);
+            }
+        }
+    }
+    for c in &doc.conflicts.1 {
+        if (first_line..last_line).contains(&c.start) && !view.is_hidden(c.start) {
+            let y = rect.min.y + view.first_row(c.start) as f32 * lh - doc.scroll.y;
+            let row = Rect::from_min_max(pos2(lay.text_left, y), pos2(lay.content.max.x, y + lh));
+            if rect.contains_rect(row) {
+                actions.extend(super::git_more::conflict_buttons(ui, id, c.start, row, &pal));
             }
         }
     }
@@ -1461,10 +1554,13 @@ fn text_menu(wb: &mut Workbench, ui: &mut egui::Ui, id: u64) {
             ("Ir para a definição do tipo", "editor.action.goToTypeDefinition"),
             ("Ir para as implementações", "editor.action.goToImplementation"),
             ("Ir para as referências", "editor.action.goToReferences"),
+            ("Espiar a definição", "editor.action.peekDefinition"),
+            ("Mostrar quem chama esta função", "references-view.showIncomingCalls"),
         ],
         &[
             ("Renomear símbolo", "editor.action.rename"),
             ("Formatar documento", "editor.action.formatDocument"),
+            ("Formatar a seleção", "editor.action.formatSelection"),
             ("Correção rápida...", "editor.action.quickFix"),
         ],
         &[
@@ -1595,6 +1691,7 @@ fn editor_input(wb: &mut Workbench, ui: &mut egui::Ui, id: u64) {
                             let f = filtered(&items, &prefix);
                             if let Some(&i) = f.get(sel) {
                                 accept_completion(doc, &items[i], anchor, tail);
+                                wb.suggestion_accepted(id, &items[i], anchor.line);
                             }
                             wb.completion = None;
                             changed_line = Some(changed_line.unwrap_or(usize::MAX).min(before_line));
@@ -1782,9 +1879,32 @@ fn accept_completion(doc: &mut super::document::Document, item: &CompletionItem,
     if item.snippet {
         insert_snippet(doc, start, end, &item.insert_text);
     } else {
-        let n = item.insert_text.chars().count();
-        put_text(doc, start, end, item.insert_text.clone(), vec![(n, n)]);
+        put_everywhere(doc, start, end, &item.insert_text);
     }
+}
+
+/// Puts `text` in place of `start..end`, which is around the main cursor, and does the same at
+/// the other cursors that have the same text around them.
+fn put_everywhere(doc: &mut super::document::Document, start: Position, end: Position, text: &str) {
+    let main = doc.ed.model.offset_of(doc.ed.primary().head);
+    let (a, b) = (doc.ed.model.offset_of(start), doc.ed.model.offset_of(end));
+    let (before, after) = (main.saturating_sub(a), b.saturating_sub(main));
+    let all = doc.ed.model.text();
+    let mut places: Vec<(usize, usize)> = vec![(a, b)];
+    for s in &doc.ed.selections[..doc.ed.selections.len() - 1] {
+        let at = doc.ed.model.offset_of(s.head);
+        let r = (at.saturating_sub(before), at + after);
+        if s.is_empty() && at >= before && all.get(r.0..r.1) == all.get(a..b) && places.iter().all(|p| r.1 <= p.0 || r.0 >= p.1) {
+            places.push(r);
+        }
+    }
+    let grow = text.len() as isize - (b - a) as isize;
+    let carets: Vec<usize> =
+        places.iter().map(|p| (p.0 as isize + grow * places.iter().filter(|q| q.0 < p.0).count() as isize) as usize + text.len()).collect();
+    places.sort_unstable();
+    doc.ed.replace_ranges(places.into_iter().map(|(s, e)| (s, e, text.to_string())).collect());
+    // The main cursor is the last one.
+    doc.ed.selections = carets.iter().rev().map(|&c| Selection::caret(doc.ed.model.position_of(c))).collect();
 }
 
 /// Puts a snippet in place of `start..end` with the cursor on its first field.
@@ -1793,23 +1913,32 @@ pub fn insert_snippet(doc: &mut super::document::Document, start: Position, end:
     put_text(doc, start, end, text, fields);
 }
 
-fn put_text(doc: &mut super::document::Document, start: Position, end: Position, text: String, fields: Vec<(usize, usize)>) {
+fn put_text(doc: &mut super::document::Document, start: Position, end: Position, text: String, fields: Vec<Vec<(usize, usize)>>) {
     let a = doc.ed.model.offset_of(start);
     let b = doc.ed.model.offset_of(end);
     doc.ed.replace_ranges(vec![(a, b, text.clone())]);
     // Offsets are bytes; fields are char ranges inside the inserted text.
     let byte = |c: usize| a + text.char_indices().nth(c).map(|(i, _)| i).unwrap_or(text.len());
-    let fields: Vec<(usize, usize)> = fields.iter().map(|&(s, e)| (byte(s), byte(e))).collect();
-    select_bytes(doc, fields[0]);
     let len = doc_len(doc);
-    doc.snippet_fields = fields[1..].iter().map(|&(s, e)| (len - s, len - e)).collect();
+    // Kept by their distance from the end, which typing before them does not change.
+    doc.snippet_fields = fields.iter().map(|f| f.iter().map(|&(s, e)| (len - byte(s), len - byte(e))).collect()).collect();
+    let first = doc.snippet_fields.remove(0);
+    select_field(doc, first);
+}
+
+/// Selects every place a field appears in, the main one last as the editor wants it.
+fn select_field(doc: &mut super::document::Document, places: Vec<(usize, usize)>) {
+    let len = doc_len(doc);
+    doc.ed.selections =
+        places.iter().rev().map(|&(s, e)| Selection::new(doc.ed.model.position_of(len - s), doc.ed.model.position_of(len - e.min(s)))).collect();
+    doc.snippet_at = (len, places);
 }
 
 /// Writes `text` where the cursor is and leaves the cursor after it.
 pub fn insert_at_cursor(doc: &mut super::document::Document, text: &str) {
     let at = doc.ed.primary().head;
     let n = text.chars().count();
-    put_text(doc, at, at, text.to_string(), vec![(n, n)]);
+    put_text(doc, at, at, text.to_string(), vec![vec![(n, n)]]);
 }
 
 fn doc_len(doc: &super::document::Document) -> usize {
@@ -1817,35 +1946,42 @@ fn doc_len(doc: &super::document::Document) -> usize {
     doc.ed.model.offset_of(Position::new(last, doc.ed.model.line_len_chars(last)))
 }
 
-fn select_bytes(doc: &mut super::document::Document, (s, e): (usize, usize)) {
-    let fs = doc.ed.model.position_of(s);
-    let fe = doc.ed.model.position_of(e);
-    doc.ed.set_cursor(fs, false);
-    if fe != fs {
-        doc.ed.set_cursor(fe, true);
-    }
-}
-
 /// Tab inside a snippet: selects its next field. False when there is none left to visit or the
-/// cursor already went past it (the snippet session then ends).
+/// cursor left the field it was on (the snippet session then ends).
 pub fn next_snippet_field(doc: &mut super::document::Document) -> bool {
     if doc.snippet_fields.is_empty() {
         return false;
     }
-    let (ds, de) = doc.snippet_fields.remove(0);
-    let len = doc_len(doc);
-    let cur = doc.ed.model.offset_of(doc.ed.primary().head);
-    if ds > len || cur > len - ds {
+    let next = doc.snippet_fields.remove(0);
+    let len = doc_len(doc) as isize;
+    let (before, places) = std::mem::take(&mut doc.snippet_at);
+    // Each place of the field grew by the same; what comes before a place moved away from the end.
+    let grown = len - before as isize;
+    let each = grown / places.len().max(1) as isize;
+    let now = |d: usize| d as isize + each * places.iter().filter(|p| p.0 < d || (p.0 == d && p.1 < d)).count() as isize;
+    let cur = doc.ed.model.offset_of(doc.ed.primary().head) as isize;
+    let inside = places.iter().any(|&(s, e)| {
+        // `e` is where the place ends: only the ones after it count.
+        let end = e as isize + each * places.iter().filter(|p| p.0 < e).count() as isize;
+        let start = end + (s - e) as isize + each;
+        (len - start..=len - end).contains(&cur)
+    });
+    let moved: Vec<(isize, isize)> = next.iter().map(|&(s, e)| (now(s), now(e))).collect();
+    // A field inside the one just written over is gone.
+    let gone = |&(s, e): &(usize, usize)| places.iter().any(|p| s <= p.0 && e >= p.1 && p.0 > p.1 && s != p.1 && e != p.0);
+    let lost = grown != 0 && next.iter().any(gone);
+    if lost || grown % places.len().max(1) as isize != 0 || !inside || moved.iter().any(|&(s, e)| e < 0 || s > len || s < e) {
         doc.snippet_fields.clear();
         return false;
     }
-    select_bytes(doc, (len - ds, len - de.min(ds)));
+    doc.snippet_fields = doc.snippet_fields.iter().map(|f| f.iter().map(|&(s, e)| (now(s).max(0) as usize, now(e).max(0) as usize)).collect()).collect();
+    select_field(doc, moved.into_iter().map(|(s, e)| (s as usize, e as usize)).collect());
     true
 }
 
 /// Expands a snippet for insertion on `line`: later lines keep that line's indentation and
 /// tabs follow the document's indentation setting. Fields come back in Tab order.
-pub fn insert_snippet_text(doc: &super::document::Document, line: usize, body: &str) -> (String, Vec<(usize, usize)>) {
+pub fn insert_snippet_text(doc: &super::document::Document, line: usize, body: &str) -> (String, Vec<Vec<(usize, usize)>>) {
     let indent: String = doc.ed.model.line(line).chars().take_while(|c| c.is_whitespace()).collect();
     let unit = if doc.ed.options.insert_spaces { " ".repeat(doc.ed.options.tab_size) } else { "\t".into() };
     let file = doc.path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -1873,7 +2009,7 @@ pub fn insert_snippet_text(doc: &super::document::Document, line: usize, body: &
     }
     map.push(count);
     let at = |c: usize| map.get(c).copied().unwrap_or(count);
-    (out, fields.into_iter().map(|(s, e)| (at(s), at(e))).collect())
+    (out, fields.into_iter().map(|f| f.into_iter().map(|(s, e)| (at(s), at(e))).collect()).collect())
 }
 /// The icon of a language server `CompletionItemKind`.
 fn completion_kind(k: u64) -> super::outline::Kind {
@@ -1903,7 +2039,10 @@ fn completion_widget(wb: &mut Workbench, ui: &mut egui::Ui, id: u64) {
     let selected = cmp.selected.min(idx.len() - 1);
     let items = cmp.items.clone();
     let mut accept: Option<usize> = None;
-    egui::Area::new(egui::Id::new("suggest")).fixed_pos(pos).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
+    // What the marked one does, beside the list.
+    let marked = &items[idx[selected]];
+    wb.resolve_suggestion(id, marked);
+    let list = egui::Area::new(egui::Id::new("suggest")).fixed_pos(pos).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
         egui::Frame::NONE.fill(pal.widget_bg).stroke(Stroke::new(1.0_f32, pal.widget_border)).corner_radius(style::RADIUS_LARGE).inner_margin(4).show(
             ui,
             |ui| {
@@ -1937,12 +2076,33 @@ fn completion_widget(wb: &mut Workbench, ui: &mut egui::Ui, id: u64) {
             },
         );
     });
+    let more = [marked.detail.trim(), marked.doc.trim()];
+    if more.iter().any(|t| t.chars().count() > 30 || t.contains('\n')) || !more[1].is_empty() {
+        let r = list.response.rect;
+        let room = ui.ctx().screen_rect().max.x - r.max.x;
+        let x = if room > 330.0 { r.max.x + 4.0 } else { r.min.x - 334.0 };
+        egui::Area::new(egui::Id::new("suggest-doc")).fixed_pos(pos2(x.max(4.0), r.min.y)).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
+            egui::Frame::NONE.fill(pal.widget_bg).stroke(Stroke::new(1.0_f32, pal.widget_border)).corner_radius(style::RADIUS_LARGE).inner_margin(8).show(
+                ui,
+                |ui| {
+                    ui.set_width(310.0);
+                    egui::ScrollArea::vertical().id_salt(&marked.label).max_height(260.0).show(ui, |ui| {
+                        if !more[0].is_empty() {
+                            ui.add(egui::Label::new(egui::RichText::new(more[0]).monospace().size(12.0).color(pal.fg)).wrap());
+                        }
+                        super::markdown::show(ui, more[1], style::UI_FONT, true);
+                    });
+                },
+            );
+        });
+    }
     if let Some(i) = accept {
         let (anchor, tail) = wb.completion.as_ref().map(|c| (c.anchor, c.tail)).unwrap();
         if let Some(doc) = wb.docs.get_mut(&id) {
             accept_completion(doc, &items[i], anchor, tail);
             doc.changed_from(anchor.line);
         }
+        wb.suggestion_accepted(id, &items[i], anchor.line);
         wb.completion = None;
     }
 }
@@ -2028,6 +2188,7 @@ fn hover_widget(wb: &mut Workbench, ui: &mut egui::Ui, id: u64) {
             }
             wb.hover = Some(Hover { doc: id, text: diag_text.join("\n"), at: sp, pos: p });
             wb.request_hover(id, p);
+            wb.debug_hover(id, p);
         }
     }
     let Some(h) = &wb.hover else { return };
@@ -2122,7 +2283,9 @@ fn find_widget(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect, right: f32, id
             });
             if wb.find.replace_visible {
                 ui.horizontal(|ui| {
-                    style::input(ui, &mut wb.find.replace, crate::i18n::t("Substituir"), egui::Id::new("find-replace"), field, &mut []);
+                    let find = &mut wb.find;
+                    let keep = &mut [(Icon::PreserveCase, crate::i18n::t("Manter maiúsculas e minúsculas"), &mut find.preserve_case)];
+                    style::input(ui, &mut find.replace, crate::i18n::t("Substituir"), egui::Id::new("find-replace"), field, keep);
                     replace_one = tool(ui, Icon::Replace, crate::i18n::t("Substituir"));
                     replace_all = tool(ui, Icon::ReplaceAll, crate::i18n::t("Substituir tudo"));
                 });
@@ -2181,11 +2344,19 @@ impl Workbench {
     pub fn find_replace(&mut self, id: u64, all: bool) {
         let opts = self.find.opts.clone();
         let rep = self.find.replace.clone();
+        let keep = self.find.preserve_case;
+        let with = |text: &str, r: (usize, usize)| {
+            let new = rustide_text::find::replacement_for(text, r, &opts, &rep);
+            if keep {
+                rustide_text::find::with_case_of(&text[r.0..r.1], &new)
+            } else {
+                new
+            }
+        };
         let Some(doc) = self.docs.get_mut(&id) else { return };
         let text = doc.ed.model.text();
         if all {
-            let edits: Vec<(usize, usize, String)> =
-                self.find.matches.iter().map(|&(a, b)| (a, b, rustide_text::find::replacement_for(&text, (a, b), &opts, &rep))).collect();
+            let edits: Vec<(usize, usize, String)> = self.find.matches.iter().map(|&(a, b)| (a, b, with(&text, (a, b)))).collect();
             let n = edits.len();
             doc.ed.replace_ranges(edits);
             doc.changed_from(0);
@@ -2194,7 +2365,7 @@ impl Workbench {
             let (a, b) = self.find.matches[i];
             let sel = (doc.ed.model.offset_of(doc.ed.primary().start()), doc.ed.model.offset_of(doc.ed.primary().end()));
             if sel == (a, b) {
-                let r = rustide_text::find::replacement_for(&text, (a, b), &opts, &rep);
+                let r = with(&text, (a, b));
                 doc.ed.replace_ranges(vec![(a, b, r.clone())]);
                 let p = doc.ed.model.position_of(a + r.len());
                 doc.ed.set_cursor(p, false);
@@ -2214,6 +2385,42 @@ mod snippet_tests {
     use super::*;
 
     #[test]
+    fn a_field_is_written_in_all_its_places_at_once() {
+        let mut doc = super::super::document::Document::new(1, None, "fim\n", "UTF-8", "plaintext");
+        let at = Position::new(0, 0);
+        insert_snippet(&mut doc, at, at, "$2 for ${1:i} in $1..$1; $2|$3 ");
+        assert_eq!(doc.ed.model.text(), " for i in i..i; | fim\n");
+        assert_eq!(doc.ed.selections.len(), 3);
+        doc.ed.type_text("conta");
+        assert_eq!(doc.ed.model.text(), " for conta in conta..conta; | fim\n");
+        // The next field comes before this one in the text, and again after it.
+        assert!(next_snippet_field(&mut doc));
+        doc.ed.type_text("ab");
+        assert_eq!(doc.ed.model.text(), "ab for conta in conta..conta; ab| fim\n");
+        assert!(next_snippet_field(&mut doc));
+        doc.ed.type_text("z");
+        assert_eq!(doc.ed.model.text(), "ab for conta in conta..conta; ab|z fim\n");
+        assert!(next_snippet_field(&mut doc));
+        doc.ed.type_text("!");
+        assert_eq!(doc.ed.model.text(), "ab for conta in conta..conta; ab|z !fim\n");
+        assert!(!next_snippet_field(&mut doc));
+        // Leaving the field ends it.
+        insert_snippet(&mut doc, at, at, "${1:x} $1 $2");
+        doc.ed.set_cursor(Position::new(0, 30), false);
+        assert!(!next_snippet_field(&mut doc));
+    }
+
+    #[test]
+    fn a_suggestion_goes_in_at_every_cursor() {
+        let mut doc = super::super::document::Document::new(1, None, "co co\n", "UTF-8", "plaintext");
+        doc.ed.selections = vec![Selection::caret(Position::new(0, 5)), Selection::caret(Position::new(0, 2))];
+        let item = CompletionItem { label: "conta".into(), insert_text: "conta".into(), ..Default::default() };
+        accept_completion(&mut doc, &item, Position::new(0, 0), 2);
+        assert_eq!(doc.ed.model.text(), "conta conta\n");
+        assert_eq!(doc.ed.selections.iter().map(|s| s.head.col).collect::<Vec<_>>(), [11, 5]);
+    }
+
+    #[test]
     fn accepting_a_snippet_indents_and_selects_the_first_field() {
         let mut doc = super::super::document::Document::new(1, Some("a.rs".into()), "    fn\n", "UTF-8", "rust");
         doc.ed.options.insert_spaces = true;
@@ -2228,6 +2435,7 @@ mod snippet_tests {
             sort_text: String::new(),
             filter_text: "fn".into(),
             snippet: true,
+            ..Default::default()
         };
         accept_completion(&mut doc, &item, Position::new(0, 4), 6);
         assert_eq!(doc.ed.model.text(), "    fn nome() {\n        \n    }\n");
@@ -2255,7 +2463,7 @@ mod snippet_tests {
             range: Some(rustide_lsp::Range { start: (0, 2), end: (0, 6) }),
             sort_text: String::new(),
             filter_text: "\"nome\"".into(),
-            snippet: false,
+            ..Default::default()
         };
         accept_completion(&mut doc, &item, Position::new(0, 3), 4);
         assert_eq!(doc.ed.model.text(), "{ \"nome\": 1 }\n");

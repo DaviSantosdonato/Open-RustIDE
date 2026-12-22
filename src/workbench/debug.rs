@@ -31,6 +31,13 @@ pub struct DebugState {
     pub repl_input: String,
     pub stop_reason: String,
     pub launch_error: Option<String>,
+    /// The configuration of the last session, for Restart.
+    pub last_config: Option<Value>,
+    /// Which exceptions stop the program: what the person chose, and what the debugger offers.
+    pub exceptions: HashMap<String, bool>,
+    pub exception_filters: Vec<(String, String, bool)>,
+    /// The file with the breakpoint that Run to Cursor lent.
+    pub run_to: Option<PathBuf>,
 }
 
 impl DebugState {
@@ -93,7 +100,7 @@ pub const LAUNCH_TEMPLATE: &str = r#"{
         {
             "type": "lldb",
             "request": "launch",
-            "name": crate::i18n::t("Depurar executável"),
+            "name": "Debug executable",
             "program": "${workspaceFolder}/target/debug/${workspaceFolderBasename}",
             "args": [],
             "cwd": "${workspaceFolder}"
@@ -148,6 +155,7 @@ impl Workbench {
             self.notify(Severity::Info, crate::i18n::t("Nenhuma configuração de depuração. Use 'criar um launch.json' em Rodar e depurar."));
             return;
         };
+        let given = cfg.clone();
         let cfg = rustide_dap::substitute(&cfg, &folder, file.as_deref());
         let ty = cfg["type"].as_str().unwrap_or("").to_string();
         let adapters = self.settings.get("debug.adapters");
@@ -177,11 +185,17 @@ impl Workbench {
                 for ((p, l), o) in &self.debug.bp_options {
                     c.set_breakpoint_options(p, *l, o.clone());
                 }
+                c.exceptions = self.debug.exceptions.clone();
                 self.debug.client = Some(c);
+                self.debug.last_config = Some(given);
+                self.debug.run_to = None;
                 self.debug.launch_error = None;
                 self.debug.frames.clear();
                 self.debug.variables.clear();
-                self.debug.console.push(("console".into(), format!("Iniciando '{}' com {}\n", cfg["name"].as_str().unwrap_or(&ty), cmd.join(" "))));
+                self.debug.console.push((
+                    "console".into(),
+                    crate::tf!("Iniciando '{}' com {}\n", "Starting '{}' with {}\n", cfg["name"].as_str().unwrap_or(&ty), cmd.join(" ")),
+                ));
                 self.view = super::View::Debug;
                 self.sidebar_visible = true;
                 self.panel_visible = true;
@@ -196,11 +210,27 @@ impl Workbench {
 
     pub fn on_debug_event(&mut self, e: DapEvent) {
         match e {
-            DapEvent::Initialized => {}
+            DapEvent::Initialized => {
+                if let Some(c) = &self.debug.client {
+                    self.debug.exception_filters = c.exception_filters();
+                }
+            }
+            DapEvent::Hover { result } => {
+                if let Some(h) = self.hover.as_mut() {
+                    let value = format!("```\n{result}\n```");
+                    h.text = if h.text.is_empty() { value } else { format!("{value}\n---\n{}", h.text) };
+                }
+            }
             DapEvent::Stopped { reason, description, .. } => {
                 self.debug.stop_reason = if description.is_empty() { reason } else { description };
                 self.debug.current_frame = 0;
                 self.debug.variables.clear();
+                if let Some(p) = self.debug.run_to.take() {
+                    let own: Vec<usize> = self.debug.breakpoints.get(&p).into_iter().flatten().copied().collect();
+                    if let Some(c) = self.debug.client.as_mut() {
+                        c.set_breakpoints(&p, &own);
+                    }
+                }
             }
             DapEvent::Continued => self.debug.frames.clear(),
             DapEvent::Output { category, text } => {

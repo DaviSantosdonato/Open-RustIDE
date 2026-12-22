@@ -52,6 +52,7 @@ impl Workbench {
                     sort_text: format!("~{p}"),
                     filter_text: p,
                     snippet: true,
+                    ..Default::default()
                 })
             })
             .collect();

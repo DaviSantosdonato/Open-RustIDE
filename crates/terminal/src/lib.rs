@@ -25,6 +25,39 @@ pub struct Terminal {
     pub shell_name: String,
 }
 
+/// The shells found on this computer: name, program and arguments.
+pub fn profiles() -> Vec<(String, String, Vec<String>)> {
+    let mut out: Vec<(String, String, Vec<String>)> = Vec::new();
+    if cfg!(windows) {
+        let base = |v: &str| std::env::var_os(v).map(std::path::PathBuf::from).unwrap_or_default();
+        let nologo = vec!["-NoLogo".to_string()];
+        let pwsh = base("ProgramFiles").join("PowerShell").join("7").join("pwsh.exe");
+        if pwsh.exists() {
+            out.push(("PowerShell".into(), pwsh.to_string_lossy().into_owned(), nologo.clone()));
+        }
+        out.push(("Windows PowerShell".into(), "powershell.exe".into(), nologo));
+        out.push(("Command Prompt".into(), "cmd.exe".into(), vec![]));
+        let (bash, args) = default_shell("Git Bash");
+        if bash.ends_with("bash.exe") {
+            out.push(("Git Bash".into(), bash, args));
+        }
+        let wsl = base("SystemRoot").join("System32").join("wsl.exe");
+        if wsl.exists() {
+            out.push(("WSL".into(), wsl.to_string_lossy().into_owned(), vec![]));
+        }
+    } else {
+        // /etc/shells lists what the system accepts as a login shell.
+        let list = std::fs::read_to_string("/etc/shells").unwrap_or_default();
+        for s in std::iter::once(default_shell("").0.as_str()).chain(list.lines().map(str::trim).filter(|l| l.starts_with('/'))) {
+            let name = s.rsplit('/').next().unwrap_or(s).to_string();
+            if Path::new(s).exists() && !out.iter().any(|o| o.0 == name) {
+                out.push((name, s.to_string(), vec![]));
+            }
+        }
+    }
+    out
+}
+
 /// The default shell, following VS Code's default profiles (PowerShell on Windows,
 /// `$SHELL` elsewhere).
 pub fn default_shell(profile: &str) -> (String, Vec<String>) {

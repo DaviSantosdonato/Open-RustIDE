@@ -19,13 +19,14 @@
 
 ## O que já funciona
 
-- **Editor:** vários cursores, buscar e substituir, minimapa, dobra de código, quebra de linha e modo zen.
-- **Projeto:** explorador de arquivos, abas que se arrastam, editores lado a lado, abrir arquivo pelo nome, paleta de comandos e busca em todos os arquivos, com substituição.
-- **Linguagens:** erros e avisos, sugestões, ir para a definição, referências, formatar e renomear, pelo protocolo LSP. Basta ter instalado o servidor da linguagem, como o rust-analyzer.
-- **Depuração:** breakpoints, pilha de chamadas, variáveis e console, pelo protocolo DAP.
-- **Git:** ver, preparar e descartar mudanças, commit, branches, pull e push, comparação lado a lado e histórico.
-- **Terminal integrado,** que se divide em painéis. Ctrl+clique abre endereços e `arquivo:linha`.
-- **Extensões:** busca e instala do [Open VSX](https://open-vsx.org), com logo, nota, downloads e a página de cada uma. Temas, linguagens e parte da API do VS Code já funcionam. O código delas roda em Node.js, num processo separado; sem o Node, o resto do editor funciona igual.
+- **Editor:** vários cursores, seleção que cresce, comentar, ordenar e transformar linhas, snippets, buscar e substituir (mantendo maiúsculas), minimapa, dobra de código, quebra de linha e modo zen.
+- **Projeto:** explorador de arquivos, abas que se arrastam e se fixam, editores lado a lado, comparar arquivos, abrir arquivo ou símbolo pelo nome (Ctrl+P e Ctrl+T), paleta de comandos e busca em todos os arquivos, com substituição.
+- **Linguagens:** erros e avisos, sugestões, ir para a definição ou só espiar, referências, quem chama a função, renomear, formatar ao salvar, organizar importações, cores pelo sentido do código e **Run** ao lado de cada teste, pelo protocolo LSP. Basta ter instalado o servidor da linguagem, como o rust-analyzer.
+- **Depuração:** breakpoints, parar em exceções, rodar até o cursor, pilha de chamadas, variáveis (também ao passar o mouse) e console, pelo protocolo DAP.
+- **Tarefas:** rodam no terminal, e os erros que elas mostram vão para Problemas.
+- **Git:** ver, preparar e descartar mudanças, commit, amend, branches, rebase, tags, clonar, pull e push, comparação lado a lado e histórico. Conflitos se resolvem com um clique, no próprio texto.
+- **Terminal integrado,** que se divide em painéis, com busca e escolha do programa. Ctrl+clique abre endereços e `arquivo:linha`.
+- **Extensões:** busca e instala do [Open VSX](https://open-vsx.org), com logo, nota, downloads e a página de cada uma. Elas se atualizam sozinhas. Temas, linguagens e boa parte da API do VS Code já funcionam. O código delas roda em Node.js, num processo separado; sem o Node, o resto do editor funciona igual.
 - **Chat com IA, com o provedor que você escolher:** o Claude Code ou o Codex que você já tem instalado, ou a sua chave do OpenRouter, Claude, GPT, Gemini, Grok, DeepSeek e outros, ou modelos no seu computador (Ollama, LM Studio). A IA mostra cada mudança antes de fazer, e você permite ou recusa. Aceita imagens, e **Desfazer** volta os arquivos que uma resposta editou. O código e as mensagens vão para o provedor escolhido. [Como usar](docs/IA.md).
 - **Editar com IA no próprio código:** Ctrl+I, diga o que mudar, veja a diferença e aceite.
 - **Sugestões de código com IA:** Alt+\\ pede, Tab aceita. Também escreve a mensagem do commit.
@@ -36,6 +37,8 @@
 ## Telas
 
 ![O chat pedindo permissão para mudar um arquivo, ao lado do código](docs/imagens/chat.png)
+
+![Um arquivo Rust com Run ao lado da função principal e de cada teste](docs/imagens/rodar.png)
 
 ![A página de provedores de IA, com um cartão para cada serviço](docs/imagens/provedores.png)
 
@@ -63,7 +66,7 @@
 
 ## Compilar
 
-Precisa do Rust 1.85 ou mais novo. No Linux, instale antes `libgtk-3-dev`, `libdbus-1-dev`, `libwebkit2gtk-4.1-dev`, `libxkbcommon-dev` e `libwayland-dev`.
+Precisa do Rust 1.88 ou mais novo. No Linux, instale antes `libgtk-3-dev`, `libdbus-1-dev`, `libwebkit2gtk-4.1-dev`, `libxkbcommon-dev` e `libwayland-dev`.
 
 ```bash
 cargo run --release        # abre o editor

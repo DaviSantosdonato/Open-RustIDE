@@ -338,6 +338,7 @@ function decorationStyle(o) {
     ruler: cssColor(s.overviewRulerColor),
     before: attachment(s.before),
     after: attachment(s.after),
+    gutter: s.gutterIconPath ? (typeof s.gutterIconPath === 'string' ? s.gutterIconPath : s.gutterIconPath.fsPath) : undefined,
   };
 }
 
@@ -524,14 +525,22 @@ const languages = {
     return register('inlay', s, p);
   },
   registerWorkspaceSymbolProvider: (p) => register('workspaceSymbols', '*', p),
-  registerCodeLensProvider: unseen('codeLens', 'CodeLens'),
+  registerCodeLensProvider: (s, p) => {
+    if (p.onDidChangeCodeLenses) p.onDidChangeCodeLenses(() => notify('refreshLenses', {}));
+    if (providers.codeLens) notify('refreshLenses', {});
+    return register('codeLens', s, p);
+  },
   registerFoldingRangeProvider: unseen('folding', 'FoldingRange'),
   registerDocumentLinkProvider: unseen('links', 'DocumentLink'),
   registerColorProvider: unseen('color', 'DocumentColor'),
   registerSelectionRangeProvider: unseen('selectionRange', 'SelectionRange'),
   registerLinkedEditingRangeProvider: unseen('linkedEditing', 'LinkedEditingRange'),
   registerOnTypeFormattingEditProvider: unseen('onTypeFormatting', 'OnTypeFormatting'),
-  registerDocumentSemanticTokensProvider: unseen('semanticTokens', 'SemanticTokens'),
+  registerDocumentSemanticTokensProvider: (s, p, legend) => {
+    if (p.onDidChangeSemanticTokens) p.onDidChangeSemanticTokens(() => notify('refreshTokens', {}));
+    if (providers.semanticTokens) notify('refreshTokens', {});
+    return register('semanticTokens', s, p, legend);
+  },
   registerDocumentRangeSemanticTokensProvider: unseen('rangeSemanticTokens', 'SemanticTokens'),
   registerCallHierarchyProvider: unseen('callHierarchy', 'CallHierarchy'),
   registerTypeHierarchyProvider: unseen('typeHierarchy', 'TypeHierarchy'),
@@ -2131,17 +2140,75 @@ const debugApi = {
   onDidChangeBreakpoints: never,
   onDidChangeActiveStackItem: never,
 };
+// Source control of extensions: the editor shows a copy of it, sent again after any change.
+let scmSeq = 0;
+const controls = new Map(); // key -> { control, groups, input }
 const scmApi = {
   inputBox: { value: '', placeholder: '', enabled: true, visible: true },
   createSourceControl(id, label, rootUri) {
-    logOnce(`scm.createSourceControl (${id}): registrado, mas o painel do editor mostra só o Git dele`);
-    return {
-      id, label, rootUri, count: 0, inputBox: { value: '', placeholder: '', enabled: true, visible: true }, statusBarCommands: [], quickDiffProvider: undefined, commitTemplate: '', acceptInputCommand: undefined,
-      createResourceGroup: (gid, glabel) => ({ id: gid, label: glabel, resourceStates: [], hideWhenEmpty: false, dispose() {} }),
-      dispose() {},
+    const key = `scm${++scmSeq}`;
+    const groups = [];
+    let queued = false;
+    const push = () => {
+      if (queued) return;
+      queued = true;
+      setImmediate(() => {
+        queued = false;
+        if (!controls.has(key)) return;
+        notify('scm', {
+          key, id, label,
+          input: { value: String(input.value || ''), placeholder: String(input.placeholder || ''), visible: input.visible !== false, enabled: input.enabled !== false },
+          accept: control.acceptInputCommand ? control.acceptInputCommand.title || 'OK' : '',
+          groups: groups
+            .filter((g) => g.resourceStates.length || !g.hideWhenEmpty)
+            .map((g) => ({
+              id: g.id,
+              label: String(g.label || ''),
+              context: g.contextValue || '',
+              resources: g.resourceStates.slice(0, 2000).map((r) => {
+                const d = r.decorations || {};
+                return { path: wirePath(r.resourceUri), context: r.contextValue || '', tooltip: text(d.tooltip), strike: Boolean(d.strikeThrough), faded: Boolean(d.faded) };
+              }),
+            })),
+        });
+      });
     };
+    const watched = (o) => new Proxy(o, { set: (t, k, v) => ((t[k] = v), push(), true) });
+    const input = { value: '', placeholder: '', enabled: true, visible: true };
+    const control = {
+      id, label, rootUri, count: undefined, inputBox: watched(input), statusBarCommands: undefined, quickDiffProvider: undefined, commitTemplate: undefined, acceptInputCommand: undefined,
+      createResourceGroup(gid, glabel) {
+        const g = watched({
+          id: gid, label: glabel, resourceStates: [], hideWhenEmpty: false, contextValue: undefined,
+          dispose() {
+            const i = groups.indexOf(g);
+            if (i >= 0) groups.splice(i, 1);
+            push();
+          },
+        });
+        groups.push(g);
+        push();
+        return g;
+      },
+      dispose() {
+        if (controls.delete(key)) notify('scm', { key, remove: true });
+      },
+    };
+    const api = watched(control);
+    controls.set(key, { control: api, groups, input });
+    scmApi.inputBox = control.inputBox;
+    push();
+    return api;
   },
 };
+// What a menu or a click in that view is about: a file, a group or the whole source control.
+function scmTarget(at) {
+  const c = controls.get(at.key);
+  if (!c) return undefined;
+  if (at.group === undefined || at.group === null) return c.control;
+  const g = c.groups.find((x) => x.id === at.group);
+  return g && at.path ? g.resourceStates.find((r) => wirePath(r.resourceUri) === at.path) : g;
+}
 const authenticationApi = {
   registerAuthenticationProvider() {
     logOnce('authentication.registerAuthenticationProvider: contas ainda não são suportadas');
@@ -2272,17 +2339,24 @@ class Memento {
 function secretsOf(e) {
   const kept = new Map();
   const changed = new EventEmitter();
-  const say = () => logOnce(`${e.id}: segredos valem só até fechar o editor (não são gravados em disco)`);
+  // The editor keeps them in the system's vault. Without one they last until the editor closes.
+  const vault = (op, key, value) =>
+    request('secret', { ext: e.id, op, key, value }).catch((err) => {
+      logOnce(`${e.id}: o cofre de senhas do sistema não abriu (${err.message}); os segredos valem só até fechar o editor`);
+      if (op === 'store') kept.set(key, value);
+      return undefined;
+    });
   return {
-    get: async (k) => kept.get(k),
-    keys: async () => [...kept.keys()],
+    get: async (k) => (kept.has(k) ? kept.get(k) : (await vault('get', k)) || undefined),
+    keys: async () => [...new Set([...kept.keys(), ...((await vault('keys', '')) || [])])],
     store: async (k, v) => {
-      say();
-      kept.set(k, v);
+      kept.delete(k);
+      await vault('store', k, String(v));
       changed.fire({ key: k });
     },
     delete: async (k) => {
       kept.delete(k);
+      await vault('delete', k);
       changed.fire({ key: k });
     },
     onDidChange: changed.event,
@@ -2425,6 +2499,7 @@ const handlers = {
       // Files and tree rows come from the editor's menus as plain descriptions.
       if (a && a.$file) return Uri.file(a.$file);
       if (a && a.$tree) return (treeElement(a.$tree) || {}).element;
+      if (a && a.$scm) return scmTarget(a.$scm);
       return a;
     });
     return jsonSafe(await h(...args));
@@ -2524,6 +2599,45 @@ const handlers = {
   provideSignature: onDoc(null, async (d, p) => wireSignature(await provideSignature(d, posOf(p)))),
   provideHighlights: onDoc([], async (d, p) => ((await askFirst('highlight', d, (x) => x.provideDocumentHighlights(d, posOf(p), NONE))) || []).map((h) => ({ range: wireRange(h.range) }))),
   provideInlay: onDoc([], provideInlay),
+  provideCodeLens: onDoc([], async (d) => {
+    const out = [];
+    await Promise.all(
+      matchingProviders('codeLens', d).map(async ({ provider }) => {
+        try {
+          for (let l of listOf(await provider.provideCodeLenses(d, NONE)).slice(0, 500)) {
+            if (!l.command && provider.resolveCodeLens) l = (await provider.resolveCodeLens(l, NONE)) || l;
+            const c = l.command;
+            if (c && c.title) out.push({ line: l.range.start.line, title: noIcons(c.title), command: c.command || '', arguments: keepArgs(c.arguments) });
+          }
+        } catch (e) {
+          logError(e);
+        }
+      }),
+    );
+    return out;
+  }),
+  provideSemanticTokens: onDoc(null, async (d) => {
+    for (const { provider, extra: legend } of matchingProviders('semanticTokens', d)) {
+      const r = await provider.provideDocumentSemanticTokens(d, NONE);
+      if (r && r.data) return { data: Array.from(r.data), legend: { tokenTypes: [...legend.tokenTypes], tokenModifiers: [...(legend.tokenModifiers || [])] } };
+    }
+    return null;
+  }),
+  scmOpen(p) {
+    const r = scmTarget(p);
+    if (!r) return undefined;
+    const c = r.command;
+    return c ? commands.executeCommand(c.command, ...(c.arguments || [])) : windowApi.showTextDocument(r.resourceUri);
+  },
+  scmInput(p) {
+    const c = controls.get(p.key);
+    if (c) c.input.value = p.value;
+  },
+  scmAccept(p) {
+    const c = scmTarget({ key: p.key });
+    const cmd = c && c.acceptInputCommand;
+    return cmd && commands.executeCommand(cmd.command, ...(cmd.arguments || []));
+  },
   async provideWorkspaceSymbols(p) {
     const all = await builtins['vscode.executeWorkspaceSymbolProvider'](p.query);
     return all.filter((s) => s.location && s.location.range).slice(0, 300).map((s) => ({ name: s.name, container: s.containerName || '', kind: s.kind + 1, path: wirePath(s.location.uri), range: wireRange(s.location.range) }));

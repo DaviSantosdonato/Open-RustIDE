@@ -81,9 +81,16 @@ pub fn title_bar(wb: &mut Workbench, ctx: &egui::Context) {
                     run(wb, ui, crate::i18n::t("Localizar nos arquivos"), "workbench.view.search");
                     ui.separator();
                     run(wb, ui, crate::i18n::t("Comentar linha"), "editor.action.commentLine");
+                    run(wb, ui, crate::i18n::t("Comentar bloco"), "editor.action.blockComment");
+                    run(wb, ui, crate::i18n::t("Juntar linhas"), "editor.action.joinLines");
+                    ui.separator();
+                    run(wb, ui, crate::i18n::t("Formatar documento"), "editor.action.formatDocument");
+                    run(wb, ui, crate::i18n::t("Organizar importações"), "editor.action.organizeImports");
                 });
                 ui.menu_button(crate::i18n::t("Seleção"), |ui| {
                     run(wb, ui, crate::i18n::t("Selecionar tudo"), "editor.action.selectAll");
+                    run(wb, ui, crate::i18n::t("Expandir a seleção"), "editor.action.smartSelect.expand");
+                    run(wb, ui, crate::i18n::t("Encolher a seleção"), "editor.action.smartSelect.shrink");
                     run(wb, ui, crate::i18n::t("Expandir seleção da linha"), "expandLineSelection");
                     ui.separator();
                     run(wb, ui, crate::i18n::t("Copiar linha para cima"), "editor.action.copyLinesUpAction");
@@ -93,7 +100,9 @@ pub fn title_bar(wb: &mut Workbench, ctx: &egui::Context) {
                     ui.separator();
                     run(wb, ui, crate::i18n::t("Adicionar cursor acima"), "editor.action.insertCursorAbove");
                     run(wb, ui, crate::i18n::t("Adicionar cursor abaixo"), "editor.action.insertCursorBelow");
+                    run(wb, ui, crate::i18n::t("Adicionar cursores no fim das linhas"), "editor.action.insertCursorAtEndOfEachLineSelected");
                     run(wb, ui, crate::i18n::t("Adicionar próxima ocorrência"), "editor.action.addSelectionToNextFindMatch");
+                    run(wb, ui, crate::i18n::t("Selecionar todas as ocorrências"), "editor.action.selectHighlights");
                 });
                 ui.menu_button(crate::i18n::t("Exibir"), |ui| {
                     run(wb, ui, crate::i18n::t("Paleta de comandos..."), "workbench.action.showCommands");
@@ -723,14 +732,18 @@ pub fn dialogs(wb: &mut Workbench, ctx: &egui::Context) {
                 ui.label(RichText::new(detail.as_str()).color(pal.desc));
                 ui.add_space(12.0);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let yes_label = if action.starts_with("git:discard") {
+                        crate::i18n::t("Descartar")
+                    } else if action.starts_with("git:") {
+                        crate::i18n::t("Enviar")
+                    } else {
+                        crate::i18n::t("Apagar")
+                    };
                     // Destructive confirmations are red; an update is the ordinary primary action.
                     let yes = if action.starts_with("_update") {
                         style::button(ui, crate::i18n::t("Atualizar"), true, None).clicked()
                     } else {
-                        ui.add(
-                            egui::Button::new(RichText::new(crate::i18n::t("Apagar")).color(egui::Color32::WHITE)).fill(pal.error).min_size(vec2(84.0, 26.0)),
-                        )
-                        .clicked()
+                        ui.add(egui::Button::new(RichText::new(yes_label).color(egui::Color32::WHITE)).fill(pal.error).min_size(vec2(84.0, 26.0))).clicked()
                     };
                     if yes || enter {
                         result = Some((action.clone(), target.clone(), String::new()));

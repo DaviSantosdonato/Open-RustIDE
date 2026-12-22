@@ -514,6 +514,7 @@ impl Workbench {
                     sort_text: s("sortText"),
                     filter_text: s("filterText"),
                     snippet: i["snippet"] == true,
+                    ..Default::default()
                 }
             })
             .filter(|i| !i.label.is_empty())
@@ -574,7 +575,7 @@ impl Workbench {
         match rustide_extensions::uninstall(&e, &rustide_config::paths::extensions_dir()) {
             Ok(()) => {
                 self.restart_ext_host();
-                self.notify(Severity::Info, &format!("{} desinstalada.", e.display_name));
+                self.notify(Severity::Info, &crate::tf!("{} desinstalada.", "{} uninstalled.", e.display_name));
             }
             Err(err) => self.notify(Severity::Error, &crate::tf!("Não deu para desinstalar: {err}", "Couldn't uninstall: {err}")),
         }
@@ -750,6 +751,7 @@ impl Workbench {
                     } else {
                         self.apply_lsp_edits(doc, &edits);
                     }
+                    self.formatted(doc);
                 } else if let Some(doc) = what.strip_prefix("hover:").and_then(|s| s.parse::<u64>().ok()) {
                     let text = v["result"].as_str().unwrap_or("").trim().to_string();
                     if let Some(h) = self.hover.as_mut().filter(|h| h.doc == doc && !text.is_empty()) {
@@ -776,6 +778,23 @@ impl Workbench {
                     let Some(path) = self.doc_key(doc).map(PathBuf::from) else { return };
                     let ranges = v["result"].as_array().into_iter().flatten().map(|h| Self::ext_range(&h["range"])).collect();
                     self.on_lsp_event("", rustide_lsp::LspEvent::Highlights { path, ranges });
+                } else if let Some(doc) = what.strip_prefix("codeLens:").and_then(|s| s.parse::<u64>().ok()) {
+                    self.on_ext_lenses(doc, &v["result"]);
+                } else if let Some(doc) = what.strip_prefix("semantic:").and_then(|s| s.parse::<u64>().ok()) {
+                    let Some(path) = self.docs.get(&doc).and_then(|d| d.path.clone()) else { return };
+                    let r = &v["result"];
+                    self.on_semantic(&path, rustide_lsp::semantic_tokens(&r["data"], &r["legend"]));
+                } else if let Some(query) = what.strip_prefix("workspaceSymbols:") {
+                    let symbols = v["result"].as_array().into_iter().flatten().filter_map(|s| {
+                        let at = rustide_lsp::Location { path: PathBuf::from(s["path"].as_str()?), range: Self::ext_range(&s["range"]) };
+                        Some(rustide_lsp::WorkspaceSymbol {
+                            name: s["name"].as_str()?.to_string(),
+                            kind: s["kind"].as_u64().unwrap_or(13),
+                            container: s["container"].as_str().unwrap_or("").to_string(),
+                            at,
+                        })
+                    });
+                    self.on_project_symbols(query.to_string(), symbols.collect());
                 } else if what == "init" {
                     let node = self.ext_host.as_ref().map(|h| h.node.clone()).unwrap_or_default();
                     self.log(
@@ -1051,13 +1070,17 @@ impl Workbench {
                 if let Some(h) = self.ext_host.as_mut() {
                     h.features.insert(kind);
                 }
-                self.docs.values_mut().for_each(|d| d.inlay_asked = u64::MAX);
+                self.docs.values_mut().for_each(|d| {
+                    d.inlay_asked = u64::MAX;
+                    d.semantic.asked = u64::MAX;
+                    d.lenses.asked = u64::MAX;
+                });
             }
             ("activated", None) => {
                 let ext = p["id"].as_str().unwrap_or("?");
                 match p["error"].as_str() {
                     Some(err) => {
-                        self.log(crate::i18n::t("Extensões"), &format!("{ext} falhou ao ativar:\n{err}"));
+                        self.log(crate::i18n::t("Extensões"), &crate::tf!("{ext} falhou ao ativar:\n{err}", "{ext} failed to activate:\n{err}"));
                         self.notify(
                             Severity::Error,
                             &crate::tf!(
@@ -1066,7 +1089,7 @@ impl Workbench {
                             ),
                         );
                     }
-                    None => self.log(crate::i18n::t("Extensões"), &format!("{ext} ativada")),
+                    None => self.log(crate::i18n::t("Extensões"), &crate::tf!("{ext} ativada", "{ext} activated")),
                 }
             }
             ("log", None) => self.log(crate::i18n::t("Extensões"), p["text"].as_str().unwrap_or("")),

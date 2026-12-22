@@ -38,6 +38,8 @@ pub struct Decoration {
     pub before: Option<Attachment>,
     pub after: Option<Attachment>,
     pub hover: String,
+    /// A picture for the margin of its first line.
+    pub gutter: Option<String>,
 }
 
 pub struct Document {
@@ -71,6 +73,11 @@ pub struct Document {
     pub decorations: Vec<Decoration>,
     /// Version the last inlay hint request was sent for.
     pub inlay_asked: u64,
+    /// Colors by the language server's understanding of the code.
+    pub semantic: super::more::Semantic,
+    pub lenses: super::ext_more::Lenses,
+    /// Merge conflicts in the text, for the version they were looked for in.
+    pub conflicts: (u64, Vec<super::git_more::Conflict>),
     /// Occurrences of the symbol under the cursor: (version, cursor, char ranges).
     pub highlights: (u64, Position, Vec<(Position, Position)>),
     /// Who last changed each line, for the version it was computed at.
@@ -78,7 +85,10 @@ pub struct Document {
     pub blame_asked: u64,
     /// Fields of the snippet still to visit with Tab, as (start, end) distances in bytes from
     /// the end of the document, which stay right while typing in an earlier field.
-    pub snippet_fields: Vec<(usize, usize)>,
+    pub snippet_fields: Vec<Vec<(usize, usize)>>,
+    /// The field being filled: the length of the text when it was selected, and the distances
+    /// from the end of each place it appears in, the main one first.
+    pub snippet_at: (usize, Vec<(usize, usize)>),
     /// Folded blocks: the header line and its text, which finds it again after edits.
     pub folds: std::collections::BTreeMap<usize, String>,
     /// Word wrap switched for this editor only (Alt+Z), over `editor.wordWrap`.
@@ -153,9 +163,13 @@ impl Document {
             hints: Vec::new(),
             decorations: Vec::new(),
             inlay_asked: u64::MAX,
+            semantic: Default::default(),
+            lenses: Default::default(),
+            conflicts: (u64::MAX, Vec::new()),
             blame: (u64::MAX, Vec::new()),
             blame_asked: u64::MAX,
             snippet_fields: Vec::new(),
+            snippet_at: Default::default(),
             folds: Default::default(),
             wrap: None,
             view: (u64::MAX, Default::default()),
@@ -366,6 +380,7 @@ impl Document {
             // `edited_from` is the line before the edit, except on the first one.
             let edited = self.ed.primary().start().line.saturating_add_signed(-delta.max(0));
             let from = if self.edited_from == 0 && edited == 0 { 0 } else { self.edited_from.saturating_add(1) };
+            self.lenses.shift(from, delta);
             if !self.decorations.is_empty() {
                 for d in self.decorations.iter_mut().filter(|d| delta != 0 && d.start.line > from) {
                     d.start.line = d.start.line.saturating_add_signed(delta);
@@ -425,6 +440,24 @@ impl Document {
     pub fn fold_all(&mut self) {
         for l in view_map::all_folds(&self.ed.model, self.ed.options.tab_size) {
             self.fold(l);
+        }
+    }
+
+    /// Folds the blocks `level` deep (1: the outermost), except those the cursor is in.
+    pub fn fold_level(&mut self, level: usize) {
+        let tab = self.ed.options.tab_size;
+        let cursor = self.ed.primary().head.line;
+        let mut open: Vec<usize> = Vec::new();
+        for l in 0..self.ed.model.line_count() {
+            open.retain(|&end| end >= l);
+            if !view_map::can_fold(&self.ed.model, l, tab) {
+                continue;
+            }
+            let Some(end) = view_map::fold_end(&self.ed.model, l, tab) else { continue };
+            open.push(end);
+            if open.len() == level && !(l..=end).contains(&cursor) {
+                self.fold(l);
+            }
         }
     }
 

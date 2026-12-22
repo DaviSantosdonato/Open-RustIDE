@@ -6,27 +6,59 @@
 /// inside that text (the lowest `$n` with n ≥ 1, else `$0`, else the end).
 pub fn expand(body: &str, var: &dyn Fn(&str) -> Option<String>) -> (String, (usize, usize)) {
     let (text, fields) = expand_fields(body, var);
-    (text, fields[0])
+    (text, fields[0][0])
 }
 
-/// Like [`expand`], with every field in Tab order: `$1`, `$2`, ... (first occurrence of each),
-/// then `$0`, or the end when there is no `$0`. Never empty.
-pub fn expand_fields(body: &str, var: &dyn Fn(&str) -> Option<String>) -> (String, Vec<(usize, usize)>) {
+/// Like [`expand`], with every field in Tab order: `$1`, `$2`, ... then `$0`, or the end when
+/// there is no `$0`. A field has every place it appears in, the one with its default text
+/// first. Never empty.
+pub fn expand_fields(body: &str, var: &dyn Fn(&str) -> Option<String>) -> (String, Vec<Vec<(usize, usize)>>) {
     let chars: Vec<char> = body.chars().collect();
-    let mut out = String::new();
-    let mut fields: Vec<(u32, usize, usize)> = Vec::new();
-    let mut i = 0;
-    parse(&chars, &mut i, &mut out, &mut fields, var, false);
+    let read = |defaults: &Defaults| {
+        let (mut out, mut fields, mut i) = (String::new(), Vec::new(), 0);
+        parse(&chars, &mut i, &mut out, &mut fields, var, false, defaults);
+        (out, fields)
+    };
+    let (out, fields) = read(&Defaults::new());
+    // The text of a field goes in all its places.
+    let mut defaults = Defaults::new();
+    for &(n, s, e) in fields.iter().filter(|f| f.0 > 0 && f.2 > f.1) {
+        defaults.entry(n).or_insert_with(|| out.chars().skip(s).take(e - s).collect());
+    }
+    let main: std::collections::HashMap<u32, usize> =
+        defaults.keys().filter_map(|n| Some((*n, fields.iter().filter(|f| f.0 == *n).position(|f| f.2 > f.1)?))).collect();
+    let (out, fields) = if defaults.is_empty() { (out, fields) } else { read(&defaults) };
     let n = out.chars().count();
-    let mut numbered: Vec<(u32, usize, usize)> = fields.iter().copied().filter(|f| f.0 > 0).collect();
-    numbered.sort_by_key(|f| (f.0, f.1));
-    numbered.dedup_by_key(|f| f.0);
-    let mut order: Vec<(usize, usize)> = numbered.into_iter().map(|f| (f.1, f.2)).collect();
-    order.push(fields.iter().find(|f| f.0 == 0).map(|f| (f.1, f.2)).unwrap_or((n, n)));
+    let mut numbers: Vec<u32> = fields.iter().map(|f| f.0).filter(|n| *n > 0).collect();
+    numbers.sort_unstable();
+    numbers.dedup();
+    let mut order: Vec<Vec<(usize, usize)>> = numbers
+        .into_iter()
+        .map(|k| {
+            let mut all: Vec<(usize, usize)> = fields.iter().filter(|f| f.0 == k).map(|f| (f.1, f.2)).collect();
+            all[..=main.get(&k).copied().unwrap_or(0)].rotate_right(1);
+            // A field inside itself has one place only.
+            let first = all[0];
+            all.retain(|p| *p == first || p.1 <= first.0 || p.0 >= first.1);
+            all
+        })
+        .collect();
+    order.push(vec![fields.iter().find(|f| f.0 == 0).map(|f| (f.1, f.2)).unwrap_or((n, n))]);
     (out, order)
 }
 
-fn parse(c: &[char], i: &mut usize, out: &mut String, fields: &mut Vec<(u32, usize, usize)>, var: &dyn Fn(&str) -> Option<String>, nested: bool) {
+/// The default text of each numbered field.
+type Defaults = std::collections::HashMap<u32, String>;
+
+fn parse(
+    c: &[char],
+    i: &mut usize,
+    out: &mut String,
+    fields: &mut Vec<(u32, usize, usize)>,
+    var: &dyn Fn(&str) -> Option<String>,
+    nested: bool,
+    defaults: &Defaults,
+) {
     while *i < c.len() {
         let ch = c[*i];
         if nested && ch == '}' {
@@ -46,7 +78,8 @@ fn parse(c: &[char], i: &mut usize, out: &mut String, fields: &mut Vec<(u32, usi
         *i += 1;
         if *i < c.len() && c[*i].is_ascii_digit() {
             let n = number(c, i);
-            fields.push((n, start, start));
+            out.extend(defaults.get(&n).map(String::as_str));
+            fields.push((n, start, out.chars().count()));
         } else if *i < c.len() && (c[*i].is_ascii_alphabetic() || c[*i] == '_') {
             let name = ident(c, i);
             out.push_str(&var(&name).unwrap_or_default());
@@ -57,7 +90,7 @@ fn parse(c: &[char], i: &mut usize, out: &mut String, fields: &mut Vec<(u32, usi
                 match c.get(*i) {
                     Some(':') => {
                         *i += 1;
-                        parse(c, i, out, fields, var, true);
+                        parse(c, i, out, fields, var, true, defaults);
                     }
                     Some('|') => {
                         *i += 1;
@@ -71,7 +104,7 @@ fn parse(c: &[char], i: &mut usize, out: &mut String, fields: &mut Vec<(u32, usi
                         }
                         out.push_str(&choice);
                     }
-                    _ => {}
+                    _ => out.extend(defaults.get(&n).map(String::as_str)),
                 }
                 skip_close(c, i);
                 fields.push((n, start, out.chars().count()));
@@ -82,7 +115,7 @@ fn parse(c: &[char], i: &mut usize, out: &mut String, fields: &mut Vec<(u32, usi
                     *i += 1;
                     let mut default = String::new();
                     let mut ignored = Vec::new();
-                    parse(c, i, &mut default, &mut ignored, var, true);
+                    parse(c, i, &mut default, &mut ignored, var, true, defaults);
                     out.push_str(&value.unwrap_or(default));
                 } else {
                     // Transforms (`${NAME/re/fmt/}`) are not supported: the value goes in as is.
@@ -140,7 +173,11 @@ mod tests {
         assert_eq!(x(r"preço \$5 \}"), ("preço $5 }".into(), (10, 10)));
         assert_eq!(x("sem campos"), ("sem campos".into(), (10, 10)));
         let (t, f) = expand_fields("for ${1:i} in ${2:0..n} {$0} $1", &|_| None);
-        assert_eq!(t, "for i in 0..n {} ");
-        assert_eq!(f, vec![(4, 5), (9, 13), (15, 15)]);
+        assert_eq!(t, "for i in 0..n {} i");
+        assert_eq!(f, vec![vec![(4, 5), (17, 18)], vec![(9, 13)], vec![(15, 15)]]);
+        // The place with the text is the main one, wherever it is.
+        let (t, f) = expand_fields("$1 = ${1:x}; $1", &|_| None);
+        assert_eq!(t, "x = x; x");
+        assert_eq!(f[0], vec![(4, 5), (0, 1), (7, 8)]);
     }
 }

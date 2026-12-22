@@ -29,6 +29,10 @@ pub struct Market {
     /// Newer releases of installed extensions, by lower-case id.
     pub updates: std::collections::HashMap<String, Listing>,
     updates_checked: bool,
+    /// New versions to put in by themselves, one after the other.
+    queue: Vec<Listing>,
+    quiet: bool,
+    first_tick: Option<Instant>,
     /// The most downloaded ones, asked for once when the view first opens.
     pub popular: Vec<Listing>,
     popular_asked: bool,
@@ -49,10 +53,11 @@ impl Workbench {
         }
     }
 
-    /// Looks for newer releases of the person's own installed extensions, once per session,
-    /// when the Extensions view is first opened.
+    /// Looks for newer releases of the person's own installed extensions, once per session.
     fn market_check_updates(&mut self) {
-        if self.market.updates_checked || self.view != super::View::Extensions || !self.settings.bool("extensions.autoCheckUpdates", true) {
+        // Not while the editor is still starting.
+        let settled = self.market.first_tick.get_or_insert_with(Instant::now).elapsed() > Duration::from_secs(20) || self.view == super::View::Extensions;
+        if self.market.updates_checked || !settled || !self.settings.bool("extensions.autoCheckUpdates", true) {
             return;
         }
         self.market.updates_checked = true;
@@ -73,6 +78,12 @@ impl Workbench {
 
     pub fn market_tick(&mut self) {
         self.market_check_updates();
+        if self.market.installing.is_none() {
+            if let Some(l) = self.market.queue.pop() {
+                self.market.quiet = true;
+                self.market_install(l);
+            }
+        }
         if !self.market.popular_asked && self.view == super::View::Extensions && self.settings.bool("extensions.showPopular", true) {
             self.market.popular_asked = true;
             let base = self.registry_url();
@@ -129,16 +140,30 @@ impl Workbench {
                 }
                 Msg::Popular(list) => self.market.popular = list,
                 Msg::Updates(list) => {
+                    if self.settings.bool("extensions.autoUpdate", true) {
+                        self.market.queue = list.clone();
+                    }
                     self.market.updates = list.into_iter().map(|l| (l.id.to_lowercase(), l)).collect();
                 }
                 Msg::Installed(id, r) => {
                     self.market.installing = None;
                     self.market.updates.remove(&id.to_lowercase());
+                    let quiet = std::mem::take(&mut self.market.quiet);
                     match r {
                         Ok(e) => {
-                            self.restart_ext_host();
-                            self.selected_extension = Some(e.id.clone());
-                            self.notify(Severity::Info, &format!("{} {} instalada.", e.display_name, e.version));
+                            // The extensions start again once, after the last one.
+                            if self.market.queue.is_empty() {
+                                self.restart_ext_host();
+                            }
+                            if quiet {
+                                self.log(
+                                    crate::i18n::t("Extensões"),
+                                    &crate::tf!("{} atualizada para a versão {}", "{} updated to version {}", e.display_name, e.version),
+                                );
+                            } else {
+                                self.selected_extension = Some(e.id.clone());
+                                self.notify(Severity::Info, &crate::tf!("{} {} instalada.", "{} {} installed.", e.display_name, e.version));
+                            }
                         }
                         Err(err) => self.notify(Severity::Error, &crate::tf!("Não deu para instalar {id}: {err}", "Couldn't install {id}: {err}")),
                     }

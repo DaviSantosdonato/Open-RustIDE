@@ -68,6 +68,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn commands_and_settings_have_english() {
+        let settings = rustide_config::defaults::registry();
+        let all = settings.iter().map(|d| d.description).chain(crate::workbench::commands::COMMANDS.iter().map(|c| c.1));
+        let missing: Vec<&str> = all.filter(|s| !table().contains_key(s)).collect();
+        assert!(missing.is_empty(), "no line in en.tsv for:\n{}", missing.join("\n"));
+    }
+
+    #[test]
     fn table_is_well_formed_and_lookups_follow_the_setting() {
         let _l = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         for (i, line) in include_str!("i18n/en.tsv").lines().enumerate() {

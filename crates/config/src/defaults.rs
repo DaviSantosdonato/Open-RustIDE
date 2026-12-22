@@ -58,6 +58,8 @@ pub fn registry() -> Vec<SettingDef> {
         s!("editor.scrollBeyondLastLine", true, "Rolar além da última linha."),
         s!("editor.stopRenderingLineAfter", 10000, "Depois de quantos caracteres a linha para de ser desenhada."),
         s!("editor.formatOnSave", false, "Formatar ao salvar (pelo servidor de linguagem)."),
+        s!("editor.codeLens", true, "Mostrar no fim da linha os comandos do servidor de linguagem e das extensões (rodar um teste, por exemplo)."),
+        s!("editor.semanticHighlighting.enabled", true, "Colorir pelo que o servidor de linguagem entende do código."),
         s!("editor.rulers", [], "Réguas verticais nestas colunas."),
         s!("editor.emptySelectionClipboard", true, "Copiar a linha inteira quando nada está selecionado."),
         s!("files.autoSave", "off", "Salvar sozinho.", ["off", "afterDelay", "onFocusChange"]),
@@ -122,7 +124,8 @@ pub fn registry() -> Vec<SettingDef> {
         s!("ai.saveBeforeSending", true, "Salva os arquivos alterados desta pasta antes de enviar uma mensagem no chat, para a IA ler a versão atual."),
         s!("ai.claude.path", "", "Onde está o programa do Claude Code. Vazio, procura sozinho. Vale só nas configurações do usuário."),
         s!("ai.codex.path", "", "Onde está o programa do Codex. Vazio, procura sozinho. Vale só nas configurações do usuário."),
-        s!("extensions.autoCheckUpdates", true, "Ao abrir Extensões, procura versões novas das extensões instaladas no registro."),
+        s!("extensions.autoUpdate", true, "Instalar sozinho as versões novas das extensões que você instalou."),
+        s!("extensions.autoCheckUpdates", true, "Procurar no registro versões novas das extensões instaladas, uma vez cada vez que o editor abre."),
         s!("extensions.showPopular", true, "Mostrar em Extensões as mais baixadas do registro."),
         s!("extensions.registry.url", "https://open-vsx.org", "Registro aberto onde a busca de extensões procura e de onde baixa os pacotes."),
         s!(

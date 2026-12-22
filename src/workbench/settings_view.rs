@@ -60,7 +60,8 @@ pub fn settings_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect) {
     let q = wb.settings_query.to_lowercase();
     let group_of = |key: &str| key.split('.').next().unwrap_or("").to_string();
     let all = rustide_config::defaults::registry();
-    let found: Vec<_> = all.iter().filter(|d| q.is_empty() || d.key.to_lowercase().contains(&q) || d.description.to_lowercase().contains(&q)).collect();
+    let found: Vec<_> =
+        all.iter().filter(|d| q.is_empty() || d.key.to_lowercase().contains(&q) || crate::i18n::tr(d.description).to_lowercase().contains(&q)).collect();
     let mut groups: Vec<(String, usize)> = Vec::new();
     for d in &found {
         let g = group_of(d.key);
@@ -125,7 +126,7 @@ pub fn settings_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect) {
                 job.append(&name, 0.0, egui::TextFormat::simple(style::semibold(style::UI_FONT), pal.settings_header));
                 ui.label(job).on_hover_text(def.key);
                 let describe = |ui: &mut egui::Ui| {
-                    ui.add(egui::Label::new(RichText::new(def.description).size(style::UI_FONT).color(pal.fg.gamma_multiply(0.9))).wrap());
+                    ui.add(egui::Label::new(RichText::new(crate::i18n::tr(def.description)).size(style::UI_FONT).color(pal.fg.gamma_multiply(0.9))).wrap());
                 };
                 let control = 320.0f32.min(ui.available_width());
                 if let Value::Bool(b) = &cur {

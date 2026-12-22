@@ -1,5 +1,5 @@
 //! Quick input (VS Code `quickInput`, `quickAccess`): Go to File (no prefix), commands (`>`),
-//! go to line (`:`), symbols (`@`) and generic pickers (themes, languages, branches...).
+//! go to line (`:`), symbols of the file (`@`) and of the project (`#`), and generic pickers (themes, languages, branches...).
 
 use super::icons;
 use super::{Action, Workbench};
@@ -94,6 +94,7 @@ impl QuickInput {
 
 impl Workbench {
     pub fn open_quick(&mut self, prefix: &str) {
+        self.forget_project_symbols();
         self.quick = Some(QuickInput::new(prefix));
     }
 
@@ -162,6 +163,29 @@ impl Workbench {
                 }
             }
             return v;
+        }
+        if let Some(q) = text.strip_prefix('#') {
+            let q = q.trim();
+            let items = self.project_symbols(q);
+            let root = self.folder.clone().unwrap_or_default();
+            let mut v: Vec<_> = items.iter().filter_map(|s| rustide_files::fuzzy::score(q, &s.name).map(|(score, hl)| (score, s, hl))).collect();
+            v.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.name.len().cmp(&b.1.name.len())));
+            let rows: Vec<Entry> = v
+                .into_iter()
+                .take(200)
+                .map(|(_, s, hl)| Entry {
+                    label: s.name.clone(),
+                    detail: format!("{}:{}", rel(&root, &s.path), s.pos.line + 1),
+                    hl,
+                    action: Action::Open { path: s.path.clone(), pos: Some(s.pos), preview: false },
+                    icon: EntryIcon::Symbol(s.kind, 0),
+                })
+                .collect();
+            if rows.is_empty() {
+                let wait = self.project_symbols_pending();
+                return vec![Entry::note(if wait { crate::i18n::t("Procurando…") } else { crate::i18n::t("Nenhum símbolo com esse nome no projeto") }.into())];
+            }
+            return rows;
         }
         // Files.
         if self.quick.as_ref().unwrap().files.is_none() {
@@ -332,7 +356,7 @@ pub fn show(wb: &mut Workbench, ctx: &egui::Context) {
                             } else if q.items.is_some() {
                                 crate::i18n::t("Digite para filtrar a lista")
                             } else {
-                                crate::i18n::t("Buscar arquivo pelo nome  ·  > comandos  ·  : linha  ·  @ símbolo")
+                                crate::i18n::t("Buscar arquivo pelo nome  ·  > comandos  ·  : linha  ·  @ símbolo  ·  # símbolo no projeto")
                             })
                             .color(pal.placeholder),
                         )

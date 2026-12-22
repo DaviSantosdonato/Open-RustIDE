@@ -672,3 +672,212 @@ IA: escolher o provedor	AI: Choose the Provider
 Chat: anexar imagem	Chat: Attach Image
 Chat: colar a imagem copiada	Chat: Paste Copied Image
 IA: editar o código selecionado	AI: Edit the Selected Code
+Comentar bloco	Toggle Block Comment
+Juntar linhas	Join Lines
+Organizar importações	Organize Imports
+Expandir a seleção	Expand Selection
+Encolher a seleção	Shrink Selection
+Adicionar cursores no fim das linhas	Add Cursors to Line Ends
+Selecionar todas as ocorrências	Select All Occurrences
+no servidor	on the server
+Soltar a aba	Unpin
+Fechar os da direita	Close to the Right
+Fixar a aba	Pin
+Preparar só esta alteração	Stage Only This Change
+Desfazer só esta alteração	Revert Only This Change
+Manter maiúsculas e minúsculas	Preserve Case
+O servidor não disse como rodar isto	The server didn't say how to run this
+Nada para escolher	Nothing to choose from
+Os commits que só existem lá se perdem. Se alguém enviou algo desde o último fetch, o Git recusa.	Commits that exist only there are lost. If someone pushed since your last fetch, Git refuses.
+Escolha o branch para apagar	Choose the branch to delete
+Novo nome do branch	New branch name
+Escolha o branch que serve de base	Choose the branch to rebase onto
+Nome da tag	Tag name
+Escolha a tag para apagar	Choose the tag to delete
+Endereço do repositório remoto (será o origin)	Remote repository address (will be the origin)
+Endereço do repositório para clonar	Address of the repository to clone
+Código do commit para trazer	Hash of the commit to bring in
+Não dá para desfazer. Arquivos novos são apagados.	This can't be undone. New files are deleted.
+O arquivo é novo e será apagado. Não dá para desfazer.	The file is new and will be deleted. This can't be undone.
+Não dá para desfazer.	This can't be undone.
+Este commit não mudou nenhum arquivo	This commit changed no files
+Nenhuma alteração neste arquivo	No changes in this file
+Nenhuma alteração nesta linha	No changes on this line
+Nenhum conflito neste arquivo	No conflicts in this file
+Coloque o cursor dentro do conflito	Put the cursor inside the conflict
+Onde guardar o repositório	Where to keep the repository
+Aceitar as duas	Accept Both
+Aceitar a que chega	Accept Incoming
+Aceitar a atual	Accept Current
+Nada para mudar aqui	Nothing to change here
+Nada foi editado ainda	Nothing was edited yet
+Salvo no disco	Saved on disk
+No editor	In the editor
+Área de transferência	Clipboard
+Caminho copiado	Path copied
+O formatador demorou; salvei sem formatar	The formatter took too long; saved without formatting
+O servidor de linguagem deste arquivo não faz isso, ou não está rodando	This file's language server doesn't do that, or isn't running
+Escolher o programa do terminal	Choose the terminal program
+Localizar no terminal (Ctrl+F)	Find in Terminal (Ctrl+F)
+Procurando…	Searching…
+Nenhum símbolo com esse nome no projeto	No symbol with that name in the project
+Buscar arquivo pelo nome  ·  > comandos  ·  : linha  ·  @ símbolo  ·  # símbolo no projeto	Search files by name  ·  > commands  ·  : line  ·  @ symbol  ·  # symbol in project
+Nome do terminal	Terminal name
+Escolha o programa do terminal	Choose the terminal program
+Isto funciona com o programa parado no depurador	This works while the program is paused in the debugger
+Abra uma pasta para rodar tarefas.	Open a folder to run tasks.
+Localizar no terminal	Find in Terminal
+Nada	Nothing
+Próximo	Next
+Anterior	Previous
+Clonar um repositório	Clone a Repository
+Mais ações do Git	More Git Actions
+Ver o que mudou	See What Changed
+Trazer para este branch (cherry-pick)	Bring to This Branch (Cherry-Pick)
+Fazer um commit que desfaz este	Revert This Commit
+Copiar o código do commit	Copy Commit Hash
+Inspeção	Watch
+Ir para o símbolo no projeto...	Go to Symbol in Project...
+Ir: última edição	Go: Last Edit Location
+Arquivo: salvar sem formatar	File: Save without Formatting
+Arquivo: comparar com o salvo	File: Compare with Saved
+Arquivo: comparar com outro arquivo...	File: Compare with Another File...
+Arquivo: comparar com a área de transferência	File: Compare with Clipboard
+Arquivo: copiar o caminho	File: Copy Path
+Arquivo: copiar o caminho relativo	File: Copy Relative Path
+Exibir: fixar a aba	View: Pin Editor
+Exibir: soltar a aba	View: Unpin Editor
+Exibir: fechar os outros editores	View: Close Other Editors
+Exibir: fechar os editores à direita	View: Close Editors to the Right
+Pular esta ocorrência e selecionar a próxima	Skip This Occurrence and Select the Next
+Desfazer o último cursor	Undo Last Cursor
+Ir para o colchete que combina	Go to Matching Bracket
+Selecionar até o colchete que combina	Select to Matching Bracket
+Ordenar linhas (A a Z)	Sort Lines Ascending
+Ordenar linhas (Z a A)	Sort Lines Descending
+Apagar linhas repetidas	Delete Duplicate Lines
+Inverter a ordem das linhas	Reverse Lines
+Inserir linha abaixo	Insert Line Below
+Inserir linha acima	Insert Line Above
+Apagar até o fim da linha	Delete to End of Line
+Apagar até o começo da linha	Delete to Start of Line
+Trocar as letras em volta do cursor	Transpose Letters around the Cursor
+Transformar em MAIÚSCULAS	Transform to UPPERCASE
+Transformar em minúsculas	Transform to lowercase
+Transformar em Título	Transform to Title Case
+Transformar em snake_case	Transform to snake_case
+Transformar em camelCase	Transform to camelCase
+Transformar em kebab-case	Transform to kebab-case
+Dobrar nível 1	Fold Level 1
+Dobrar nível 2	Fold Level 2
+Dobrar nível 3	Fold Level 3
+Dobrar nível 4	Fold Level 4
+Dobrar nível 5	Fold Level 5
+Formatar a seleção	Format Selection
+Corrigir tudo o que dá para corrigir	Fix All
+Espiar a definição	Peek Definition
+Mostrar quem chama esta função	Show Incoming Calls
+Mostrar o que esta função chama	Show Outgoing Calls
+Terminal: novo terminal, escolhendo o programa...	Terminal: New Terminal with Profile...
+Terminal: renomear...	Terminal: Rename...
+Terminal: localizar	Terminal: Find
+Depurar: reiniciar	Debug: Restart
+Depurar: rodar até o cursor	Debug: Run to Cursor
+Depurar: remover todos os breakpoints	Debug: Remove All Breakpoints
+Git: refazer o último commit (amend)	Git: Amend Last Commit
+Git: desfazer o último commit	Git: Undo Last Commit
+Git: preparar só esta alteração	Git: Stage This Change
+Git: desfazer só esta alteração	Git: Revert This Change
+Git: descartar todas as alterações...	Git: Discard All Changes...
+Ir para a próxima alteração do arquivo	Go to Next Change in File
+Ir para a alteração anterior do arquivo	Go to Previous Change in File
+Conflito: aceitar a atual	Conflict: Accept Current
+Conflito: aceitar a que chega	Conflict: Accept Incoming
+Conflito: aceitar as duas	Conflict: Accept Both
+Conflito: aceitar a atual em todos	Conflict: Accept All Current
+Conflito: aceitar a que chega em todos	Conflict: Accept All Incoming
+Conflito: ir para o próximo	Conflict: Go to Next
+Git: renomear o branch...	Git: Rename Branch...
+Git: apagar branch...	Git: Delete Branch...
+Git: rebase do branch...	Git: Rebase Branch...
+Git: continuar o rebase	Git: Continue Rebase
+Git: cancelar o rebase	Git: Abort Rebase
+Git: criar tag...	Git: Create Tag...
+Git: apagar tag...	Git: Delete Tag...
+Git: enviar as tags	Git: Push Tags
+Git: enviar por cima (force)...	Git: Force Push...
+Git: trazer um commit (cherry-pick)...	Git: Cherry-Pick...
+Git: adicionar repositório remoto...	Git: Add Remote...
+Git: clonar um repositório...	Git: Clone...
+Tamanho da fonte, em pixels.	Font size, in pixels.
+Fonte do editor.	Editor font.
+Altura da linha. 0 calcula pela fonte (×1,35, ou ×1,5 no macOS).	Line height. 0 works it out from the font (×1.35, or ×1.5 on macOS).
+Quantos espaços vale um Tab.	How many spaces a Tab is worth.
+Inserir espaços ao apertar Tab.	Insert spaces when pressing Tab.
+Descobrir a indentação pelo próprio arquivo.	Detect the indentation from the file itself.
+Quebra de linha.	Word wrap.
+Números de linha.	Line numbers.
+Animação do cursor.	Cursor animation.
+Formato do cursor.	Cursor shape.
+Mostrar espaços em branco.	Show whitespace.
+Destacar a linha atual.	Highlight the current line.
+Mostrar o minimapa.	Show the minimap.
+Colorir pares de colchetes pelo nível de aninhamento.	Color bracket pairs by nesting level.
+Mostrar dicas do servidor de linguagem dentro do código (tipos, nomes de parâmetros).	Show the language server's hints inside the code (types, parameter names).
+Fixar no topo as linhas dos blocos em que o cursor está ao rolar.	Keep the lines of the enclosing blocks at the top while scrolling.
+Máximo de colunas desenhadas no minimapa.	Most columns drawn in the minimap.
+Caracteres que separam palavras.	Characters that separate words.
+Fechar parênteses e chaves sozinho.	Close brackets automatically.
+Espera, em ms, antes de mostrar sugestões.	Delay, in ms, before showing suggestions.
+Espera, em ms, antes de mostrar informações ao passar o mouse.	Delay, in ms, before showing information on hover.
+Velocidade da roda do mouse.	Mouse wheel speed.
+Velocidade da rolagem segurando Alt.	Scrolling speed while holding Alt.
+Rolar além da última linha.	Scroll beyond the last line.
+Depois de quantos caracteres a linha para de ser desenhada.	After how many characters a line stops being drawn.
+Formatar ao salvar (pelo servidor de linguagem).	Format on save (through the language server).
+Mostrar no fim da linha os comandos do servidor de linguagem e das extensões (rodar um teste, por exemplo).	Show the commands of the language server and extensions at the end of the line (running a test, for example).
+Colorir pelo que o servidor de linguagem entende do código.	Color by what the language server understands of the code.
+Réguas verticais nestas colunas.	Vertical rulers at these columns.
+Copiar a linha inteira quando nada está selecionado.	Copy the whole line when nothing is selected.
+Salvar sozinho.	Save automatically.
+Espera, em ms, para salvar sozinho.	Delay, in ms, before saving automatically.
+Padrões escondidos do explorador e da busca.	Patterns hidden from the explorer and search.
+Remover espaços no fim das linhas ao salvar.	Remove trailing spaces on save.
+Terminar o arquivo com uma linha em branco ao salvar.	End the file with a new line on save.
+Fim de linha padrão.	Default line ending.
+Reabrir arquivos não salvos na próxima vez.	Reopen unsaved files next time.
+Máximo de resultados da busca.	Most search results.
+Padrões ignorados pela busca.	Patterns ignored by search.
+Respeitar o .gitignore na busca.	Respect .gitignore in search.
+Linhas que o terminal guarda.	Lines the terminal keeps.
+Fonte do terminal (0 = a mesma do editor).	Terminal font size (0 = same as the editor).
+Shell no Windows.	Shell on Windows.
+Piscar o cursor do terminal.	Blink the terminal cursor.
+Tema de cor.	Color theme.
+Ícones dos arquivos.	File icons.
+Um clique abre o arquivo em aba de pré-visualização.	A single click opens the file in a preview tab.
+Lado da barra lateral.	Side bar position.
+Mostrar a barra de status.	Show the status bar.
+Mostrar a barra de atividades.	Show the activity bar.
+Zoom (cada passo é 20%).	Zoom (each step is 20%).
+Usar o Git.	Use Git.
+Caminho do git.	Path to git.
+Mostrar no fim da linha do cursor quem a mudou por último, quando e em qual commit.	Show at the end of the cursor's line who last changed it, when and in which commit.
+Buscar atualizações do remoto de tempos em tempos.	Fetch from the remote from time to time.
+Segundos entre essas buscas.	Seconds between those fetches.
+Colorir arquivos pelo estado no Git.	Color files by their Git status.
+Marcar alterações ao lado do código.	Mark changes beside the code.
+Iniciar servidores de linguagem.	Start language servers.
+Comando do servidor de cada linguagem.	Server command for each language.
+Idioma da interface. Interface language.	Interface language. Idioma da interface.
+Ao abrir e a cada 30 minutos, procura uma versão nova do Open RustIDE no GitHub.	On startup and every 30 minutes, looks for a new version of Open RustIDE on GitHub.
+Baixa e instala a versão nova sozinho, em segundo plano. Ela vale na próxima vez que o editor abrir. Desligado, pergunta antes.	Downloads and installs the new version by itself, in the background. It takes effect the next time the editor opens. When off, asks first.
+Instalar sozinho as versões novas das extensões que você instalou.	Install new versions of the extensions you installed by itself.
+Procurar no registro versões novas das extensões instaladas, uma vez cada vez que o editor abre.	Look in the registry for new versions of installed extensions, once each time the editor opens.
+Registro aberto onde a busca de extensões procura e de onde baixa os pacotes.	Open registry that extension search uses and downloads packages from.
+Quais extensões podem rodar código (precisa do Node.js): só as instaladas no Open RustIDE, todas (inclusive as da pasta do VS Code) ou nenhuma.	Which extensions may run code (needs Node.js): only those installed in Open RustIDE, all of them (including the VS Code folder's) or none.
+Comando do adaptador de depuração de cada tipo.	Debug adapter command for each type.
+Git: commit	Git: Commit
+Git: pull	Git: Pull
+Git: push	Git: Push
+Git: fetch	Git: Fetch

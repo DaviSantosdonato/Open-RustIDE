@@ -348,11 +348,164 @@ impl Repository {
     pub fn pull(&self) -> Result<String, String> {
         self.run(&["pull", "--no-rebase"])
     }
+    /// Pushes; a branch that is only here yet is published on the first remote.
     pub fn push(&self) -> Result<String, String> {
-        self.run(&["push"])
+        if self.run(&["rev-parse", "--abbrev-ref", "@{upstream}"]).is_ok() {
+            return self.run(&["push"]);
+        }
+        let remotes = self.run(&["remote"])?;
+        let remote = remotes.lines().find(|r| *r == "origin").or(remotes.lines().next()).ok_or("no remote")?;
+        self.run(&["push", "-u", remote, "HEAD"])
+    }
+
+    /// Pushes over what is there, but only if nobody else pushed since the last fetch.
+    pub fn push_force(&self) -> Result<String, String> {
+        self.run(&["push", "--force-with-lease"])
+    }
+
+    pub fn add_remote(&self, name: &str, url: &str) -> Result<String, String> {
+        self.run(&["remote", "add", "--", name, url])
+    }
+
+    pub fn last_message(&self) -> String {
+        self.run(&["log", "-1", "--pretty=%B"]).map(|m| m.trim().to_string()).unwrap_or_default()
+    }
+
+    /// Redoes the last commit with what is staged (or everything) and, if given, a new message.
+    pub fn amend(&self, message: &str, all: bool) -> Result<String, String> {
+        let mut args = vec!["commit", "--quiet", "--amend"];
+        if all {
+            args.push("--all");
+        }
+        args.extend(if message.is_empty() { vec!["--no-edit"] } else { vec!["-m", message] });
+        self.run(&args)
+    }
+
+    /// Takes the last commit back; its changes stay, staged.
+    pub fn undo_commit(&self) -> Result<String, String> {
+        if self.run(&["rev-parse", "--verify", "-q", "HEAD~1"]).is_ok() {
+            self.run(&["reset", "--soft", "HEAD~1"])
+        } else {
+            self.run(&["update-ref", "-d", "HEAD"])
+        }
+    }
+
+    pub fn delete_branch(&self, name: &str, force: bool) -> Result<String, String> {
+        self.run(&["branch", if force { "-D" } else { "-d" }, "--", name])
+    }
+
+    pub fn rename_branch(&self, name: &str) -> Result<String, String> {
+        self.run(&["branch", "-m", "--", name])
+    }
+
+    /// Branches of the remotes that have no branch of the same name here.
+    pub fn remote_branches(&self) -> Vec<String> {
+        let here = self.branches();
+        self.run(&["branch", "-r", "--format=%(refname:short) %(symref)"])
+            .unwrap_or_default()
+            .lines()
+            // `origin/HEAD` only points at another one.
+            .filter_map(|l| l.strip_suffix(' ').or((!l.contains(' ')).then_some(l)))
+            .filter(|b| b.split_once('/').is_some_and(|(_, n)| !here.iter().any(|h| h == n)))
+            .map(String::from)
+            .collect()
+    }
+
+    pub fn checkout_remote(&self, branch: &str) -> Result<String, String> {
+        self.run(&["checkout", "-q", "--track", branch])
+    }
+
+    /// `op`: rebase onto a branch, or `--continue` / `--abort` of the one under way.
+    pub fn rebase(&self, op: &str) -> Result<String, String> {
+        if op.starts_with('-') && !["--continue", "--abort", "--skip"].contains(&op) {
+            return Err(format!("invalid branch: {op}"));
+        }
+        // The message of each commit stays as it is: no editor opens.
+        self.run(&["-c", "core.editor=true", "rebase", op])
+    }
+
+    pub fn tags(&self) -> Vec<String> {
+        self.run(&["tag", "--sort=-creatordate"]).map(|s| s.lines().map(String::from).collect()).unwrap_or_default()
+    }
+
+    pub fn create_tag(&self, name: &str) -> Result<String, String> {
+        self.run(&["tag", "--", name])
+    }
+
+    pub fn delete_tag(&self, name: &str) -> Result<String, String> {
+        self.run(&["tag", "-d", "--", name])
+    }
+
+    pub fn push_tags(&self) -> Result<String, String> {
+        self.run(&["push", "--tags"])
+    }
+
+    pub fn cherry_pick(&self, hash: &str) -> Result<String, String> {
+        self.run(&["cherry-pick", hash])
+    }
+
+    /// A new commit that does the opposite of `hash`.
+    pub fn revert(&self, hash: &str) -> Result<String, String> {
+        self.run(&["revert", "--no-edit", hash])
+    }
+
+    /// The files a commit changed, against its first parent.
+    pub fn commit_files(&self, hash: &str) -> Vec<(Status, PathBuf)> {
+        let out = self.run(&["show", "-m", "--first-parent", "--no-renames", "--name-status", "--format=", "-z", hash]).unwrap_or_default();
+        let parts: Vec<&str> = out.split('\0').map(|p| p.trim_start_matches('\n')).filter(|p| !p.is_empty()).collect();
+        parts
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| {
+                let status = match c[0] {
+                    "A" => Status::Added,
+                    "D" => Status::Deleted,
+                    _ => Status::Modified,
+                };
+                (status, self.root.join(c[1]))
+            })
+            .collect()
+    }
+
+    /// A file as it was in `rev` (`abc123`, `abc123~1`).
+    pub fn show_at(&self, rev: &str, path: &Path) -> Option<String> {
+        self.run(&["show", &format!("{rev}:{}", self.rel(path))]).ok()
+    }
+
+    /// Makes `content` the staged version of a file git already follows; the file on disk stays.
+    pub fn stage_content(&self, path: &Path, content: &str) -> Result<String, String> {
+        let r = self.rel(path);
+        let entry = self.run(&["ls-files", "-s", "--", &r])?;
+        let mode = entry.split(' ').next().filter(|m| !m.is_empty()).ok_or("not in the index")?.to_string();
+        let hash = self.run_stdin(&["hash-object", "-w", "--stdin"], content)?;
+        self.run(&["update-index", "--cacheinfo", &format!("{mode},{},{r}", hash.trim())])
     }
     pub fn fetch(&self) -> Result<String, String> {
         self.run(&["fetch", "--all", "--prune"])
+    }
+}
+
+/// Clones `url` into a new folder inside `parent` and returns it.
+pub fn clone(git: &Path, url: &str, parent: &Path) -> Result<PathBuf, String> {
+    let name = url.trim_end_matches('/').rsplit(['/', ':', '\\']).next().unwrap_or("").trim_end_matches(".git").to_string();
+    if name.is_empty() || name.starts_with('.') {
+        return Err(format!("invalid address: {url}"));
+    }
+    let dir = parent.join(&name);
+    if dir.exists() {
+        return Err(format!("{} already exists", dir.display()));
+    }
+    let mut c = Command::new(git);
+    // Without a terminal to ask in, a private address fails instead of waiting forever.
+    c.args(["clone", "--recurse-submodules", "--", url]).arg(&dir).current_dir(parent).env("GIT_TERMINAL_PROMPT", "0").env("LC_ALL", "C");
+    c.stdin(std::process::Stdio::null());
+    rustide_rpc::no_console_window(&mut c);
+    let out = c.output().map_err(|e| e.to_string())?;
+    if out.status.success() {
+        Ok(dir)
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
     }
 }
 
@@ -419,6 +572,63 @@ mod tests {
         sh(&["checkout", "-q", "main"]);
         r.merge("outra").unwrap();
         assert!(r.root.join("b.txt").exists());
+
+        // A commit's files, taking it back, redoing it, branches and tags.
+        let last = r.log(1)[0].hash.clone();
+        assert_eq!(r.commit_files(&last), vec![(Status::Added, r.root.join("b.txt"))]);
+        assert_eq!(r.show_at(&last, &r.root.join("b.txt")).unwrap().trim(), "b");
+        assert!(r.show_at(&format!("{last}~1"), &r.root.join("b.txt")).is_none());
+        r.undo_commit().unwrap();
+        assert_eq!(r.status().unwrap().staged.len(), 1);
+        r.commit("b de novo", false).unwrap();
+        r.amend("b outra vez", false).unwrap();
+        assert_eq!(r.last_message(), "b outra vez");
+        let made = r.log(1)[0].hash.clone();
+        r.revert(&made).unwrap();
+        assert!(!r.root.join("b.txt").exists());
+        assert!(r.delete_branch("outra", false).is_err(), "its commit is nowhere else");
+        r.delete_branch("outra", true).unwrap();
+        r.rename_branch("principal").unwrap();
+        assert_eq!(r.branches(), ["principal"]);
+        r.create_tag("v1").unwrap();
+        assert_eq!(r.tags(), ["v1"]);
+        r.delete_tag("v1").unwrap();
+
+        // Staging a text that is not the one on disk.
+        std::fs::write(&f, "UM\ndois\nTRES\n").unwrap();
+        r.stage_content(&f, "UM\ndois\ntres\n").unwrap();
+        assert_eq!(r.show_index(&f).unwrap(), "UM\ndois\ntres\n");
+        let st = r.status().unwrap();
+        assert_eq!((st.staged.len(), st.changes.len()), (1, 1));
+        sh(&["commit", "-q", "-m", "um"]);
+        sh(&["checkout", "-q", "--", "."]);
+
+        // Rebase, a clone, its remote branches and publishing a new one.
+        r.create_branch("lado").unwrap();
+        std::fs::write(dir.join("c.txt"), "c\n").unwrap();
+        r.stage(&[r.root.join("c.txt")]).unwrap();
+        r.commit("c", false).unwrap();
+        r.checkout("principal").unwrap();
+        std::fs::write(dir.join("d.txt"), "d\n").unwrap();
+        r.stage(&[r.root.join("d.txt")]).unwrap();
+        r.commit("d", false).unwrap();
+        r.checkout("lado").unwrap();
+        r.rebase("principal").unwrap();
+        assert!(r.root.join("d.txt").exists() && r.root.join("c.txt").exists());
+        assert!(r.rebase("--exec=x").is_err());
+        r.checkout("principal").unwrap();
+        let copies = std::env::temp_dir().join(format!("rustide-clones-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&copies);
+        std::fs::create_dir_all(&copies).unwrap();
+        let copy = clone(&git, &r.root.to_string_lossy(), &copies).unwrap();
+        assert!(clone(&git, &r.root.to_string_lossy(), &copies).is_err(), "the folder is taken");
+        let c = Repository::open(&copy, None).unwrap();
+        assert_eq!(c.remote_branches(), ["origin/lado"]);
+        c.checkout_remote("origin/lado").unwrap();
+        c.create_branch("nova").unwrap();
+        c.push().unwrap();
+        assert!(r.branches().contains(&"nova".to_string()));
+        let _ = std::fs::remove_dir_all(&copies);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

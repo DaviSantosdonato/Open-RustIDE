@@ -30,9 +30,12 @@ fn main() {
         };
         let event = |send: &mut dyn FnMut(Value), name: &str, body: Value| send(json!({"seq": 0, "type": "event", "event": name, "body": body}));
         match command.as_str() {
-            "initialize" => {
-                respond(send, true, json!({"supportsConfigurationDoneRequest": true, "supportsConditionalBreakpoints": true, "supportsSetVariable": true}))
-            }
+            "initialize" => respond(
+                send,
+                true,
+                json!({"supportsConfigurationDoneRequest": true, "supportsConditionalBreakpoints": true, "supportsSetVariable": true,
+                    "exceptionBreakpointFilters": [{"filter": "all", "label": "Todas"}, {"filter": "uncaught", "label": "Sem tratamento", "default": true}]}),
+            ),
             "launch" => {
                 if args["program"] == "fail" {
                     respond(send, false, json!({}));

@@ -39,9 +39,35 @@ pub fn replacement_for(text: &str, range: (usize, usize), o: &FindOptions, repla
     }
 }
 
+/// `new` with the capitals of `old`: ALL, none, or only the First.
+pub fn with_case_of(old: &str, new: &str) -> String {
+    let letters = || old.chars().filter(|c| c.is_alphabetic());
+    let first = |f: &dyn Fn(char) -> String| {
+        let mut c = new.chars();
+        c.next().map(|x| f(x) + c.as_str()).unwrap_or_default()
+    };
+    if letters().count() > 1 && letters().all(char::is_uppercase) {
+        new.to_uppercase()
+    } else if letters().count() > 0 && letters().all(char::is_lowercase) {
+        new.to_lowercase()
+    } else {
+        match old.chars().next() {
+            Some(c) if c.is_uppercase() => first(&|x| x.to_uppercase().collect()),
+            Some(c) if c.is_lowercase() => first(&|x| x.to_lowercase().collect()),
+            _ => new.to_string(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn capitals_of_the_replaced_text() {
+        for (old, want) in [("FOO", "BARRA"), ("foo", "barra"), ("Foo", "Barra"), ("fooBar", "barra"), ("12", "barra")] {
+            assert_eq!(with_case_of(old, "barra"), want, "{old}");
+        }
+    }
     #[test]
     fn whole_word_case() {
         let o = FindOptions { query: "Foo".into(), whole_word: true, ..Default::default() };

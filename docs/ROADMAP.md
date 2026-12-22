@@ -31,34 +31,31 @@ O trabalho anda em ciclos curtos: inspecionar, entender, achar o problema, plane
 ## Ciclo 4 — Edição profissional
 
 - Quebra de linha e dobra de código: feitas. Falta usar as faixas de dobra do servidor de linguagem e guardar as dobras entre sessões.
-- Editor de diferenças lado a lado.
-- Snippets, ações de código, inlay hints, tokens semânticos.
+- Editor de diferenças lado a lado, snippets com campos espelhados, ações de código, dicas no código, tokens semânticos, CodeLens, símbolos do projeto e conflitos do Git: feitos.
+- Falta: transformações dentro de snippets, e um editor de conflitos em três painéis.
 
 ## Ciclo 5 — Sintaxe e extensões
 
 - Gramáticas TextMate das extensões instaladas: feitas. Falta tree-sitter.
 - Grupos de editores nos dois sentidos, terminais divididos e perfis: feitos.
-- Falta na API de extensões: menus `editor/title`, símbolos do projeto, tokens semânticos na tela, ícones na margem, segredos guardados em disco (hoje só na memória). A ativação da extensão de Markdown do VS Code não foi confirmada.
+- Menus `editor/title`, símbolos do projeto, tokens semânticos, ícones na margem e segredos no cofre do sistema: feitos. A gravação dos segredos no cofre de verdade só foi testada em memória. A ativação da extensão de Markdown do VS Code não foi confirmada.
 - Fora do plano por enquanto: desenvolvimento remoto (SSH, contêiner, WSL) e sincronizar configurações por um servidor.
 
 ## IA
 
 - Feito: chat com o Claude Code e o Codex instalados ou com a chave de outros serviços, permissões com a diferença à vista, desfazer por resposta, imagens, edição no código (Ctrl+I), histórico, sugestões de código e mensagem do commit ([como usar](IA.md)).
 - Falta: testar os serviços com chave de verdade; servidores MCP nesses serviços (no Claude Code e no Codex já funcionam).
-- Falta: imagens no chat, mudar um trecho dentro do próprio editor, desfazer de uma vez tudo que uma resposta mudou, sugestões pelo Codex e cores nos blocos de código do chat.
+- Falta: sugestões pelo Codex.
 - Falta testar com os programas de verdade: mudanças de arquivo pelo Codex, e tudo no Linux e no macOS.
 
 ## Extensões — próximos passos
 
-O código das extensões já roda em Node.js, num processo separado (`extension-host/host.js`). A API coberta hoje: comandos, mensagens, barra de status, canais de saída, configurações, escolhas rápidas, caixa de texto e área de transferência. Falta:
+O código das extensões já roda em Node.js, num processo separado (`extension-host/host.js`). Cobertos hoje: comandos, menus, mensagens, barra de status, saída, configurações, escolhas rápidas, árvores, painéis web, decorações, provedores de linguagem, controle de versão, segredos e edições do projeto (criar, apagar e renomear arquivos). Falta:
 
 - Painéis web: `registerWebviewViewProvider` (na barra lateral) e o Linux (WebKitGTK). `createWebviewPanel` no Windows e no macOS e as árvores próprias: feitos.
-- Mais provedores vindos de extensões: símbolos e lentes de código (conclusão, hover, definição, formatação, diagnósticos, ações de código e renomear já funcionam).
+- `onWillSaveTextDocument`: o editor salva sem esperar pelas extensões.
+- Notebooks, testes (`tests`), comentários e autenticação.
 - Rattle: testar a verificação (Bazel) e o servidor MCP com o compilador de verdade, num Linux. (Servidor MCP para as IAs: feito, ver `docs/MCP.md`.) (Erros em Problemas: feito.) (Digitar símbolos com `\to`, `\N`, `\lambda`: feito.)
-- Criar e apagar arquivos vindos de um `WorkspaceEdit` (renomear arquivos e marcar/desmarcar na prévia: feitos).
-- Controle de versão vindo de extensões (`scm.createSourceControl`).
-- Snippets: campos espelhados (o mesmo `$1` em dois lugares muda junto) e transformações.
-- Atualizar extensões sozinho, sem clicar (hoje avisa e atualiza com um clique).
 
 ## Interface e plataformas
 

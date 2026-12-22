@@ -78,6 +78,19 @@ fn full_session() {
     collect_until(&mut c, &mut ev, |e| matches!(e, DapEvent::Evaluate { .. }));
     assert!(matches!(ev.last(), Some(DapEvent::Evaluate { result, watch: true, .. }) if result == "nada is not defined"));
 
+    // What the mouse rests on; an error there says nothing.
+    c.evaluate_hover("nada", Some(10));
+    c.evaluate_hover("x", Some(10));
+    let mut ev = Vec::new();
+    collect_until(&mut c, &mut ev, |e| matches!(e, DapEvent::Hover { .. }));
+    assert!(matches!(ev.last(), Some(DapEvent::Hover { result }) if result == "x = 84"));
+
+    // Kinds of exception to stop on: what the adapter marks by default, until the person changes it.
+    let on = |c: &DapClient| c.exception_filters().into_iter().filter(|f| f.2).map(|f| f.0).collect::<Vec<_>>();
+    assert_eq!(on(&c), ["uncaught"]);
+    c.set_exception("all", true);
+    assert_eq!(on(&c), ["all", "uncaught"]);
+
     // Changing a variable.
     assert!(c.supports("supportsSetVariable"));
     c.set_variable(100, "x", "7");

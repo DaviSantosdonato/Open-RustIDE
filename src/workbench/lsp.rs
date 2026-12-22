@@ -64,11 +64,11 @@ impl LspManager {
         let k = server_key(lang);
         if let Some(c) = self.clients.get(k) {
             return Some(if !c.alive {
-                format!("{} (parado)", c.server_name)
+                crate::tf!("{} (parado)", "{} (stopped)", c.server_name)
             } else if self.ready.contains(k) {
                 c.server_name.clone()
             } else {
-                format!("{} (starting)", c.server_name)
+                crate::tf!("{} (iniciando)", "{} (starting)", c.server_name)
             });
         }
         None
@@ -172,7 +172,14 @@ impl Workbench {
         } else {
             by_source.insert(source.to_string(), list);
         }
-        let all: Vec<rustide_lsp::Diagnostic> = by_source.values().flatten().cloned().collect();
+        let mut all: Vec<rustide_lsp::Diagnostic> = by_source.values().flatten().cloned().collect();
+        // What a task found and the server already says shows once.
+        if by_source.len() > 1 && by_source.contains_key("task") {
+            let first = |d: &rustide_lsp::Diagnostic| d.message.lines().next().unwrap_or("").trim().to_string();
+            let known: Vec<(usize, String)> =
+                by_source.iter().filter(|(k, _)| *k != "task").flat_map(|(_, l)| l).map(|d| (d.range.start.0, first(d))).filter(|k| !k.1.is_empty()).collect();
+            all.retain(|d| d.source != "task" || !known.iter().any(|(l, m)| *l == d.range.start.0 && (first(d).starts_with(m) || m.starts_with(&first(d)))));
+        }
         if by_source.is_empty() {
             self.diag_sources.remove(&key);
         }
@@ -188,13 +195,13 @@ impl Workbench {
 
     pub(super) fn on_lsp_event(&mut self, lang: &str, e: LspEvent) {
         // The server's view changed (ready, new diagnostics or hints): ask about the bulb again.
-        if matches!(e, LspEvent::Ready { .. } | LspEvent::Diagnostics { .. } | LspEvent::InlayHints { .. }) {
+        if matches!(e, LspEvent::Ready { .. } | LspEvent::Diagnostics { .. } | LspEvent::InlayHints { .. } | LspEvent::Refresh) {
             self.bulb_asked = None;
         }
         match e {
             LspEvent::Ready { server } => {
                 self.lsp.ready.insert(lang.to_string());
-                self.log(crate::i18n::t("Servidores de linguagem"), &format!("{server} is ready ({lang})"));
+                self.log(crate::i18n::t("Servidores de linguagem"), &crate::tf!("{server} está pronto ({lang})", "{server} is ready ({lang})"));
             }
             LspEvent::Diagnostics { path, diagnostics } => self.set_diagnostics(&path, &format!("lsp:{lang}"), diagnostics),
             LspEvent::Hover { text, .. } => {
@@ -251,14 +258,31 @@ impl Workbench {
                             }
                         })
                         .collect();
-                    self.open_picker(&format!("{} locations", locs.len()), items);
+                    self.open_picker(&crate::tf!("{} lugares", "{} locations", locs.len()), items);
                 }
             }
             LspEvent::Edits { path, edits } => {
                 if let Some(id) = self.find_doc_by_path(&path) {
                     self.apply_lsp_edits(id, &edits);
+                    self.formatted(id);
                 }
             }
+            LspEvent::Peek(locs) => self.open_peek(locs),
+            LspEvent::WorkspaceSymbols { query, symbols } => self.on_project_symbols(query, symbols),
+            LspEvent::SemanticTokens { path, tokens } => self.on_semantic(&path, tokens),
+            LspEvent::ResolvedCompletion { label, detail, doc, extra } => self.on_resolved(label, detail, doc, extra),
+            LspEvent::SourceActions(list) => match list.into_iter().next() {
+                Some(a) => self.apply_code_action(a, false),
+                None => self.status(crate::i18n::t("Nada para mudar aqui")),
+            },
+            LspEvent::Refresh => {
+                for d in self.docs.values_mut() {
+                    d.inlay_asked = u64::MAX;
+                    d.semantic.asked = u64::MAX;
+                    d.lenses.asked = u64::MAX;
+                }
+            }
+            LspEvent::CodeLenses { path, lenses, more } => self.on_code_lenses(&path, lenses, more),
             LspEvent::WorkspaceEdit(files, renames) => {
                 let n = self.apply_edit_with_renames(files, renames);
                 self.status(&crate::tf!("{n} alterações aplicadas", "{n} changes applied"));
@@ -334,13 +358,14 @@ impl Workbench {
                 if p.is_empty() {
                     for d in self.docs.values_mut() {
                         d.inlay_asked = u64::MAX;
+                        d.semantic.asked = u64::MAX;
                         d.highlights.0 = u64::MAX;
                     }
                 }
                 self.lsp.progress = p;
             }
             LspEvent::Exited(name) => {
-                self.log(crate::i18n::t("Servidores de linguagem"), &format!("{name} parou"));
+                self.log(crate::i18n::t("Servidores de linguagem"), &crate::tf!("{name} parou", "{name} stopped"));
                 let was_ready = self.lsp.ready.remove(lang);
                 let hint = if name.contains("rust-analyzer") && !was_ready {
                     crate::i18n::t(" Se ele não estiver instalado, rode: rustup component add rust-analyzer")
@@ -369,6 +394,10 @@ impl Workbench {
             return;
         }
         let settled = d.last_edit.map(|t| t.elapsed() > Duration::from_millis(400)).unwrap_or(true);
+        if settled {
+            self.want_semantic(id);
+        }
+        let Some(d) = self.docs.get(&id) else { return };
         let want_hints = hints_on && settled && d.inlay_asked != ver;
         let want_hl = s.is_empty() && (d.highlights.0 != ver || d.highlights.1 != s.head);
         let last = d.ed.model.line_count().saturating_sub(1);
@@ -795,7 +824,7 @@ impl Workbench {
                 range: None,
                 sort_text: w.clone(),
                 filter_text: w,
-                snippet: false,
+                ..Default::default()
             })
             .collect();
         items.extend(snippets);

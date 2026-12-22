@@ -2,6 +2,14 @@
 
 ## v0.4
 
+- **Editor:** expandir e encolher a seleção, selecionar todas as ocorrências (Ctrl+Shift+L), pular uma, desfazer o último cursor, ir para o colchete que combina, comentar bloco, juntar, ordenar e inverter linhas, apagar repetidas, trocar para maiúsculas, snake_case e outros, dobrar por nível, ir para a última edição. Substituir pode manter as maiúsculas. A sugestão aceita entra em todos os cursores.
+- **Snippets:** o mesmo campo em vários lugares muda junto.
+- **Linguagens:** símbolos do projeto (Ctrl+T), espiar a definição (Alt+F12), quem chama e o que é chamado, formatar a seleção e ao salvar, organizar importações, corrigir tudo e cores pelo sentido do código. `editor.codeLens` mostra **Run** no fim da linha de cada teste, com o rust-analyzer.
+- **Git:** conflitos com botões no próprio texto, amend, desfazer o último commit, preparar ou desfazer só um trecho, rebase, tags, cherry-pick, clonar, repositórios remotos, renomear e apagar branches.
+- **Terminal, tarefas e depuração:** localizar (Ctrl+F no terminal), renomear e escolher o programa; erros das tarefas em Problemas; reiniciar, rodar até o cursor, parar em exceções e ver o valor ao passar o mouse.
+- **Abas fixas** e comparação de arquivos: com o salvo, com outro arquivo ou com a área de transferência.
+- **Extensões:** CodeLens, tokens semânticos, símbolos do projeto, ícones na margem, menus `editor/title` (em "Mais ações"), controle de versão próprio e segredos no cofre de senhas do sistema. Versões novas se instalam sozinhas (`extensions.autoUpdate`).
+- As descrições das configurações agora também estão em inglês.
 - **Escolha seu provedor de IA:** uma página com o Claude Code, o Codex e mais de 20 serviços (OpenRouter, Claude, GPT, Gemini, Grok, DeepSeek, Mistral, Qwen, Kimi, GLM, Groq e outros), modelos no próprio computador (Ollama, LM Studio) e qualquer endereço compatível com a API da OpenAI. Você cola a sua chave, que fica no cofre de senhas do sistema. Valem os mesmos pedidos de permissão. As conversas com esses serviços só foram testadas com um simulador.
 - **Editar com IA no próprio código** (Ctrl+I): a diferença aparece antes, e nada muda sem você aceitar.
 - **Desfazer** (e refazer) de uma vez os arquivos que uma resposta editou. O que comandos mudaram não volta.

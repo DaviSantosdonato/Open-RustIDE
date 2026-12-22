@@ -11,10 +11,12 @@ pub mod diff;
 pub mod editor;
 pub mod find;
 pub mod model;
+pub mod ops;
 pub mod piece_table;
 pub mod snippet;
 pub mod word;
 
 pub use editor::{EditorOptions, EditorState};
 pub use model::{Eol, Position, Selection, TextModel};
+pub use ops::Case;
 pub use piece_table::PieceTable;
