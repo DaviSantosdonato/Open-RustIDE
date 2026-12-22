@@ -7,6 +7,7 @@
 - **Explicar** e **Corrigir com a IA** no menu do botão direito.
 - Blocos de código em textos Markdown têm botão de copiar.
 - Corrigido: Esc no editor tirava o foco do texto em vez de fechar a lista de sugestões ou voltar a um cursor só.
+- Corrigido: em janelas estreitas, os botões do alto não ficam mais por cima da busca.
 - Corrigido: marcas de lista desalinhadas nas páginas das extensões.
 - **Rattle para as IAs:** `open-rustide --mcp` é um servidor MCP com cinco ferramentas: ver o crate, conferir as metas abertas, compilar e provar, ler os contratos e buscar na documentação oficial, que vai junto. **Rattle: conectar uma IA** liga ao Claude Code, ao Codex ou copia a configuração. Só diz "provado" quando o build inteiro passa sem exceções. Ainda não testado com uma prova real. Veja `docs/MCP.md`.
 - **Rattle: verificar o crate** mostra em Problemas as metas de prova abertas, com os fatos conhecidos e o texto para colar.

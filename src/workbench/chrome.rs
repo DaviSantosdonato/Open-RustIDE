@@ -167,7 +167,7 @@ pub fn title_bar(wb: &mut Workbench, ctx: &egui::Context) {
             });
             // Command center: centred when there is room, otherwise right after the menus.
             let buttons_w = if wb.custom_frame { window_buttons(ui, r, &pal) } else { 0.0 };
-            let right_reserved = 60.0 + buttons_w;
+            let right_reserved = 90.0 + buttons_w;
             let mut cw = 600.0f32.min(r.width() * 0.38);
             let mut cx = r.center().x - cw / 2.0;
             // Room on the left of it for the Back and Forward arrows.
