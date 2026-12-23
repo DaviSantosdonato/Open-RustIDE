@@ -44,7 +44,7 @@ pub struct Market {
 }
 
 impl Workbench {
-    fn registry_url(&self) -> String {
+    pub(super) fn registry_url(&self) -> String {
         let u = self.settings.string("extensions.registry.url");
         if u.trim().is_empty() {
             registry::DEFAULT_URL.into()
@@ -74,6 +74,11 @@ impl Workbench {
                 own.into_iter().filter_map(|(id, v)| registry::latest(&base, &id).ok().flatten().filter(|l| registry::is_newer(&l.version, &v))).collect();
             let _ = tx.send(Msg::Updates(found));
         });
+    }
+
+    /// Installs these by itself, one after the other.
+    pub fn market_enqueue(&mut self, list: Vec<Listing>) {
+        self.market.queue.extend(list);
     }
 
     pub fn market_tick(&mut self) {
@@ -141,7 +146,7 @@ impl Workbench {
                 Msg::Popular(list) => self.market.popular = list,
                 Msg::Updates(list) => {
                     if self.settings.bool("extensions.autoUpdate", true) {
-                        self.market.queue = list.clone();
+                        self.market.queue.extend(list.iter().cloned());
                     }
                     self.market.updates = list.into_iter().map(|l| (l.id.to_lowercase(), l)).collect();
                 }
@@ -158,7 +163,7 @@ impl Workbench {
                             if quiet {
                                 self.log(
                                     crate::i18n::t("Extensões"),
-                                    &crate::tf!("{} atualizada para a versão {}", "{} updated to version {}", e.display_name, e.version),
+                                    &crate::tf!("{} agora está na versão {}", "{} is now at version {}", e.display_name, e.version),
                                 );
                             } else {
                                 self.selected_extension = Some(e.id.clone());

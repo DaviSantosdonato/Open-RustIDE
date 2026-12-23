@@ -142,6 +142,11 @@ pub fn registry() -> Vec<SettingDef> {
             "Quais extensões podem rodar código (precisa do Node.js): só as instaladas no Open RustIDE, todas (inclusive as da pasta do VS Code) ou nenhuma.",
             ["own", "all", "off"]
         ),
+        s!(
+            "settingsSync.ignoredSettings",
+            [],
+            "Configurações que ficam só neste computador quando a sincronização está ligada, pelo nome. Com - na frente, uma que ficaria aqui vai também."
+        ),
         s!("extensions.disabled", [], "Extensões que não rodam código, pelo identificador. Vale para o perfil em uso."),
         s!("testing.gutterEnabled", true, "Mostrar ao lado do código o botão de rodar e o resultado de cada teste."),
         s!("testing.saveBeforeTest", true, "Salvar os arquivos abertos antes de rodar os testes."),

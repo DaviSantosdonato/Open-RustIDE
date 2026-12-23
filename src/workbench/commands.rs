@@ -101,6 +101,11 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("remote-containers.rebuildContainer", "Contêineres: refazer o contêiner"),
     ("remote-containers.attachToRunningContainer", "Contêineres: abrir a pasta de um contêiner que está rodando..."),
     ("remote-containers.openDevContainerFile", "Contêineres: abrir o devcontainer.json"),
+    ("workbench.userDataSync.actions.turnOn", "Sincronização: ligar entre computadores..."),
+    ("workbench.userDataSync.actions.syncNow", "Sincronização: sincronizar agora"),
+    ("workbench.userDataSync.actions.configure", "Sincronização: configurar..."),
+    ("workbench.userDataSync.actions.turnOff", "Sincronização: desligar"),
+    ("workbench.userDataSync.actions.openSyncBackupsFolder", "Sincronização: mostrar as cópias de antes de cada mudança"),
     ("remote-ssh.openFolder", "SSH: abrir pasta de outro computador..."),
     ("remote-ssh.reconnect", "SSH: conectar de novo"),
     ("remote-ssh.openConfig", "SSH: abrir o arquivo de configuração do SSH"),
@@ -1238,6 +1243,7 @@ impl Workbench {
             c if self.wsl_command(c, args.as_ref()) => {}
             c if self.ssh_command(c, args.as_ref()) => {}
             c if self.container_command(c, args.as_ref()) => {}
+            c if self.sync_command(c) => {}
             other if self.is_ext_command(other) => {
                 if let Some(h) = self.ext_host.as_mut() {
                     h.execute(other, args);

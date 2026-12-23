@@ -151,8 +151,7 @@ impl Settings {
         self.user.values.contains_key(key) || self.workspace.values.contains_key(key)
     }
 
-    /// Writes one key into the user settings file, keeping its other keys
-    /// (comments are not preserved when the file is rewritten).
+    /// Writes one key into the user settings file, keeping its other keys and its comments.
     pub fn set_user(&mut self, key: &str, value: Value) -> std::io::Result<()> {
         self.set_in(&self.user_file.clone(), key, value)
     }
@@ -166,23 +165,17 @@ impl Settings {
     }
 
     fn set_in(&mut self, file: &Path, key: &str, value: Value) -> std::io::Result<()> {
-        let mut root = match std::fs::read_to_string(file) {
-            // A file with a mistake in it is left as it is instead of losing what it says.
-            Ok(t) if !t.trim().is_empty() => jsonc::parse(&t)
-                .ok()
-                .and_then(|v| v.as_object().cloned())
-                .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidData, format!("{}: JSON inválido", file.display())))?,
-            _ => Map::new(),
+        let old = match std::fs::read_to_string(file) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+            t => t.unwrap_or_default(),
         };
-        if value.is_null() {
-            root.remove(key);
-        } else {
-            root.insert(key.to_string(), value);
-        }
+        // A file with a mistake in it is left as it is instead of losing what it says.
+        let new = jsonc::set_key(&old, key, Some(&value).filter(|v| !v.is_null()))
+            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidData, format!("{}: JSON inválido", file.display())))?;
         if let Some(dir) = file.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        std::fs::write(file, serde_json::to_string_pretty(&Value::Object(root)).unwrap_or_default())?;
+        std::fs::write(file, new)?;
         self.reload();
         Ok(())
     }

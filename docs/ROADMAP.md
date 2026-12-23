@@ -42,7 +42,7 @@ O trabalho anda em ciclos curtos: inspecionar, entender, achar o problema, plane
 - Pastas do WSL: feitas ([como usar](WSL.md)). Falta rodar as extensões, o Claude Code e o Codex dentro do Linux.
 - Pastas de outro computador, por SSH: feitas ([como usar](SSH.md)). Falta testar com macOS do outro lado, em conexões lentas e com código em duas etapas.
 - Projetos em contêineres: feitos ([como usar](CONTEINERES.md)). Falta `features`, e testar com Podman, no Linux, no macOS e com depuração.
-- Fora do plano por enquanto: sincronizar configurações por um servidor.
+- Sincronizar entre computadores, por uma pasta ou um repositório Git da pessoa: feito ([como usar](SINCRONIZACAO.md)). Falta testar com dois computadores, com OneDrive, Google Drive e Dropbox, com um repositório privado no GitHub e no macOS. Fora do plano: um servidor próprio.
 
 ## IA
 

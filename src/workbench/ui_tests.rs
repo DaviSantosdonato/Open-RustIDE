@@ -1929,3 +1929,80 @@ fn compose_and_a_running_container() {
     assert!(h.state_mut().save_doc(id, false));
     wait_ssh(&mut h, "the file there", &|_| far("cat /srv/dentro/b.py") == "y = 2\n");
 }
+
+/// Turning the sync on from the gear, with a folder that another computer already uses.
+#[test]
+fn settings_go_from_one_computer_to_the_other() {
+    use rustide_sync::{Place, FILE};
+    let env = setup("sincronia");
+    let user = env.profile.join("User");
+    let cloud = env.folder.join("nuvem");
+    std::fs::create_dir_all(&cloud).unwrap();
+    std::fs::write(
+        user.join("settings.json"),
+        "{\n  // meu\n  \"update.check\": false,\n  \"editor.fontSize\": 15,\n  \"extensions.autoCheckUpdates\": false\n}\n",
+    )
+    .unwrap();
+    let there = serde_json::json!({ "version": 1, "seen": { "x": 1 }, "extensions": [], "files": {
+        "settings.json": "{\"editor.fontSize\": 20, \"editor.tabSize\": 2}", "keybindings.json": "[]", "profiles/Aulas/settings.json": "{}" } });
+    std::fs::write(cloud.join(FILE), there.to_string()).unwrap();
+
+    let mut h = harness(&env.folder);
+    h.get_by_label("Gerenciar").simulate_click();
+    h.run_steps(3);
+    h.get_by_label("Sincronizar entre computadores...").simulate_click();
+    h.run_steps(4);
+    assert!(h.query_by_label("Outra pasta...").is_some(), "the box did not open");
+    h.state_mut().sync_join(Place::Folder(cloud.clone()));
+    let start = std::time::Instant::now();
+    while h.query_by_label("Usar as do outro").is_none() {
+        assert!(start.elapsed().as_secs() < 20, "the choice did not show up");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        h.step();
+    }
+    // The box takes its place in the middle.
+    h.run_steps(3);
+    assert!(!h.state().sync_on() && std::fs::read_to_string(user.join("settings.json")).unwrap().contains("15"));
+    h.get_by_label("Usar as do outro").simulate_click();
+    run_until(&mut h, "the settings to arrive", |wb| wb.sync_on() && wb.settings.get("editor.fontSize") == 20);
+    h.run_steps(3);
+    assert_eq!(h.state().settings.get("editor.tabSize"), 2);
+    let text = std::fs::read_to_string(user.join("settings.json")).unwrap();
+    assert!(text.contains("// meu") && user.join("profiles").join("Aulas").is_dir(), "{text}");
+    assert!((h.state().font_size - 20.0).abs() < 0.1, "the editor did not take the new size");
+
+    // A change made here goes by itself.
+    h.state_mut().settings.set_user("editor.wordWrap", "on".into()).unwrap();
+    run_until(&mut h, "the change to go", |_| std::fs::read_to_string(cloud.join(FILE)).is_ok_and(|t| t.contains("editor.wordWrap")));
+    h.run_steps(3);
+    h.get_by_label("Desligar").simulate_click();
+    h.run_steps(4);
+    assert!(!h.state().sync_on() && cloud.join(FILE).exists());
+    assert_eq!(h.state().settings.get("editor.fontSize"), 20);
+}
+
+/// A window that starts with the sync on takes what came while it was closed, but not over a file
+/// being edited.
+#[test]
+fn a_file_being_edited_holds_the_sync() {
+    use rustide_sync::{Parts, Place, State, FILE};
+    let env = setup("sincronia-edita");
+    let user = env.profile.join("User");
+    let cloud = env.folder.join("nuvem");
+    std::fs::create_dir_all(&cloud).unwrap();
+    State::new(Place::Folder(cloud.clone()), Parts::default()).save(&env.profile.join("sync")).unwrap();
+    let mut h = harness(&env.folder);
+    let file = user.join("settings.json");
+    h.state_mut().open_path(&file, None, false);
+    h.run_steps(2);
+    let id = h.state().active_doc_id().unwrap();
+    h.state_mut().docs.get_mut(&id).unwrap().ed.replace_ranges(vec![(0, 0, " ".into())]);
+    let wait = std::time::Instant::now();
+    while wait.elapsed() < std::time::Duration::from_secs(5) {
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert!(!cloud.join(FILE).exists(), "it ran with a file being edited");
+    h.state_mut().save_doc(id, false);
+    run_until(&mut h, "the first round", |_| cloud.join(FILE).exists());
+}

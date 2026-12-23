@@ -1,0 +1,12 @@
+[package]
+name = "rustide-sync"
+description = "Keeps the settings, shortcuts, snippets, profiles and extensions of a person's computers equal, through a folder or a private Git repository of theirs."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+rustide-config.workspace = true
+rustide-files.workspace = true
+rustide-rpc.workspace = true
+serde_json.workspace = true

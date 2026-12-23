@@ -89,14 +89,19 @@ impl Workbench {
             self.notify(Severity::Error, &crate::tf!("Não deu para trocar de perfil: {e}", "Couldn't switch profile: {e}"));
             return;
         }
+        self.reload_profile();
+        let name = name.unwrap_or(crate::i18n::t("Padrão"));
+        self.status(&crate::tf!("Perfil: {name}", "Profile: {name}"));
+    }
+
+    /// Reads the files of the profile in use again.
+    pub fn reload_profile(&mut self) {
         self.settings.user_file = paths::user_settings_file();
         self.settings.reload();
         self.keybindings = super::load_keybindings(&self.extensions);
         self.snippet_cache.clear();
         self.fonts_loaded = false;
         self.pending_settings_apply = true;
-        let name = name.unwrap_or(crate::i18n::t("Padrão"));
-        self.status(&crate::tf!("Perfil: {name}", "Profile: {name}"));
     }
 
     /// The list of profiles; `cmd` runs with the name of the one chosen.

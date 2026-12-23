@@ -46,6 +46,7 @@ pub mod sidebar;
 pub mod snippets;
 pub mod ssh;
 pub mod style;
+pub mod sync;
 pub mod testing;
 #[cfg(test)]
 mod ui_tests;
@@ -321,6 +322,7 @@ pub struct Workbench {
     pub wsl_rx: Option<std::sync::mpsc::Receiver<wsl::Found>>,
     pub ssh: ssh::Remote,
     pub containers: containers::Containers,
+    pub sync: sync::Sync,
     pub problems: BTreeMap<PathBuf, Vec<rustide_lsp::Diagnostic>>,
     /// Open sections of the Extensions view: installed, popular, search results.
     pub ext_sections: [bool; 3],
@@ -485,6 +487,7 @@ impl Workbench {
             wsl_rx: None,
             ssh: ssh::Remote::start(ctx),
             containers: Default::default(),
+            sync: Default::default(),
             problems: BTreeMap::new(),
             ext_sections: [true; 3],
             history_open: true,
@@ -554,6 +557,10 @@ impl Workbench {
             self.panel_height = 170.0;
             self.actions.push(Action::Run("workbench.action.debug.start".into(), None));
             self.shot_wait_debug = Some(Instant::now());
+            return;
+        }
+        if scene.starts_with("sincronizar") {
+            self.sync_scene(scene);
             return;
         }
         if scene == "conteiner" || scene == "conteiner-pergunta" {
@@ -817,6 +824,21 @@ impl Workbench {
         if self.notifications.len() > 50 {
             let old = self.notifications.remove(0);
             self.answer_message(old.reply, None);
+        }
+    }
+
+    /// Shows what the disk has now in an open file without changes of its own.
+    pub fn reload_from_disk(&mut self, p: &Path) {
+        let Some(d) = self.find_doc_by_path(p).and_then(|id| self.docs.get_mut(&id)) else { return };
+        let disk = document::mtime(p);
+        if !d.is_dirty() && disk != d.disk_mtime {
+            if let Ok((text, _)) = rustide_files::read_text(p) {
+                if text.replace("\r\n", "\n") != d.ed.model.text() {
+                    d.ed.set_text(&text);
+                    d.ed.model.mark_saved();
+                }
+            }
+            d.disk_mtime = disk;
         }
     }
 
@@ -1760,19 +1782,7 @@ impl Workbench {
             }
             for c in &changes {
                 if let Change::Changed(p) = c {
-                    if let Some(id) = self.find_doc_by_path(p) {
-                        let d = self.docs.get_mut(&id).unwrap();
-                        let disk = document::mtime(p);
-                        if !d.is_dirty() && disk != d.disk_mtime {
-                            if let Ok((text, _)) = rustide_files::read_text(p) {
-                                if text.replace("\r\n", "\n") != d.ed.model.text() {
-                                    d.ed.set_text(&text);
-                                    d.ed.model.mark_saved();
-                                }
-                            }
-                            d.disk_mtime = disk;
-                        }
-                    }
+                    self.reload_from_disk(p);
                 }
             }
             self.scm.request_refresh();
@@ -1800,6 +1810,7 @@ impl Workbench {
         self.wsl_tick();
         self.ssh_tick(ctx);
         self.container_tick();
+        self.sync_tick();
         self.run_tick(ctx);
         self.testing_tick(ctx);
         self.ext_more_tick(ctx);
@@ -2002,6 +2013,7 @@ impl eframe::App for Workbench {
         chrome::dialogs(self, ctx);
         ssh::show(self, ctx);
         containers::show(self, ctx);
+        sync::show(self, ctx);
         chrome::notifications(self, ctx);
         if self.custom_frame {
             chrome::window_edges(self, ctx);

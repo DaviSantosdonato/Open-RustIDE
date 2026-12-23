@@ -1062,3 +1062,48 @@ esse contêiner não existe mais	that container no longer exists
 o contêiner está parado	the container is stopped
 o Docker está desligado	Docker isn't running
 Programa dos contêineres. Vazio: o Docker do sistema ou, sem ele, o Podman.	Program for containers. Empty: the system's Docker or, without it, Podman.
+O Git não foi encontrado neste computador. Instale o Git ou use uma pasta.	Git wasn't found on this computer. Install Git or use a folder.
+Este repositório é público: qualquer pessoa leria as suas configurações. Deixe ele privado ou escolha outro.	This repository is public: anyone could read your settings. Make it private or choose another one.
+Outro computador usa uma versão mais nova do Open RustIDE. Atualize este para continuar.	Another computer uses a newer version of Open RustIDE. Update this one to go on.
+As mesmas opções mudaram neste computador e em outro.	The same options changed on this computer and on another one.
+agora há pouco	just now
+Sincronização desligada. Nada foi apagado.	Sync turned off. Nothing was deleted.
+Ainda não há cópias: elas são feitas quando chega uma mudança de outro computador.	There are no copies yet: they are made when a change arrives from another computer.
+O endereço tem uma senha ou chave dentro. Use o endereço sem ela: o Git deste computador cuida da entrada.	The address has a password or key in it. Use the address without it: this computer's Git takes care of signing in.
+Este endereço não serve. Exemplo: https://github.com/voce/open-rustide-config.git	This address doesn't work. Example: https://github.com/you/open-rustide-config.git
+Sincronização	Sync
+Escolher	Choose
+Ver	View
+Sincronização ligada	Sync is on
+Configurações sincronizadas	Settings synced
+As mesmas opções mudaram nos dois lados	The same options changed on both sides
+O resto é juntado sozinho. Nada muda antes de você escolher; o que for trocado aqui fica em uma cópia.	Everything else is joined by itself. Nothing changes before you choose; what is replaced here is kept in a copy.
+O outro	The other one
+Sincronizando...	Syncing...
+No outro computador, abra esta mesma tela e escolha o mesmo lugar.	On the other computer, open this same screen and choose the same place.
+Sincronizar entre os seus computadores	Sync between your computers
+O editor guarda as suas escolhas em um lugar seu, e cada computador que usar o mesmo lugar fica igual. Nada passa por servidores do Open RustIDE.	The editor keeps your choices in a place of your own, and every computer that uses the same place becomes equal. Nothing goes through Open RustIDE servers.
+O que vai	What goes
+Atalhos	Shortcuts
+Snippets	Snippets
+Perfis	Profiles
+Ficam só neste computador: chaves da IA, senhas, caminhos de programas e o zoom. Extensões que faltarem são baixadas do registro e instaladas.	These stay on this computer only: AI keys, passwords, program paths and the zoom. Missing extensions are downloaded from the registry and installed.
+Onde guardar	Where to keep it
+Outra pasta...	Another folder...
+que apareça nos dois computadores	that shows up on both computers
+Ou um repositório privado do Git:	Or a private Git repository:
+Usar	Use
+Endereço do repositório	Repository address
+Criar um repositório privado no GitHub	Create a private repository on GitHub
+Usar as do outro	Use the other's
+Usar as deste computador	Use this computer's
+Sincronizar agora	Sync now
+Desligar	Turn off
+Pasta que aparece nos dois computadores	Folder that shows up on both computers
+Sincronizar entre computadores...	Sync between computers...
+Sincronização: ligar entre computadores...	Sync: Turn On Between Computers...
+Sincronização: sincronizar agora	Sync: Sync Now
+Sincronização: configurar...	Sync: Configure...
+Sincronização: desligar	Sync: Turn Off
+Sincronização: mostrar as cópias de antes de cada mudança	Sync: Show the Copies From Before Each Change
+Configurações que ficam só neste computador quando a sincronização está ligada, pelo nome. Com - na frente, uma que ficaria aqui vai também.	Settings that stay on this computer only when sync is on, by name. With - in front, one that would stay here goes too.

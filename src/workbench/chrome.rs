@@ -466,6 +466,9 @@ pub fn activity_bar(wb: &mut Workbench, ctx: &egui::Context) {
                     run(wb, ui, crate::i18n::t("Atalhos de teclado"), "workbench.action.openGlobalKeybindings");
                     ui.separator();
                     run(wb, ui, crate::i18n::t("Temas"), "workbench.action.selectTheme");
+                    ui.separator();
+                    let sync = if wb.sync_on() { "Sincronização ligada" } else { "Sincronizar entre computadores..." };
+                    run(wb, ui, crate::i18n::t(sync), "workbench.userDataSync.actions.configure");
                 });
             });
             let esc = ctx.input(|i| i.key_pressed(egui::Key::Escape));

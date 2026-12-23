@@ -45,11 +45,15 @@ pub fn settings_editor(wb: &mut Workbench, ui: &mut egui::Ui, rect: Rect) {
         ui.painter().rect_filled(r, style::RADIUS_SMALL, pal.list_inactive);
         ui.painter().galley(r.center() - g.size() / 2.0, g, pal.fg);
         resp.on_hover_text(wb.settings.user_file.display().to_string());
-        // Over the editor, the button is in the title of the box.
-        if wb.modal.tab.is_some() {
-            return;
-        }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let sync = crate::i18n::t(if wb.sync_on() { "Sincronização ligada" } else { "Sincronizar entre computadores..." });
+            if style::button(ui, sync, false, None).clicked() {
+                wb.actions.push(Action::Run("workbench.userDataSync.actions.configure".into(), None));
+            }
+            // Over the editor, the button is in the title of the box.
+            if wb.modal.tab.is_some() {
+                return;
+            }
             let tip = crate::i18n::t("Abrir como JSON");
             let (b, resp) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::click());
             let resp = resp.on_hover_text(tip).named(tip);

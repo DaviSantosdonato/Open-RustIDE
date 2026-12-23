@@ -312,6 +312,12 @@ impl Workbench {
             }
             return;
         }
+        if super::sync::is_answer(reply.as_ref()) {
+            if picked.is_some() {
+                self.sync_command(super::sync::OPEN);
+            }
+            return;
+        }
         if let (Some(id), Some(h)) = (reply, self.ext_host.as_ref().filter(|h| h.alive)) {
             h.reply(&id, json!(picked));
         }
