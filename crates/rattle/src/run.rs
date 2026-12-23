@@ -50,20 +50,22 @@ pub fn bazel(c: &Crate, args: &[String], limit: Duration, mut tick: impl FnMut(D
     let done = |end: End, text: String| Output { end, text, took: start.elapsed(), command: shown.clone() };
 
     let mut cmd = if cfg!(windows) {
-        let mut cmd = Command::new("wsl");
+        let Some(distro) = crate::distro(&c.root) else {
+            return done(End::NoTool("no Linux in WSL (install one with `wsl --install -d Ubuntu`)".into()), String::new());
+        };
+        // `wsl --cd` takes a folder of Windows too. A folder inside WSL goes by its own name there.
+        let at = rustide_rpc::wsl::place(&c.root).map_or_else(|| c.root.to_string_lossy().into_owned(), |p| p.path);
         // Killing `wsl` may leave Bazel running inside, so the limit also holds there.
-        cmd.env("WSL_UTF8", "1").args(["timeout", "-s", "INT", &limit.as_secs().max(1).to_string(), "bazel"]);
-        cmd
+        let limit = limit.as_secs().max(1).to_string();
+        rustide_rpc::wsl::wsl(&rustide_rpc::wsl::args(&distro, &at, true, &[], &["timeout", "-s", "INT", &limit, "bazel"]))
     } else {
         Command::new("bazel")
     };
     // Its input must not be ours: under MCP, that is where the client's messages come from.
-    cmd.args(args).current_dir(&c.root).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    if !cfg!(windows) {
+        cmd.current_dir(&c.root);
     }
+    cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => return done(End::NoTool(e.to_string()), String::new()),
@@ -95,6 +97,8 @@ pub fn bazel(c: &Crate, args: &[String], limit: Duration, mut tick: impl FnMut(D
     text.push_str(&out.recv_timeout(wait).unwrap_or_default());
     let end = match end {
         End::Exit(124) if cfg!(windows) => End::TimedOut,
+        // The shell there does not say what it looked for.
+        End::Exit(127) if cfg!(windows) => End::NoTool(format!("bazel: not found in {}", crate::distro(&c.root).unwrap_or_default())),
         End::Exit(code) if code != 0 && is_missing(code, &text) => End::NoTool(text.trim().to_string()),
         e => e,
     };
@@ -152,6 +156,16 @@ mod tests {
             assert!(trial(&c, Some(bad)).is_err(), "{bad}");
         }
         assert!(build(&Crate { pkg: "a b".into(), ..c }).is_err());
+    }
+
+    /// The Linux that answers is a real one, and saying that Bazel isn't there is not a refusal.
+    #[test]
+    #[ignore = "needs WSL with a Linux without Bazel"]
+    fn wsl_without_bazel() {
+        let root = std::env::temp_dir();
+        let c = Crate { root, pkg: "a".into(), name: "n".into(), binary: false, rule: String::new() };
+        let out = bazel(&c, &build(&c).unwrap(), Duration::from_secs(60), |_| true);
+        assert!(matches!(&out.end, End::NoTool(e) if e.starts_with("bazel: not found in ") && !e.contains("docker")), "{out:?}");
     }
 
     #[test]

@@ -82,6 +82,13 @@ pub fn distros() -> Vec<String> {
     }
 }
 
+/// The distribution for tools that only run on Linux: the default one, or the first after it when
+/// the default is one of Docker, which has nothing to work with. Asked once.
+pub fn main() -> Option<String> {
+    static MAIN: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    MAIN.get_or_init(|| distros().into_iter().next()).clone()
+}
+
 fn names(out: &str) -> Vec<String> {
     let out = out.replace('\0', "");
     out.lines().map(|l| l.trim().trim_start_matches('\u{feff}')).filter(|l| !l.is_empty() && !l.starts_with("docker-desktop")).map(String::from).collect()

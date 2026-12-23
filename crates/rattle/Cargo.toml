@@ -9,3 +9,4 @@ license.workspace = true
 serde_json.workspace = true
 regex.workspace = true
 walkdir.workspace = true
+rustide-rpc.workspace = true

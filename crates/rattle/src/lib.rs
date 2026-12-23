@@ -168,13 +168,21 @@ fn find_rule(build: &str) -> Option<(String, bool, String)> {
     None
 }
 
+/// The Linux of a module on Windows: where it is, or the main one of WSL.
+pub(crate) fn distro(root: &Path) -> Option<String> {
+    rustide_rpc::wsl::place(root).map(|p| p.host.name().to_string()).or_else(rustide_rpc::wsl::main)
+}
+
 /// The terminal line that builds and proves the crate of `file` (and runs it, for a binary).
 pub fn command(file: &Path, windows: bool) -> Option<String> {
     let c = crate_at(file)?;
     let verb = if c.binary { "run" } else { "build" };
     let bazel = format!("bazel {verb} {}", c.safe_target().ok()?);
     let root = c.root.to_string_lossy();
-    Some(if windows { format!("cd \"{root}\"; wsl {bazel}") } else { format!("cd \"{root}\" && {bazel}") })
+    // As a login, which is what puts the person's own programs on the PATH.
+    let distro = if windows { distro(&c.root) } else { None };
+    let distro = distro.filter(|d| is_plain(d)).map(|d| format!("-d {d} ")).unwrap_or_default();
+    Some(if windows { format!("cd \"{root}\"; wsl {distro}sh -lc \"{bazel}\"") } else { format!("cd \"{root}\" && {bazel}") })
 }
 
 /// One finding of the Rattle compiler, as it prints them (the same shape as rustc):
@@ -294,7 +302,8 @@ pub(crate) mod tests {
         let main = dir.join("apps/hello/src/main.rt");
         let c = command(&main, false).unwrap();
         assert!(c.ends_with("&& bazel run //apps/hello:hello"), "{c}");
-        assert!(command(&main, true).unwrap().contains("; wsl bazel run //apps/hello:hello"));
+        let w = command(&main, true).unwrap();
+        assert!(w.contains("; wsl ") && w.ends_with("sh -lc \"bazel run //apps/hello:hello\"") && !w.contains("docker-desktop"), "{w}");
         assert_eq!(crate_at(&dir.join("apps/hello")).unwrap().pkg, "apps/hello");
         assert_eq!(crates_below(&dir).len(), 1);
         std::fs::write(dir.join("apps/hello/BUILD.bazel"), "rattle_library(name = \"lib\", deps = [])\n").unwrap();
