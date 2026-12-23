@@ -72,6 +72,14 @@ fn user() -> PathBuf {
     paths::user_data_dir().join("User")
 }
 
+/// Whether a file is one of the person's settings. A folder can go by more than one name (a link,
+/// a short name on Windows).
+fn is_own(p: &Path) -> bool {
+    let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.into());
+    let user = user();
+    p.starts_with(&user) || real(p).starts_with(real(&user))
+}
+
 /// Changes when a file of the profiles does.
 fn fingerprint(ids: &Ids) -> u64 {
     use std::hash::{Hash, Hasher};
@@ -224,8 +232,7 @@ impl Workbench {
 
     /// A file of the person's settings is open with changes not saved.
     fn sync_editing(&self) -> bool {
-        let user = user();
-        self.docs.values().any(|d| d.is_dirty() && d.path.as_ref().is_some_and(|p| p.starts_with(&user)))
+        self.docs.values().any(|d| d.is_dirty() && d.path.as_deref().is_some_and(is_own))
     }
 
     fn sync_run(&mut self, asked: bool, side: Option<Side>) {
@@ -368,8 +375,7 @@ impl Workbench {
     /// The files of the profiles changed on disk.
     fn sync_reload(&mut self) {
         self.reload_profile();
-        let user = user();
-        let open: Vec<PathBuf> = self.docs.values().filter_map(|d| d.path.clone()).filter(|p| p.starts_with(&user) && p.exists()).collect();
+        let open: Vec<PathBuf> = self.docs.values().filter_map(|d| d.path.clone()).filter(|p| is_own(p) && p.exists()).collect();
         open.iter().for_each(|p| self.reload_from_disk(p));
     }
 
