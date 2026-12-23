@@ -2,6 +2,7 @@
 
 ## v0.4
 
+- **Ferramentas nos contêineres (`features`):** o editor instala o que o `devcontainer.json` pede, e **Contêineres: pôr uma ferramenta no contêiner...** acrescenta outras por uma lista. Se uma pedir mais acesso ao computador, ele pergunta antes. Veja `docs/CONTEINERES.md`.
 - **Sincronizar entre computadores:** na engrenagem, **Sincronizar entre computadores...**. Leva configurações, atalhos, snippets, perfis e extensões por uma pasta da nuvem ou um repositório privado do Git seu. Junta o que mudou em cada lado, pergunta quando a mesma opção mudou nos dois e guarda uma cópia antes de trocar. Chaves, senhas e caminhos de programas ficam no computador. Testado com computadores simulados; falta testar com serviços de nuvem de verdade. Veja `docs/SINCRONIZACAO.md`.
 - Mudar uma opção pela tela de configurações agora mantém os comentários do `settings.json`.
 - **Projetos em contêineres (Docker):** **Arquivo > Abrir pasta em um contêiner...**, ou o botão no canto da barra de baixo. Usa o `devcontainer.json` do projeto (imagem, Dockerfile ou Compose) ou cria um com a imagem que você escolher, e mostra o que vai rodar antes de começar. O terminal, as tarefas, os testes, os servidores de linguagem e os comandos da IA rodam lá dentro. Também abre a pasta de um contêiner que já está rodando. `features` ainda não é lido. Veja `docs/CONTEINERES.md`.

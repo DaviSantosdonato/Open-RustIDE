@@ -1107,3 +1107,12 @@ Sincronização: configurar...	Sync: Configure...
 Sincronização: desligar	Sync: Turn Off
 Sincronização: mostrar as cópias de antes de cada mudança	Sync: Show the Copies From Before Each Change
 Configurações que ficam só neste computador quando a sincronização está ligada, pelo nome. Com - na frente, uma que ficaria aqui vai também.	Settings that stay on this computer only when sync is on, by name. With - in front, one that would stay here goes too.
+Contêineres: pôr uma ferramenta no contêiner...	Containers: Add a Tool to the Container...
+Pôr uma ferramenta no contêiner...	Add a Tool to the Container...
+Escolha uma ferramenta para pôr no contêiner	Choose a tool to add to the container
+Ferramentas que são instaladas nele, por programas que rodam dentro dele como administrador:	Tools installed in it, by programs that run inside it as administrator:
+Salve o devcontainer.json antes de pôr uma ferramenta.	Save devcontainer.json before adding a tool.
+Não deu para mudar o devcontainer.json. Confira se ele tem algum erro.	Couldn't change devcontainer.json. Check whether it has an error.
+Dar mais acesso a este computador?	Give more access to this computer?
+As ferramentas pedidas no devcontainer.json querem que o contêiner tenha:	The tools asked for in devcontainer.json want the container to have:
+Com isso, um programa de dentro do contêiner pode alcançar mais do que a pasta do projeto. Só permita se você confia nelas.	With this, a program inside the container can reach more than the project folder. Only allow it if you trust them.

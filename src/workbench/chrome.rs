@@ -783,6 +783,8 @@ pub fn dialogs(wb: &mut Workbench, ctx: &egui::Context) {
                         crate::i18n::t("Abrir no contêiner")
                     } else if action == "_container.rebuild" {
                         crate::i18n::t("Refazer o contêiner")
+                    } else if action == "_container.allow" {
+                        crate::i18n::t("Permitir")
                     } else if action.starts_with("_update") {
                         crate::i18n::t("Atualizar")
                     } else {

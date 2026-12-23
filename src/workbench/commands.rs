@@ -100,6 +100,7 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("remote-containers.reopenLocally", "Contêineres: reabrir a pasta neste computador"),
     ("remote-containers.rebuildContainer", "Contêineres: refazer o contêiner"),
     ("remote-containers.attachToRunningContainer", "Contêineres: abrir a pasta de um contêiner que está rodando..."),
+    ("remote-containers.configureContainerFeatures", "Contêineres: pôr uma ferramenta no contêiner..."),
     ("remote-containers.openDevContainerFile", "Contêineres: abrir o devcontainer.json"),
     ("workbench.userDataSync.actions.turnOn", "Sincronização: ligar entre computadores..."),
     ("workbench.userDataSync.actions.syncNow", "Sincronização: sincronizar agora"),

@@ -1,6 +1,7 @@
 //! What a `devcontainer.json` asks for (<https://containers.dev/implementors/json_reference>),
 //! with its variables already changed by their values.
 
+use crate::features::{self, Feature};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -23,6 +24,13 @@ impl Cmd {
         match self {
             Cmd::Line(l) => l.clone(),
             Cmd::Words(w) => w.join(" "),
+        }
+    }
+
+    pub fn json(&self) -> Value {
+        match self {
+            Cmd::Line(l) => l.clone().into(),
+            Cmd::Words(w) => w.clone().into(),
         }
     }
 }
@@ -49,6 +57,11 @@ pub struct Plan {
     pub create: Vec<Cmd>,
     pub start: Vec<Cmd>,
     pub stop: bool,
+    /// Tools to install in it, and which go first.
+    pub features: Vec<Feature>,
+    pub order: Vec<String>,
+    /// The access that they ask for and the person already agreed to.
+    pub allowed: Vec<String>,
     /// What is asked for and not done here.
     pub ignored: Vec<String>,
 }
@@ -78,7 +91,7 @@ fn base(p: &str) -> &str {
 }
 
 /// Changes the variables of a text. `there` is empty while the place in the container is not known.
-fn expand(s: &str, folder: &str, there: &str, id: &str) -> String {
+pub(crate) fn expand(s: &str, folder: &str, there: &str, id: &str) -> String {
     let mut out = String::new();
     let mut rest = s;
     while let Some(i) = rest.find("${") {
@@ -116,7 +129,7 @@ fn walk(v: &mut Value, f: &impl Fn(&str) -> String) {
 }
 
 /// A text, a number or a list of them, as texts.
-fn texts(v: &Value) -> Vec<String> {
+pub(crate) fn texts(v: &Value) -> Vec<String> {
     match v {
         Value::Array(a) => a.iter().flat_map(texts).collect(),
         Value::String(s) => vec![s.clone()],
@@ -129,7 +142,7 @@ fn pairs(v: &Value) -> Vec<(String, String)> {
     v.as_object().into_iter().flatten().filter_map(|(k, v)| Some((k.clone(), texts(v).into_iter().next()?))).collect()
 }
 
-fn commands(v: &Value) -> Vec<Cmd> {
+pub(crate) fn commands(v: &Value) -> Vec<Cmd> {
     match v {
         Value::String(s) if !s.trim().is_empty() => vec![Cmd::Line(s.clone())],
         Value::Array(a) if !a.is_empty() => vec![Cmd::Words(texts(v))],
@@ -149,7 +162,7 @@ fn field(k: &str, v: &str) -> String {
     }
 }
 
-fn mount(v: &Value) -> Option<String> {
+pub(crate) fn mount(v: &Value) -> Option<String> {
     match v {
         Value::String(s) => Some(s.clone()),
         Value::Object(m) => Some(
@@ -210,6 +223,11 @@ pub fn plan(folder: &Path, file: &Path, text: &str) -> Result<Plan, String> {
     } else {
         Source::Image(text_of("image").ok_or("image?")?)
     };
+    let features = features::wanted(&v["features"]);
+    read_too.extend(features::own_files(&features, dir));
+    if !features.is_empty() {
+        read_too.extend(std::fs::read(dir.join("devcontainer-lock.json")).unwrap_or_default());
+    }
     let compose = matches!(source, Source::Compose { .. });
 
     let mut args: Vec<String> = Vec::new();
@@ -257,7 +275,7 @@ pub fn plan(folder: &Path, file: &Path, text: &str) -> Result<Plan, String> {
     }
 
     let all = |keys: &[&str]| keys.iter().flat_map(|k| commands(&v[*k])).collect::<Vec<_>>();
-    let mut ignored: Vec<String> = ["features", "initializeCommand"]
+    let mut ignored: Vec<String> = ["initializeCommand"]
         .into_iter()
         .filter(|k| match &v[*k] {
             Value::Null => false,
@@ -291,6 +309,9 @@ pub fn plan(folder: &Path, file: &Path, text: &str) -> Result<Plan, String> {
         create: all(&["onCreateCommand", "updateContentCommand", "postCreateCommand"]),
         start: all(&["postStartCommand", "postAttachCommand"]),
         stop: v["shutdownAction"] != "none",
+        features,
+        order: texts(&v["overrideFeatureInstallOrder"]),
+        allowed: Vec::new(),
         ignored,
     })
 }
@@ -345,7 +366,8 @@ mod tests {
         assert_eq!(p.reach, ["type=bind,\"source=/ana/loja nova/a,b\",target=/dados", "--privileged"].map(String::from));
         assert_eq!(p.env, [("PATH", "${containerEnv:PATH}:/x"), ("D", "padrão")].map(|(a, b)| (a.to_string(), b.to_string())));
         assert_eq!(p.create.iter().map(Cmd::text).collect::<Vec<_>>(), ["echo loja nova", "pip install x", "true"]);
-        assert_eq!(p.ignored, ["features", "initializeCommand"]);
+        assert_eq!(p.ignored, ["initializeCommand"]);
+        assert_eq!((p.features.len(), p.features[0].id.as_str()), (1, "ghcr.io/x/y:1"));
         assert!(p.stop && !p.own_command);
     }
 

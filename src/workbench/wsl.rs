@@ -44,6 +44,7 @@ impl Workbench {
                     add("Novo terminal", "workbench.action.terminal.new");
                     add("Reabrir a pasta neste computador", "remote-containers.reopenLocally");
                     add("Refazer o contêiner", "remote-containers.rebuildContainer");
+                    add("Pôr uma ferramenta no contêiner...", "remote-containers.configureContainerFeatures");
                     add("Abrir o devcontainer.json", "remote-containers.openDevContainerFile");
                 } else if let Some(at) = self.far_place() {
                     add("Novo terminal", "workbench.action.terminal.new");

@@ -3,12 +3,15 @@
 //! ever changed. How programs run inside them is in `rustide_rpc::container`.
 #![forbid(unsafe_code)]
 
+pub mod features;
 mod plan;
 
 pub use plan::{container_name, find, folder_id, plan, read, Cmd, Plan, Source};
 
+use features::Extra;
 use rustide_rpc::container::{self, Access};
 use rustide_rpc::{no_console_window, ssh};
+use serde_json::Value;
 use std::io::{self, BufRead, BufReader};
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -18,6 +21,8 @@ use std::time::Duration;
 
 const FOLDER: &str = "rustide.folder";
 const CONFIG: &str = "rustide.config";
+/// What the features change in how it runs.
+const EXTRA: &str = "rustide.features";
 /// In the container: its commands of creation already ran.
 const DONE: &str = "/tmp/.rustide-criado";
 /// Keeps it alive, and ends at once when asked.
@@ -32,6 +37,10 @@ pub enum Error {
     Stopped,
     /// The folder of the project is not where the configuration says.
     NoFolder(String),
+    /// One of the features could not be brought: its name and why.
+    Feature(String, String),
+    /// The features ask for more access to this computer than the person agreed to.
+    Reach(Vec<String>),
     Said(String),
 }
 
@@ -183,6 +192,126 @@ pub fn made(p: &Plan) -> bool {
     }
 }
 
+/// What an image says of itself.
+fn about(image: &str) -> Result<Value, Error> {
+    let t = ask(&["image", "inspect", "-f", "{{json .Config}}", image])?;
+    serde_json::from_str(&t).map_err(|e| Error::Said(e.to_string()))
+}
+
+/// The same, bringing it first when it is not here.
+fn pulled(image: &str, say: &dyn Fn(&str), stop: &AtomicBool) -> Result<Value, Error> {
+    about(image).or_else(|_| {
+        follow(docker(&["pull", image])?, say, stop)?;
+        about(image)
+    })
+}
+
+fn tag(p: &Plan) -> String {
+    format!("{}:{}-f", container_name(&p.folder), &p.hash[..8])
+}
+
+/// Only what the person agreed to.
+fn agreed(p: &Plan, e: Extra) -> Result<Extra, Error> {
+    if e.reach.iter().all(|r| p.allowed.contains(r)) {
+        Ok(e)
+    } else {
+        Err(Error::Reach(e.reach))
+    }
+}
+
+/// The image of the project with its features: makes it over the one that `base` gives, unless it
+/// is here already. `base` also tells the user of the service, when there is one.
+fn furnished(p: &Plan, say: &dyn Fn(&str), stop: &AtomicBool, base: &dyn Fn() -> Result<(String, Option<String>), Error>) -> Result<Extra, Error> {
+    let tag = tag(p);
+    if let Some(e) = about(&tag).ok().and_then(|v| Extra::read(v["Labels"][EXTRA].as_str()?)) {
+        return agreed(p, e);
+    }
+    let dir = std::env::temp_dir().join(format!("open-rustide-{}-{}", container_name(&p.folder), std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let r = (|| {
+        std::fs::create_dir_all(&dir)?;
+        let here = p.folder.to_string_lossy();
+        let id = folder_id(&p.folder);
+        let ask = features::Ask { list: &p.features, order: &p.order, config: p.file.parent().unwrap_or(&p.folder), here: &here, there: &p.workspace, id: &id };
+        let halted = || stop.load(Ordering::Relaxed);
+        let set = features::prepare(&ask, &dir, say, &halted).map_err(|(id, why)| if halted() { Error::Stopped } else { Error::Feature(id, why) })?;
+        let extra = agreed(p, set.extra.clone())?;
+        let (image, service) = base()?;
+        let v = pulled(&image, say, stop)?;
+        let user = v["User"].as_str().unwrap_or_default().to_string();
+        let person = p.user.clone().or_else(|| plan::label_user(v["Labels"]["devcontainer.metadata"].as_str()?)).or(service).unwrap_or_else(|| user.clone());
+        let file = set.write(&image, &user, &person)?;
+        let mut c = docker(&["build", "-t", &tag, "--label", &format!("{EXTRA}={}", extra.label()), "-f"])?;
+        c.arg(file).arg(&dir);
+        follow(c, say, stop)?;
+        Ok(extra)
+    })();
+    let _ = std::fs::remove_dir_all(&dir);
+    r
+}
+
+/// The line of the shell that starts what the features left to start, and then the rest.
+fn starting(extra: &Extra, then: &str) -> String {
+    extra.entrypoints.iter().map(|e| format!("{e}\n")).collect::<String>() + then
+}
+
+/// What the image runs by itself.
+fn own_line(v: &Value) -> Vec<String> {
+    plan::texts(&v["Entrypoint"]).into_iter().chain(plan::texts(&v["Cmd"])).collect()
+}
+
+/// The file that changes the service of the folder for the one with the features.
+fn compose_extra(p: &Plan, service: &str, say: &dyn Fn(&str), stop: &AtomicBool) -> Result<std::path::PathBuf, Error> {
+    let base = compose(p);
+    let all: Value = serde_json::from_str(&ask(&with(&base, &["config", "--format", "json"]))?).map_err(|e| Error::Said(e.to_string()))?;
+    let own = &all["services"][service];
+    if own.is_null() {
+        return Err(Error::Said(format!("{service}?")));
+    }
+    let image = own["image"].as_str().map_or_else(|| format!("{}-{service}", container_name(&p.folder)), String::from);
+    let extra = furnished(p, say, stop, &|| {
+        if !own["build"].is_null() {
+            follow(docker(&with(&base, &["build", service]))?, say, stop)?;
+        }
+        Ok((image.clone(), own["user"].as_str().map(String::from)))
+    })?;
+    let mut s = extra.service.clone();
+    s.insert("image".into(), tag(p).into());
+    s.insert("pull_policy".into(), "never".into());
+    // Compose reads `$` as a variable; what came from its own file is already written its way.
+    let own_way = |l: Vec<String>| l.into_iter().map(|t| t.replace('$', "$$")).collect::<Vec<_>>();
+    if !extra.entrypoints.is_empty() {
+        let v = about(&tag(p))?;
+        let (first, line) = (plan::texts(&own["entrypoint"]), plan::texts(&own["command"]));
+        let mut cmd = if first.is_empty() { own_way(plan::texts(&v["Entrypoint"])) } else { first.clone() };
+        cmd.extend(if !line.is_empty() || !first.is_empty() { line } else { own_way(plan::texts(&v["Cmd"])) });
+        let script = starting(&extra, if cmd.is_empty() { WAIT } else { "exec \"$@\"" });
+        s.insert("entrypoint".into(), own_way(vec!["/bin/sh".into(), "-c".into(), script, "-".into()]).into());
+        s.insert("command".into(), cmd.into());
+    }
+    let text = |v: &mut Value| {
+        if let Value::Array(a) = v {
+            for x in a.iter_mut().filter_map(|x| x.as_object_mut()).flat_map(|m| m.values_mut()) {
+                if let Value::String(t) = x {
+                    *t = t.replace('$', "$$");
+                }
+            }
+        }
+    };
+    s.get_mut("volumes").map(text);
+    // Volumes with a name have to be told at the top too.
+    let named =
+        extra.service.get("volumes").and_then(|v| v.as_array()).into_iter().flatten().filter(|v| v["type"] == "volume").filter_map(|v| v["source"].as_str());
+    let volumes: serde_json::Map<String, Value> = named.map(|n| (n.to_string(), serde_json::json!({ "name": n }))).collect();
+    let mut out = serde_json::json!({ "services": { service: s } });
+    if !volumes.is_empty() {
+        out["volumes"] = volumes.into();
+    }
+    let file = std::env::temp_dir().join(format!("open-rustide-{}.json", container_name(&p.folder)));
+    std::fs::write(&file, out.to_string())?;
+    Ok(file)
+}
+
 fn create(p: &Plan, name: &str, say: &dyn Fn(&str), stop: &AtomicBool) -> Result<(), Error> {
     let image = match &p.source {
         Source::Image(i) => i.clone(),
@@ -202,14 +331,22 @@ fn create(p: &Plan, name: &str, say: &dyn Fn(&str), stop: &AtomicBool) -> Result
         }
         Source::Compose { .. } => return Ok(()),
     };
+    let (image, extra) = if p.features.is_empty() {
+        (image, Extra::default())
+    } else {
+        let extra = furnished(p, say, stop, &|| Ok((image.clone(), None)))?;
+        (tag(p), extra)
+    };
     let folder = format!("{FOLDER}={}", folder_id(&p.folder));
     let config = format!("{CONFIG}={}", p.hash);
     let mut c = docker(&["run", "-d", "--name", name, "--label", &folder, "--label", &config])?;
-    c.args(&p.args);
-    if p.own_command {
+    c.args(&p.args).args(&extra.args);
+    if !p.own_command {
+        c.args(["--entrypoint", "/bin/sh", &image, "-c", &starting(&extra, WAIT)]);
+    } else if extra.entrypoints.is_empty() {
         c.arg(&image);
     } else {
-        c.args(["--entrypoint", "/bin/sh", &image, "-c", WAIT]);
+        c.args(["--entrypoint", "/bin/sh", &image, "-c", &starting(&extra, "exec \"$@\""), "-"]).args(own_line(&about(&image)?));
     }
     follow(c, say, stop).inspect_err(|_| {
         // Half made, it would fail in the same way next time. The name is only ours.
@@ -222,20 +359,23 @@ fn remove_named(name: &str) -> Result<(), Error> {
     if ask(&["inspect", "-f", &format!("{{{{index .Config.Labels \"{FOLDER}\"}}}}"), name])?.is_empty() {
         return Err(Error::Said(format!("{name}?")));
     }
-    let image = ask(&["inspect", "-f", "{{.Config.Image}}", name])?;
     ask(&["rm", "-f", name])?;
-    // The one built only for it goes too; those of others stay.
-    if image.starts_with(&format!("{name}:")) {
-        let _ = ask(&["rmi", &image]);
-    }
+    remove_images(name);
     Ok(())
+}
+
+/// The images built only for the container of a folder, which have its name. Those of others stay.
+fn remove_images(name: &str) {
+    for tag in ask(&["images", "--format", "{{.Tag}}", name]).unwrap_or_default().lines().filter(|t| *t != "<none>") {
+        let _ = ask(&["rmi", &format!("{name}:{tag}")]);
+    }
 }
 
 /// Deletes the container of the folder, so that the next [`up`] makes another. The folder and the
 /// volumes stay.
 pub fn remove(p: &Plan) -> Result<(), Error> {
     match &p.source {
-        Source::Compose { .. } => ask(&with(&compose(p), &["down"])).map(|_| ()),
+        Source::Compose { .. } => ask(&with(&compose(p), &["down"])).map(|_| remove_images(&container_name(&p.folder))),
         _ => remove_named(&container_name(&p.folder)),
     }
 }
@@ -251,7 +391,10 @@ pub fn up(p: &Plan, say: &dyn Fn(&str), stop: &AtomicBool) -> Result<Up, Error> 
             Ok(Some(ask(&["inspect", "-f", "{{.Name}}", id])?.trim_start_matches('/').to_string()))
         };
         let was = find(&[])?;
-        let mut args = with(&base, &["up", "-d"]);
+        let more = if p.features.is_empty() { None } else { Some(compose_extra(p, service, say, stop)?.to_string_lossy().into_owned()) };
+        let mut args = with(&base, &[]);
+        args.extend(more.iter().flat_map(|f| ["-f", f.as_str()]));
+        args.extend(["up", "-d"]);
         // Without a list, all of them.
         if !services.is_empty() {
             args.extend(services.iter().map(String::as_str).chain([service.as_str()]));
@@ -289,6 +432,9 @@ pub fn up(p: &Plan, say: &dyn Fn(&str), stop: &AtomicBool) -> Result<Up, Error> 
     if run(&format!("cd {}", ssh::quote(&p.workspace)))?.code != 0 {
         return Err(Error::NoFolder(p.workspace.clone()));
     }
+    // What the features run goes before what the project runs.
+    let extra = if p.features.is_empty() { None } else { Extra::read(&ask(&["inspect", "-f", &format!("{{{{index .Config.Labels \"{EXTRA}\"}}}}"), &name])?) };
+    let extra = extra.unwrap_or_default();
     let mut failed = Vec::new();
     let mut each = |list: &[Cmd]| -> Result<bool, Error> {
         for c in list {
@@ -311,13 +457,13 @@ pub fn up(p: &Plan, say: &dyn Fn(&str), stop: &AtomicBool) -> Result<Up, Error> 
     let fresh = run(&format!("test -e {DONE}"))?.code != 0;
     let mut good = true;
     if fresh {
-        good = each(&p.create)?;
+        good = each(&[&extra.create[..], &p.create].concat())?;
         if good {
             run(&format!(": > {DONE}"))?;
         }
     }
     if good && (started || fresh) {
-        each(&p.start)?;
+        each(&[&extra.start[..], &p.start].concat())?;
     }
     Ok(Up { name, workspace: p.workspace.clone(), started, outdated, failed, halt })
 }

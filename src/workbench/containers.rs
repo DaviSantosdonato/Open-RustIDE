@@ -6,7 +6,7 @@ use super::a11y::Named;
 use super::quick_input::PickItem;
 use super::{style, Action, Dialog, Severity, Workbench};
 use eframe::egui::{self, vec2, RichText};
-use rustide_container::{self as dev, Error, Plan, Source, Up};
+use rustide_container::{self as dev, features, Error, Plan, Source, Up};
 use rustide_rpc::container;
 use rustide_rpc::remote::{self, Host};
 use serde_json::{json, Value};
@@ -84,15 +84,32 @@ fn accepted_file() -> PathBuf {
     rustide_config::paths::user_data_dir().join("conteineres.json")
 }
 
+fn answers() -> Value {
+    std::fs::read_to_string(accepted_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).filter(Value::is_object).unwrap_or(json!({}))
+}
+
 /// Whether the person already said yes to this same configuration.
 fn accepted(p: &Plan) -> bool {
-    let v: Value = std::fs::read_to_string(accepted_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-    v[dev::folder_id(&p.folder)] == p.hash.as_str()
+    answers()[dev::folder_id(&p.folder)] == p.hash.as_str()
+}
+
+fn access_key(p: &Plan) -> String {
+    format!("{}:features", dev::folder_id(&p.folder))
+}
+
+/// The access for the features that the person agreed to, with this same configuration.
+fn allowed(p: &Plan) -> Vec<String> {
+    let v = &answers()[access_key(p)];
+    let list = v["reach"].as_array().filter(|_| v["hash"] == p.hash.as_str());
+    list.into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect()
 }
 
 fn accept(p: &Plan) {
-    let mut v: Value = std::fs::read_to_string(accepted_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).filter(Value::is_object).unwrap_or(json!({}));
+    let mut v = answers();
     v[dev::folder_id(&p.folder)] = json!(p.hash);
+    if !p.allowed.is_empty() {
+        v[access_key(p)] = json!({ "hash": p.hash, "reach": p.allowed });
+    }
     let _ = std::fs::write(accepted_file(), v.to_string());
 }
 
@@ -115,6 +132,10 @@ fn summary(p: &Plan) -> String {
     let list = |title: &str, items: Vec<String>| {
         (!items.is_empty()).then(|| format!("{title}\n{}", items.iter().map(|i| format!("  {i}")).collect::<Vec<_>>().join("\n")))
     };
+    t.extend(list(
+        crate::i18n::t("Ferramentas que são instaladas nele, por programas que rodam dentro dele como administrador:"),
+        p.features.iter().map(|f| f.id.clone()).collect(),
+    ));
     t.extend(list(crate::i18n::t("Comandos que rodam dentro dele:"), p.create.iter().chain(&p.start).map(|c| c.text()).collect()));
     t.extend(list(crate::i18n::t("Acesso a mais neste computador:"), p.reach.clone()));
     t.extend(list(crate::i18n::t("Pedidos do arquivo que o editor não faz:"), p.ignored.clone()));
@@ -175,6 +196,24 @@ impl Workbench {
                 }
                 None => self.status(crate::i18n::t("Esta pasta não tem um devcontainer.json")),
             },
+            "remote-containers.configureContainerFeatures" => {
+                let Some(folder) = self.folder.clone() else {
+                    self.status(crate::i18n::t("Esta pasta não tem um devcontainer.json"));
+                    return true;
+                };
+                match args.and_then(|a| a.as_str()) {
+                    Some(id) => self.container_add(&folder, id),
+                    None if dev::find(&folder).is_none() => self.container_ask(&folder),
+                    None => {
+                        let item = |(name, id): &(&str, &str)| PickItem {
+                            label: name.to_string(),
+                            detail: id.to_string(),
+                            action: Action::Run("remote-containers.configureContainerFeatures".into(), Some(json!(id))),
+                        };
+                        self.open_picker(crate::i18n::t("Escolha uma ferramenta para pôr no contêiner"), features::KNOWN.iter().map(item).collect());
+                    }
+                }
+            }
             "_container.image" => {
                 let arg = |k: &str| args.and_then(|a| a[k].as_str()).unwrap_or_default().to_string();
                 let folder = PathBuf::from(arg("folder"));
@@ -197,7 +236,7 @@ impl Workbench {
                 self.container_command("remote-containers.reopenInContainer", None);
             }
             START => self.container_start_docker(),
-            "_container.open" | "_container.rebuild" => {
+            "_container.open" | "_container.rebuild" | "_container.allow" => {
                 if let Some(p) = self.containers.asked.take() {
                     accept(&p);
                     self.container_job(Want::Open(Box::new(p), action.ends_with("rebuild")));
@@ -206,6 +245,26 @@ impl Workbench {
             _ => return false,
         }
         true
+    }
+
+    /// Writes a tool in the configuration, and asks to make the container with it.
+    fn container_add(&mut self, folder: &Path, id: &str) {
+        let Some(file) = dev::find(folder) else { return };
+        if self.find_doc_by_path(&file).is_some_and(|d| self.docs[&d].is_dirty()) {
+            self.notify(Severity::Info, crate::i18n::t("Salve o devcontainer.json antes de pôr uma ferramenta."));
+            return;
+        }
+        let text = std::fs::read_to_string(&file).ok().and_then(|t| features::add(&t, id));
+        let Some(text) = text else {
+            self.notify(Severity::Error, crate::i18n::t("Não deu para mudar o devcontainer.json. Confira se ele tem algum erro."));
+            return;
+        };
+        if let Err(e) = std::fs::write(&file, text) {
+            self.notify(Severity::Error, &crate::tf!("Não deu para gravar o devcontainer.json: {e}", "Couldn't write devcontainer.json: {e}"));
+            return;
+        }
+        self.reload_from_disk(&file);
+        self.container_command("remote-containers.rebuildContainer", None);
     }
 
     fn short_name(&self, f: &Path) -> String {
@@ -225,7 +284,10 @@ impl Workbench {
         }
         let file = dev::find(folder)?;
         match dev::read(folder, &file) {
-            Ok(p) => Some(p),
+            Ok(mut p) => {
+                p.allowed = allowed(&p);
+                Some(p)
+            }
             Err(e) => {
                 self.notify(Severity::Error, &crate::tf!("O devcontainer.json tem um erro: {e}", "devcontainer.json has an error: {e}"));
                 self.open_path(&file, None, false);
@@ -336,6 +398,32 @@ impl Workbench {
                     "The container started, but the folder {p} doesn't exist in it. Check \"workspaceFolder\" and the mounted folders in the configuration."
                 ),
             ),
+            Error::Feature(id, why) => self.notify(
+                Severity::Error,
+                &crate::tf!(
+                    "Não deu para trazer a ferramenta \"{id}\" do devcontainer.json: {why}",
+                    "Couldn't get the tool \"{id}\" of devcontainer.json: {why}"
+                ),
+            ),
+            // Known only after they arrive, and nothing of them ran yet.
+            Error::Reach(list) => {
+                let Want::Open(mut p, _) = want else { return };
+                p.allowed = list.clone();
+                self.dialog = Some(Dialog::Confirm {
+                    title: crate::i18n::t("Dar mais acesso a este computador?").into(),
+                    detail: format!(
+                        "{}\n{}\n\n{}",
+                        crate::i18n::t("As ferramentas pedidas no devcontainer.json querem que o contêiner tenha:"),
+                        list.iter().map(|r| format!("  {r}")).collect::<Vec<_>>().join("\n"),
+                        crate::i18n::t(
+                            "Com isso, um programa de dentro do contêiner pode alcançar mais do que a pasta do projeto. Só permita se você confia nelas."
+                        )
+                    ),
+                    action: "_container.allow".into(),
+                    target: p.folder.clone(),
+                });
+                self.containers.asked = Some(*p);
+            }
             Error::Said(t) => self.notify(Severity::Error, &crate::tf!("O contêiner não abriu: {t}", "The container didn't open: {t}")),
         }
     }

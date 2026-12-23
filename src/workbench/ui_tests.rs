@@ -1737,11 +1737,11 @@ impl Drop for Made {
     fn drop(&mut self) {
         let name = rustide_container::container_name(&self.0);
         let docker = |a: &[&str]| std::process::Command::new("docker").args(a).output();
+        let _ = docker(&["compose", "-p", &name, "down", "-t", "1"]);
         let _ = docker(&["rm", "-f", &name]);
         if let Ok(o) = docker(&["images", "-q", &name]) {
             String::from_utf8_lossy(&o.stdout).split_whitespace().for_each(|i| drop(docker(&["rmi", i])));
         }
-        let _ = docker(&["compose", "-p", &name, "down", "-t", "1"]);
         rustide_rpc::container::set_open(None);
     }
 }
@@ -1928,6 +1928,114 @@ fn compose_and_a_running_container() {
     h.state_mut().docs.get_mut(&id).unwrap().ed.set_text("y = 2\n");
     assert!(h.state_mut().save_doc(id, false));
     wait_ssh(&mut h, "the file there", &|_| far("cat /srv/dentro/b.py") == "y = 2\n");
+}
+
+/// A tool from the list goes in the configuration, and is told before anything runs.
+#[test]
+fn a_tool_goes_in_the_container_configuration() {
+    let env = setup("ferramenta");
+    let file = env.folder.join(".devcontainer").join("devcontainer.json");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, "{\n  // meu\n  \"image\": \"python:3.13\"\n}\n").unwrap();
+    let mut h = harness(&env.folder);
+    h.state_mut().actions.push(super::Action::Run("remote-containers.configureContainerFeatures".into(), None));
+    h.run_steps(4);
+    h.get_by_label_contains("GitHub CLI").simulate_click();
+    h.run_steps(4);
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.contains("// meu") && text.contains("ghcr.io/devcontainers/features/github-cli:1"), "{text}");
+    h.get_by_label_contains("ghcr.io/devcontainers/features/github-cli:1");
+    h.get_by_label("Refazer o contêiner");
+}
+
+/// Tools of the project, with one needing another, options, variables, something to start and an
+/// access that is asked for. `RUSTIDE_CONTAINER_FEATURE` adds one from the internet.
+fn with_tools(folder: &std::path::Path) {
+    let put = |name: &str, about: &str, install: &str| {
+        let d = folder.join(".devcontainer").join(name);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("devcontainer-feature.json"), about).unwrap();
+        std::fs::write(d.join("install.sh"), format!("#!/bin/sh\r\nset -e\r\n{install}\r\n")).unwrap();
+    };
+    put(
+        "ola",
+        r#"{"id": "ola", "version": "1.0.0", "dependsOn": {"./base": {}}, "options": {"quem": {"type": "string", "default": "x"}},
+            "containerEnv": {"PATH": "/opt/ola:${PATH}"}, "capAdd": ["SYS_PTRACE"], "entrypoint": "/opt/ola/inicio.sh",
+            "mounts": [{"source": "rustide-teste-${devcontainerId}", "target": "/guardado", "type": "volume"}], "postCreateCommand": "echo da-ferramenta > /tmp/ferramenta"}"#,
+        "test -e /opt/base\nmkdir -p /opt/ola\nprintf '#!/bin/sh\\necho \"ola %s\"\\n' \"$QUEM\" > /opt/ola/ola\nprintf '#!/bin/sh\\necho sim > /tmp/iniciado\\n' > /opt/ola/inicio.sh\nchmod +x /opt/ola/*",
+    );
+    put("base", r#"{"id": "base", "version": "1.0.0"}"#, "echo \"$_REMOTE_USER:$_REMOTE_USER_HOME\" > /opt/base");
+}
+
+fn check_tools(h: &mut Harness<'static, Workbench>) {
+    h.get_by_label("Abrir no contêiner").simulate_click();
+    wait_ssh(h, "the question about the access", &|w| matches!(&w.dialog, Some(super::Dialog::Confirm { action, .. }) if action == "_container.allow"));
+    assert!(rustide_rpc::container::open().is_none());
+    h.run_steps(3);
+    h.get_by_label_contains("--cap-add SYS_PTRACE");
+    h.get_by_label("Permitir").simulate_click();
+    wait_ssh(h, "the container", &|w| w.far_place().is_some());
+    h.state_mut().run_in_terminal("ola; cat /opt/base /tmp/iniciado /tmp/ferramenta; test -d /guardado && echo guardado; command -v gh; echo fim", None);
+    wait_ssh(h, "the terminal", &|w| screens(w).lines().any(|l| l.trim() == "fim"));
+    let s = screens(h.state());
+    for t in ["ola Ana's", "root:/root", "sim", "da-ferramenta", "guardado"] {
+        assert!(s.lines().any(|l| l.trim() == t), "{t}\n{s}");
+    }
+    assert!(std::env::var("RUSTIDE_CONTAINER_FEATURE").is_err() || s.contains("/usr/bin/gh"), "{s}");
+}
+
+fn tools() -> String {
+    let more = std::env::var("RUSTIDE_CONTAINER_FEATURE").map(|f| format!(", \"{f}\": {{}}")).unwrap_or_default();
+    format!("\"features\": {{\"./ola\": {{\"quem\": \"Ana's\"}}{more}}}")
+}
+
+fn drop_volume(folder: &std::path::Path) {
+    let v = format!("rustide-teste-{}", rustide_container::folder_id(folder));
+    let _ = std::process::Command::new("docker").args(["volume", "rm", "-f", &v]).output();
+}
+
+#[test]
+#[ignore = "needs Docker and an image with Python"]
+fn tools_in_a_container() {
+    let config = format!("{{\"image\": \"IMAGEM\", {}}}", tools());
+    let (_env, folder, made) = container_project("conteiner ferramentas", &config);
+    with_tools(&folder);
+    let mut h = harness(&folder);
+    h.state_mut().actions.push(super::Action::Run("remote-containers.reopenInContainer".into(), None));
+    h.run_steps(3);
+    h.get_by_label_contains("./ola");
+    check_tools(&mut h);
+    // Again, nothing is asked.
+    h.state_mut().actions.push(super::Action::Run("remote-containers.reopenLocally".into(), None));
+    h.run_steps(4);
+    h.state_mut().actions.push(super::Action::Run("remote-containers.reopenInContainer".into(), None));
+    wait_ssh(&mut h, "the same container", &|w| w.far_place().is_some());
+    assert!(h.state().dialog.is_none());
+    drop((h, made));
+    drop_volume(&folder);
+}
+
+#[test]
+#[ignore = "needs Docker and an image with Python"]
+fn tools_in_a_compose_service() {
+    let config = format!("{{\"dockerComposeFile\": \"compose.yml\", \"service\": \"app\", \"workspaceFolder\": \"/app\", {}}}", tools());
+    let (_env, folder, made) = container_project("conteiner compose ferramentas", &config);
+    with_tools(&folder);
+    let image = std::env::var("RUSTIDE_CONTAINER_IMAGE").unwrap();
+    let compose = format!(
+        "services:\n  app:\n    image: {image}\n    command: [\"sh\", \"-c\", \"echo $$HOME > /tmp/casa; sleep infinity\"]\n    volumes:\n      - ..:/app\n"
+    );
+    std::fs::write(folder.join(".devcontainer").join("compose.yml"), compose).unwrap();
+    let mut h = harness(&folder);
+    h.state_mut().actions.push(super::Action::Run("remote-containers.reopenInContainer".into(), None));
+    h.run_steps(3);
+    check_tools(&mut h);
+    // The command of the project still runs, with its own variable.
+    h.state_mut().run_in_terminal("cat /tmp/casa; echo acabou", None);
+    wait_ssh(&mut h, "its command", &|w| screens(w).lines().any(|l| l.trim() == "acabou"));
+    assert!(screens(h.state()).lines().any(|l| l.trim() == "/root"));
+    drop((h, made));
+    drop_volume(&folder);
 }
 
 /// Turning the sync on from the gear, with a folder that another computer already uses.
