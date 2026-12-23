@@ -50,7 +50,7 @@ Só `rattle_build` responde `proved`, e só quando o build inteiro passou e a re
 
 ## O que precisa
 
-O Rattle só compila no Linux x86-64. No Windows, o servidor chama o `bazel` da distribuição padrão do WSL. O compilador do Rattle é feito do código-fonte, e isso leva horas na primeira vez: veja o [repositório oficial](https://github.com/anthropics/rattle/blob/main/rattle/README.md).
+O Rattle só compila no Linux x86-64. No Windows, o servidor chama o `bazel` do WSL: o da distribuição em que o projeto está ou, para uma pasta do Windows, o da padrão. Se a padrão for a do Docker, vale a seguinte. O compilador do Rattle é feito do código-fonte. Segundo o projeto, isso leva de 4 a 6 horas em 12 núcleos e pede 32 GB de memória; para usar depois, 16 GB. O WSL recebe metade da memória do computador, a não ser que você mude isso. Veja o [repositório oficial](https://github.com/anthropics/rattle/blob/main/rattle/README.md).
 
 O Bazel executa os arquivos de build do projeto. Use as duas ferramentas que o chamam só em projetos em que você confia; a sua IA pede permissão antes, se estiver configurada para isso.
 
