@@ -24,7 +24,7 @@ const fn local(id: &'static str, name: &'static str, url: &'static str, page: &'
 }
 
 /// In the order the page shows them.
-pub static SERVICES: [Service; 23] = [
+pub static SERVICES: [Service; 24] = [
     cloud("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "https://openrouter.ai/keys", "OPENROUTER_API_KEY"),
     cloud("anthropic", "Claude (Anthropic)", "https://api.anthropic.com/v1", "https://platform.claude.com/settings/keys", "ANTHROPIC_API_KEY"),
     cloud("openai", "GPT (OpenAI)", "https://api.openai.com/v1", "https://platform.openai.com/api-keys", "OPENAI_API_KEY"),
@@ -51,6 +51,8 @@ pub static SERVICES: [Service; 23] = [
     cloud("sambanova", "SambaNova", "https://api.sambanova.ai/v1", "https://cloud.sambanova.ai/apis", "SAMBANOVA_API_KEY"),
     cloud("novita", "Novita", "https://api.novita.ai/openai/v1", "https://novita.ai/settings/key-management", "NOVITA_API_KEY"),
     cloud("vercel", "Vercel AI Gateway", "https://ai-gateway.vercel.sh/v1", "https://vercel.com/ai-gateway", "AI_GATEWAY_API_KEY"),
+    // The project's own.
+    local(crate::open_llms::ID, "Open-LLMs", "http://127.0.0.1:11435/v1", "https://open-world-lab.vercel.app/open-llms.html"),
     local("ollama", "Ollama", "http://localhost:11434/v1", "https://ollama.com/download"),
     local("lmstudio", "LM Studio", "http://localhost:1234/v1", "https://lmstudio.ai/download"),
     cloud("custom", "", "", "", ""),

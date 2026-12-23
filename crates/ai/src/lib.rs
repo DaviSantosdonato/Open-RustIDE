@@ -13,11 +13,12 @@
 mod api;
 mod claude;
 mod codex;
+pub mod open_llms;
 mod process;
 pub mod services;
 mod tools;
 
-pub use api::models;
+pub use api::{models, open_llms_models};
 use serde_json::Value;
 pub use services::{keys, safe_url, service, Key, Service, SERVICES};
 use std::path::{Path, PathBuf};
@@ -108,6 +109,8 @@ pub struct Options {
     pub bare: Option<String>,
     /// For a service: its address, when it is not the usual one.
     pub url: String,
+    /// "Answer in English.", said in that language: small models take it better that way.
+    pub language: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -256,6 +259,8 @@ pub enum Event {
     /// The turn ended.
     Done(Option<Failure>),
     Log(String),
+    /// What it is busy with before the answer, like loading the model. Empty: no longer.
+    Doing(String),
     /// The process ended, with the last lines it wrote to stderr.
     Exited(String),
 }
@@ -388,8 +393,8 @@ impl Agent {
 /// Where the assistant is installed: `configured`, the PATH, or the folders its installers use
 /// (programs opened from the desktop often get a shorter PATH than the terminal's).
 pub fn find(p: Provider, configured: &str) -> Option<PathBuf> {
-    if matches!(p, Provider::Api(_)) {
-        return None;
+    if let Provider::Api(s) = p {
+        return if s.id == open_llms::ID { open_llms::find(configured) } else { None };
     }
     if !configured.trim().is_empty() {
         return rustide_rpc::which(configured.trim());

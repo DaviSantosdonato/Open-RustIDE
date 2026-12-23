@@ -74,6 +74,8 @@ pub struct Chat {
     /// The person took the active file out of the next message.
     pub without_active: bool,
     pub busy: Option<Instant>,
+    /// What a service said it is busy with before answering.
+    pub doing: String,
     pub using: String,
     pub mode: Mode,
     pub prefs: Prefs,
@@ -335,6 +337,7 @@ impl Chat {
                     ended = true;
                 }
                 Event::Log(l) => log.push(l),
+                Event::Doing(d) => self.doing = d,
                 Event::Exited(tail) => {
                     self.agent = None;
                     if self.busy.is_some() {
@@ -363,6 +366,14 @@ impl Chat {
                 self.agent = None;
                 self.push(Entry::Login);
             }
+            Some(Failure::Said(s)) if s == rustide_ai::open_llms::MISSING => {
+                let t = "O Open-LLMs não foi encontrado neste computador. Baixe na página de provedores, ou diga onde ele está em ai.openllms.path.";
+                self.push(Entry::Error(crate::i18n::t(t).into()));
+            }
+            Some(Failure::Said(s)) if s == rustide_ai::open_llms::STUCK => {
+                let t = "O modelo tentou várias vezes e não conseguiu usar as ferramentas. Peça algo menor, ou escolha um modelo maior.";
+                self.push(Entry::Error(crate::i18n::t(t).into()));
+            }
             Some(Failure::Said(s)) => self.push(Entry::Error(s)),
             None => {}
         }
@@ -371,6 +382,7 @@ impl Chat {
     /// The turn is over: nothing is running or waiting any more.
     fn settle(&mut self) {
         self.busy = None;
+        self.doing.clear();
         self.asked.clear();
         for i in 0..self.entries.len() {
             if let Entry::Tool(t) = &mut self.entries[i] {
@@ -603,6 +615,10 @@ impl Workbench {
             self.providers_open(Some(p));
             return;
         }
+        if p.id() == rustide_ai::open_llms::ID && !self.chat.images.is_empty() {
+            self.notify(super::Severity::Warning, crate::i18n::t("O Open-LLMs ainda não vê imagens por aqui. Tire a imagem ou escolha outro provedor."));
+            return;
+        }
         if !self.chat.prefs.trusted.contains(&folder) {
             // Once per folder: its settings may run commands as soon as the assistant starts.
             self.chat.untrusted = Some(text);
@@ -680,6 +696,7 @@ impl Workbench {
             data: dir(),
             bare: None,
             url: self.chat.prefs.urls.get(provider.id()).cloned().unwrap_or_default(),
+            language: if crate::i18n::is_english() { "Answer in English." } else { "Responda em português." }.into(),
         };
         let ctx = self.chat.ctx.clone();
         match Agent::start(&o, move || ctx.request_repaint()) {
@@ -728,6 +745,10 @@ impl Workbench {
             // Another assistant cannot go on with this conversation.
             self.chat.reset();
             self.chat.prefs.provider = p;
+            if p.id() != rustide_ai::open_llms::ID {
+                // A model in memory takes gigabytes: not for a provider no longer in use.
+                std::thread::spawn(rustide_ai::open_llms::stop);
+            }
         } else if let Some(a) = &mut self.chat.agent {
             a.set_model(model.clone());
         }

@@ -29,6 +29,7 @@ pub enum Side {
 const MACHINE: &[&str] = &[
     "ai.claude.path",
     "ai.codex.path",
+    "ai.openllms.path",
     "debug.adapters",
     "dev.containers.dockerPath",
     "extensions.registry.url",

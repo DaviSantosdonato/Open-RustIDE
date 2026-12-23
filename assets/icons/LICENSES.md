@@ -35,6 +35,9 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ## assets/icons/providers: Lobe Icons
 
+`openllms.svg` is the logo of [Open-LLMs](https://github.com/OpenWorld-lab/Open-LLMs), a project of
+the same authors (MIT or Apache-2.0). It does not come from Lobe Icons.
+
 Logos of AI services, unchanged, from Lobe Icons 1.107.0 (@lobehub/icons-static-svg),
 https://github.com/lobehub/lobe-icons
 

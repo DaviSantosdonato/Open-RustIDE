@@ -6,6 +6,7 @@
 //! conversation began, and news go in later messages. Services cache what repeats, and some
 //! refuse reasoning sent back under other instructions.
 
+use crate::open_llms;
 use crate::tools::{self, Job};
 use crate::*;
 use serde_json::json;
@@ -126,11 +127,17 @@ impl Http {
         // No redirects: the key goes to the address the person chose and nowhere else.
         let agent = ureq::AgentBuilder::new()
             .timeout_connect(Duration::from_secs(15))
-            .timeout_read(Duration::from_secs(300))
+            // A model on the processor says nothing while it reads a long message.
+            .timeout_read(Duration::from_secs(if service.id == open_llms::ID { 3600 } else { 300 }))
             .redirects(0)
             .user_agent("open-rustide")
             .build();
         Ok(Http { service, url, key: key.clone(), agent })
+    }
+
+    /// Open-LLMs: text only, on this computer.
+    fn sibling(&self) -> bool {
+        self.service.id == open_llms::ID
     }
 
     fn native(&self) -> bool {
@@ -242,6 +249,24 @@ fn failure(code: u16, body: &str) -> Failure {
 
 /// The models of a service, in its order.
 pub fn models(service: &'static Service, url: &str, key: &Key) -> Result<Vec<Model>, Failure> {
+    Ok(model_list(service.id, &raw_models(service, url, key)?))
+}
+
+/// The catalog of Open-LLMs, starting it when needed.
+pub fn open_llms_models(program: &Path, url: &str) -> Result<Vec<open_llms::Local>, Failure> {
+    let service = service(open_llms::ID).expect("in the list");
+    let url = open_llms_url(program, url)?;
+    Ok(open_llms::catalog(&raw_models(service, &url, &Key::default())?))
+}
+
+fn open_llms_url(program: &Path, url: &str) -> Result<String, Failure> {
+    if !url.trim().is_empty() {
+        return Ok(url.trim().trim_end_matches('/').into());
+    }
+    open_llms::ready(program).map_err(Failure::Said)?.ok_or_else(|| Failure::Said(open_llms::MISSING.into()))
+}
+
+fn raw_models(service: &'static Service, url: &str, key: &Key) -> Result<Value, Failure> {
     let http = Http::new(service, url, key).map_err(Failure::Said)?;
     let get = |path: &str| -> Result<Value, Failure> {
         let r = http.request("GET", path).timeout(Duration::from_secs(30)).call();
@@ -262,7 +287,7 @@ pub fn models(service: &'static Service, url: &str, key: &Key) -> Result<Vec<Mod
     if service.id == "openrouter" {
         get("/key")?;
     }
-    Ok(model_list(service.id, &get(if http.native() { "/models?limit=200" } else { "/models" })?))
+    get(if http.native() { "/models?limit=200" } else { "/models" })
 }
 
 fn model_list(service: &str, v: &Value) -> Vec<Model> {
@@ -333,6 +358,20 @@ struct Reply {
     /// It ran out of room.
     cut: bool,
     done: bool,
+}
+
+impl Reply {
+    /// For a service of text only: takes the calls out of what it wrote.
+    fn split(&mut self, tools: &Value) {
+        let said = std::mem::take(&mut self.text);
+        let known = tools.as_array().is_some_and(|t| !t.is_empty());
+        let calls = if known { open_llms::calls(&said, tools) } else { Vec::new() };
+        let text = open_llms::visible(&said);
+        // Only the JSON of a call, with no marks: nothing to show.
+        self.text = if !calls.is_empty() && text.len() == said.len() { String::new() } else { text.into() };
+        self.calls = calls.into_iter().map(|(name, args)| Call { name, args, ..Default::default() }).collect();
+        self.raw = json!({"said": open_llms::own(&said)});
+    }
 }
 
 /// Reads one piece of OpenAI's stream (or a whole answer). Returns new text.
@@ -537,7 +576,7 @@ fn anthropic_body(model: &str, system: &str, messages: &[Value], tools: &Value) 
     b
 }
 
-fn system_prompt(cwd: &Path) -> String {
+fn system_prompt(cwd: &Path, notes: usize) -> String {
     let inside = rustide_rpc::remote::place(cwd);
     let folder = inside.as_ref().map_or(cwd.display().to_string(), |p| p.path.clone());
     let shell = if let Some(at) = &inside {
@@ -568,7 +607,7 @@ fn system_prompt(cwd: &Path) -> String {
     // The project's own notes for assistants.
     for f in ["AGENTS.md", "CLAUDE.md"] {
         if let Ok(t) = std::fs::read_to_string(cwd.join(f)) {
-            s.push_str(&format!("\n\nThe project's {f}:\n\n{}", clip(&t, 20_000)));
+            s.push_str(&format!("\n\nThe project's {f}:\n\n{}", clip(&t, notes)));
             break;
         }
     }
@@ -595,6 +634,10 @@ struct Talk {
     edits: bool,
     commands: HashSet<String>,
     using: String,
+    /// Of Open-LLMs: the program and the address the person gave, if any.
+    program: PathBuf,
+    address: String,
+    language: String,
 }
 
 impl Talk {
@@ -615,6 +658,9 @@ impl Talk {
             edits: false,
             commands: HashSet::new(),
             using: String::new(),
+            program: o.program.clone(),
+            address: o.url.clone(),
+            language: o.language.clone(),
         };
         if t.bare {
             return t;
@@ -630,7 +676,7 @@ impl Talk {
                 t.file = Some(dir.join(format!("{id}.json")));
             }
             None => {
-                t.system = system_prompt(&t.cwd);
+                t.system = system_prompt(&t.cwd, if t.http.sibling() { open_llms::NOTES } else { 20_000 });
                 t.tools = tools::definitions(&o.cwd).into_iter().map(|(n, d, p)| json!({"name": n, "description": d, "parameters": p})).collect();
                 let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
                 t.file = Some(dir.join(format!("{ms}.json")));
@@ -677,6 +723,10 @@ impl Talk {
         if self.http.key.0.is_empty() && !s.local && s.id != "custom" {
             return Err(Failure::Login);
         }
+        if self.http.sibling() {
+            // It may have been closed since the last message.
+            self.http.url = open_llms_url(&self.program, &self.address)?;
+        }
         if self.using != model {
             (self.say)(Event::Using(model.clone()));
             self.using = model.clone();
@@ -693,6 +743,7 @@ impl Talk {
         };
         let pics: Vec<Value> = images.iter().map(|i| json!({"path": i.path.to_string_lossy(), "media": i.media})).collect();
         self.messages.push(json!({"user": text, "images": pics}));
+        let mut bad = 0;
         for step in 0..STEPS {
             let reply = match self.reply(&model) {
                 Ok(r) => r,
@@ -728,8 +779,12 @@ impl Talk {
                 let text = r.unwrap_or_else(|e| e);
                 results.push(json!({"id": c.id, "name": c.name, "text": text, "failed": failed}));
             }
+            bad = if results.iter().all(|r| r["failed"] == true) { bad + 1 } else { 0 };
             self.messages.push(json!({"results": results}));
             self.save();
+            if self.http.sibling() && bad >= open_llms::TRIES && !self.stopped() {
+                return Err(Failure::Said(open_llms::STUCK.into()));
+            }
             if self.stopped() {
                 return Ok(());
             }
@@ -749,7 +804,10 @@ impl Talk {
 
     fn request(&mut self, model: &str) -> Result<Option<Reply>, Failure> {
         let native = self.http.native();
-        let (path, body) = if native {
+        let sibling = self.http.sibling();
+        let (path, body) = if sibling {
+            ("/chat/completions", open_llms::body(model, &self.system, &self.messages, &self.tools, &self.language))
+        } else if native {
             ("/messages", anthropic_body(model, &self.system, &self.messages, &self.tools))
         } else {
             ("/chat/completions", openai_body(model, &self.system, &self.messages, &self.tools))
@@ -760,6 +818,9 @@ impl Talk {
             let rx = self.http.stream(path, body.clone());
             let mut r = Reply::default();
             let mut id = None;
+            // What of the text was shown, when calls come in the middle of it.
+            let mut shown = 0;
+            let mut waiting = false;
             loop {
                 let line = match rx.recv_timeout(Duration::from_millis(100)) {
                     Ok(l) => l,
@@ -768,6 +829,9 @@ impl Talk {
                     Err(RecvTimeoutError::Disconnected) => Line::End,
                 };
                 if self.stopped() {
+                    if sibling {
+                        r.split(&json!([]));
+                    }
                     if !r.text.is_empty() {
                         (self.say)(Event::TextDone { id: id.unwrap_or_default(), text: r.text.clone() });
                         let raw = if native { json!([{"type": "text", "text": r.text}]) } else { Value::Null };
@@ -777,7 +841,16 @@ impl Talk {
                 }
                 match line {
                     Line::Data(v) => {
-                        let new = if native { read_anthropic(&mut r, &v) } else { read_openai(&mut r, &v) }?;
+                        let mut new = if native { read_anthropic(&mut r, &v) } else { read_openai(&mut r, &v) }?;
+                        if sibling {
+                            let doing = open_llms::doing(&v);
+                            if doing.is_some() || waiting {
+                                waiting = doing.is_some();
+                                (self.say)(Event::Doing(doing.unwrap_or_default()));
+                            }
+                            new = open_llms::visible(&r.text).get(shown..).unwrap_or("").to_string();
+                            shown += new.len();
+                        }
                         if !new.is_empty() {
                             let id = id.get_or_insert_with(|| {
                                 self.texts += 1;
@@ -785,8 +858,19 @@ impl Talk {
                             });
                             (self.say)(Event::Text { id: id.clone(), more: new });
                         }
+                        if sibling && open_llms::enough(&r.text) {
+                            r.split(&self.tools);
+                            r.done = true;
+                            if let Some(id) = id {
+                                (self.say)(Event::TextDone { id, text: r.text.clone() });
+                            }
+                            return Ok(Some(r));
+                        }
                     }
                     Line::End => {
+                        if sibling {
+                            r.split(&self.tools);
+                        }
                         if let Some(id) = id {
                             (self.say)(Event::TextDone { id, text: r.text.clone() });
                         }
@@ -830,6 +914,9 @@ impl Talk {
     fn call(&mut self, c: &Call, cut: bool) -> Result<String, String> {
         let args: Value = match serde_json::from_str(&c.args) {
             Ok(v) if !cut => v,
+            Err(_) if !cut && self.http.sibling() => {
+                return Err("this is not valid JSON. Inside the texts write \\\" for a quote and \\n for a line break".into())
+            }
             _ => return Err("the call did not come whole; make it again, in smaller parts".into()),
         };
         // Ids of services may repeat; the conversation needs its own.

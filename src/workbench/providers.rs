@@ -6,7 +6,7 @@ use super::icons;
 use super::style::{self, Palette};
 use super::{Action, Severity, Tab, Workbench};
 use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Rect, RichText, Sense, Stroke, StrokeKind};
-use rustide_ai::{keys, Failure, Key, Model, Provider, Service, SERVICES};
+use rustide_ai::{keys, open_llms, Failure, Key, Model, Provider, Service, SERVICES};
 use std::collections::BTreeMap;
 use std::sync::mpsc::{channel, Receiver};
 
@@ -43,6 +43,11 @@ pub struct Page {
 
 impl Page {
     /// For screenshots: no look at the person's keys.
+    #[cfg(test)]
+    pub fn error_text(&self) -> &str {
+        &self.error
+    }
+
     pub fn show_example(&mut self) {
         self.example = true;
         self.asked = true;
@@ -77,6 +82,7 @@ fn about(p: Provider) -> &'static str {
         "moonshot" => t("Os modelos Kimi, da Moonshot"),
         "zai" => t("Os modelos GLM, da Z.ai"),
         "minimax" => t("Os modelos da MiniMax"),
+        "openllms" => t("Do mesmo projeto do editor: roda no processador, sem chave"),
         "ollama" | "lmstudio" => t("Modelos que rodam neste computador, sem chave"),
         "vercel" | "huggingface" => t("Uma chave para modelos de várias empresas"),
         "custom" => t("Compatível com a API da OpenAI"),
@@ -108,6 +114,7 @@ fn logo_svg(id: &str) -> Option<&'static [u8]> {
         "moonshot" => svg!("moonshot"),
         "novita" => svg!("novita"),
         "ollama" => svg!("ollama"),
+        "openllms" => svg!("openllms"),
         "openai" => svg!("openai"),
         "openrouter" => svg!("openrouter"),
         "qwen" => svg!("qwen"),
@@ -155,6 +162,7 @@ impl Workbench {
 
     /// Checks the key and address with the service, by asking for its models.
     fn provider_connect(&mut self, s: &'static Service) {
+        let program = self.assistant_program(Provider::Api(s)).unwrap_or_default();
         let page = &mut self.providers;
         if page.connecting(s) || page.example {
             return;
@@ -175,6 +183,7 @@ impl Workbench {
             let key = if keep { Some(Key(typed)) } else { keys::find(s).map(|(k, _)| k) };
             let list = match key {
                 None if !s.local && s.id != "custom" => Err(Failure::Login),
+                _ if s.id == open_llms::ID => rustide_ai::open_llms_models(&program, &address).map(|l| l.into_iter().map(local_model).collect()),
                 k => rustide_ai::models(s, &address, &k.unwrap_or_default()),
             };
             let _ = tx.send(list);
@@ -214,6 +223,7 @@ impl Workbench {
             Err(f) if here => {
                 self.providers.error = match f {
                     Failure::Login => t("A chave não foi aceita. Confira se copiou inteira e se ela ainda vale.").into(),
+                    Failure::Said(e) if e == open_llms::MISSING => t("O Open-LLMs não foi encontrado neste computador. Baixe e tente de novo.").into(),
                     Failure::Said(e) if s.local => crate::tf!("{} não respondeu. Ele está aberto? ({e})", "{} didn't answer. Is it running? ({e})", s.name),
                     Failure::Said(e) => e,
                 }
@@ -408,6 +418,24 @@ fn one(wb: &mut Workbench, ui: &mut egui::Ui, pal: &Palette, p: Provider) {
     }
 }
 
+/// A model of Open-LLMs, with what using it takes.
+fn local_model(m: open_llms::Local) -> Model {
+    let t = crate::i18n::t;
+    let size = format!("{:.1}", m.size_gb);
+    let size = if crate::i18n::is_english() { size } else { size.replace('.', ",") };
+    let mut detail = if m.downloaded {
+        crate::tf!("baixado, {size} GB", "downloaded, {size} GB")
+    } else {
+        crate::tf!("baixa {size} GB na primeira mensagem", "downloads {size} GB on the first message")
+    };
+    match m.fit {
+        0 => {}
+        1 => detail.push_str(&format!(" · {}", t("apertado para a memória deste computador"))),
+        _ => detail.push_str(&format!(" · {}", t("não cabe na memória deste computador"))),
+    }
+    Model { id: m.id, name: m.name, detail }
+}
+
 /// Starts using a provider and goes to the chat.
 fn using(wb: &mut Workbench, p: Provider, model: Option<String>) {
     wb.chat_set_model(p, model);
@@ -476,6 +504,18 @@ fn service(wb: &mut Workbench, ui: &mut egui::Ui, pal: &Palette, s: &'static Ser
     if !s.page.is_empty() {
         let text = if s.local { crate::tf!("Baixar o {}", "Download {}", s.name) } else { t("Pegar uma chave").into() };
         ui.hyperlink_to(RichText::new(text).color(pal.link), s.page);
+    }
+    if s.id == open_llms::ID {
+        small(ui, t("O editor abre o Open-LLMs sozinho, sem janela, e o fecha junto. Escreva um endereço só se ele já estiver rodando em outro."));
+        let found = !wb.providers.example && wb.assistant_program(Provider::Api(s)).is_none();
+        if let Some(p) = found.then(open_llms::downloaded).flatten() {
+            if style::button(ui, t("Usar o que está em Downloads"), true, None).on_hover_text(p.to_string_lossy()).clicked() {
+                match wb.settings.set_user("ai.openllms.path", p.to_string_lossy().into()) {
+                    Ok(()) => connect = true,
+                    Err(e) => wb.providers.error = e.to_string(),
+                }
+            }
+        }
     }
     let busy = wb.providers.connecting(s);
     ui.horizontal(|ui| {

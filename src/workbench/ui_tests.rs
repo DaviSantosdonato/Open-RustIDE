@@ -840,14 +840,14 @@ fn fix_project(name: &str) -> (Env, PathBuf) {
 }
 
 /// Answers as a careful person would: changes to the files of the project, and running its tests.
-fn follow_fix(h: &mut Harness<'static, Workbench>) {
+fn follow_fix(h: &mut Harness<'static, Workbench>, limit: u64) {
     let start = std::time::Instant::now();
     let mut asked = 0;
     while h.state().chat.busy.is_some() {
-        assert!(start.elapsed().as_secs() < 240, "the answer did not end: {:#?}", h.state().chat.entries);
+        assert!(start.elapsed().as_secs() < limit, "the answer did not end: {:#?}", h.state().chat.entries);
         if let Some(a) = h.state().chat.asked.first() {
             let what = format!("{:?}", a.ask);
-            let good = what.contains("kind: Edit") || what.contains("unittest");
+            let good = what.contains("kind: Edit") || what.contains("unittest") || what.contains("test_contas");
             eprintln!("{} {what}", if good { "yes" } else { "no" });
             asked += 1;
             let before = h.state().chat.asked.len();
@@ -885,7 +885,7 @@ fn a_real_assistant_fixes_a_test() {
     h.run_steps(4);
     h.get_by_label("Confio, continuar").simulate_click();
     h.run_steps(3);
-    follow_fix(&mut h);
+    follow_fix(&mut h, 240);
     let after = std::fs::read_to_string(&code).unwrap();
     assert_ne!(after, before);
     assert_eq!(run(&mut h), (2, 0), "{after}");
@@ -919,7 +919,7 @@ fn a_real_assistant_fixes_an_error() {
     h.run_steps(4);
     h.get_by_label("Confio, continuar").simulate_click();
     h.run_steps(3);
-    follow_fix(&mut h);
+    follow_fix(&mut h, 240);
     let after = std::fs::read_to_string(&code).unwrap();
     assert!(after.contains("desconto / 100") && !after.contains("descnto"), "{after}");
     wait_for(&mut h, "the changed file", |w| w.docs[&id].ed.model.text() == after);
@@ -1007,6 +1007,73 @@ fn choose_a_provider_with_a_key_and_edit_in_place() {
     h.run_steps(3);
     assert!(h.state().inline_edit.is_none(), "Esc did not close it");
     assert_eq!(text(&h), "mudou\n");
+}
+
+/// Open-LLMs, which takes only text: from its page to a file changed after a yes.
+#[test]
+fn open_llms_changes_a_file_with_permission() {
+    let env = setup("openllms");
+    let s = rustide_protocol_tests::service::Service::open_llms();
+    let mut h = harness(&env.folder);
+    let p = rustide_ai::Provider::from_id("openllms").unwrap();
+    h.state_mut().providers_open(Some(p));
+    h.state_mut().providers.url = s.url.clone();
+    h.run_steps(3);
+    h.get_by_label("Conectar").simulate_click();
+    wait_for(&mut h, "the models", |w| w.chat.prefs.models.contains_key("openllms"));
+    let l = h.state().chat.prefs.models["openllms"].clone();
+    assert_eq!((l[0].id.as_str(), l[0].detail.as_str()), ("qwen3-4b", "baixado, 2,5 GB"));
+    assert_eq!(l[1].detail, "baixa 40,5 GB na primeira mensagem · não cabe na memória deste computador");
+    h.get_by_label("Qwen3 4B").simulate_click();
+    h.run_steps(4);
+    h.state_mut().chat.input = "mude as notas".into();
+    h.state_mut().chat_send();
+    h.state_mut().chat_trust(true);
+    wait_for(&mut h, "the permission", |w| !w.chat.asked.is_empty());
+    let notes = || std::fs::read_to_string(env.folder.join("notas.txt")).unwrap();
+    assert_eq!(notes(), "ola\n");
+    h.get_by_label("Permitir").simulate_click();
+    wait_for(&mut h, "the end of the answer", |w| w.chat.busy.is_none());
+    assert_eq!(notes(), "mudou\n");
+    let said = format!("{:?}", h.state().chat.entries);
+    assert!(said.contains("Vou mudar.") && said.contains("Pronto.") && !said.contains("<tool") && !said.contains("inventado"), "{said}");
+    let asked = s.bodies("/v1/chat/completions");
+    assert_eq!(asked.len(), 2);
+    assert!(asked[1].to_string().contains("</tool_call>") && !asked[1].to_string().contains("inventado"));
+    // It sees no images: said before sending, not ignored in silence.
+    h.state_mut().chat.images.push(env.folder.join("tela.png"));
+    h.state_mut().chat.input = "veja".into();
+    h.state_mut().chat_send();
+    assert!(h.state().chat.busy.is_none() && h.state().chat.input == "veja");
+}
+
+/// The program of this computer (`OPEN_LLMS_EXE`) with a model already downloaded
+/// (`OPEN_LLMS_MODEL`), started and ended by the editor.
+#[test]
+#[ignore = "needs Open-LLMs and a model, and takes minutes"]
+fn the_real_open_llms_fixes_a_file() {
+    let (env, code) = fix_project("ia-openllms");
+    let exe = std::env::var("OPEN_LLMS_EXE").unwrap();
+    let model = std::env::var("OPEN_LLMS_MODEL").unwrap();
+    std::fs::write(env.profile.join("User").join("settings.json"), serde_json::json!({"update.check": false, "ai.openllms.path": exe}).to_string()).unwrap();
+    let mut h = harness(&env.folder);
+    let p = rustide_ai::Provider::from_id("openllms").unwrap();
+    h.state_mut().providers_open(Some(p));
+    h.run_steps(3);
+    h.get_by_label("Conectar").simulate_click();
+    wait_for(&mut h, "the models", |w| w.chat.prefs.models.contains_key("openllms") || !w.providers.error_text().is_empty());
+    let l = h.state().chat.prefs.models.get("openllms").cloned().unwrap_or_default();
+    eprintln!("{} {:#?}", h.state().providers.error_text(), l.iter().take(3).collect::<Vec<_>>());
+    h.state_mut().chat_set_model(p, Some(model));
+    h.state_mut().chat_open();
+    h.state_mut().chat.input = "Corrija com_desconto em contas.py: o desconto é em porcento.".into();
+    h.state_mut().chat_send();
+    h.state_mut().chat_trust(true);
+    follow_fix(&mut h, 420);
+    let after = std::fs::read_to_string(&code).unwrap();
+    eprintln!("{after}");
+    assert!(after.contains("100"), "{after}");
+    rustide_ai::open_llms::stop();
 }
 
 /// Ctrl+V with an image copied: the window system layer only sends V going up.

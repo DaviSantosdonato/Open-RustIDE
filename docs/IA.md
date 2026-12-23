@@ -8,12 +8,30 @@ Abra **IA: escolher o provedor** na paleta (Ctrl+Shift+P), ou o botão do modelo
 
 - **Com a conta que você já tem:** o **Claude Code** e o **Codex** instalados no seu computador. O editor não pede chave.
 - **Com a sua chave:** OpenRouter, Claude, GPT, Gemini, Grok, DeepSeek, Mistral, Qwen, Kimi, GLM, Groq e outros. Clique no serviço, use **Pegar uma chave** se ainda não tiver, cole, clique em **Conectar** e escolha o modelo.
-- **Neste computador:** Ollama e LM Studio, sem chave. O programa precisa estar aberto e com um modelo baixado.
+- **Neste computador, com o Open-LLMs:** o programa do mesmo projeto, sem chave. [Veja abaixo](#open-llms).
+- **Neste computador, com outros programas:** Ollama e LM Studio, sem chave. O programa precisa estar aberto e com um modelo baixado.
 - **Outro endereço:** qualquer serviço compatível com a API da OpenAI.
 
 **Onde fica a chave:** no cofre de senhas do sistema (Gerenciador de Credenciais do Windows, Keychain do macOS ou Secret Service do Linux). Ela não vai para `settings.json` nem para os registros, e só é enviada ao próprio serviço, por https. **Apagar a chave** tira do cofre. Se houver uma variável como `OPENROUTER_API_KEY`, ela serve quando não há chave no cofre.
 
 Alguns serviços mostram os modelos mesmo com a chave errada. Nesses, o erro só aparece na primeira mensagem.
+
+## Open-LLMs
+
+O [Open-LLMs](https://open-world-lab.vercel.app/open-llms.html) roda modelos no processador do seu computador. Nada do que você escreve sai dele.
+
+1. Na página de provedores, escolha **Open-LLMs**. Se ele não estiver instalado, use **Baixar o Open-LLMs**. Se o arquivo já estiver em Downloads, aparece **Usar o que está em Downloads**.
+2. Clique em **Conectar**. O editor abre o Open-LLMs sozinho, sem janela. Se você já tiver o serviço dele aberto (`open-llms api`), usa esse.
+3. Escolha o modelo. Os que já estão baixados vêm primeiro. Os outros dizem quantos GB baixam na primeira mensagem e se cabem na memória.
+
+O que saber:
+
+- **É mais lento que um serviço na nuvem,** porque depende do seu processador. Pedidos em arquivos pequenos levam minutos. As sugestões enquanto você digita não são práticas com ele.
+- **Modelos pequenos erram mais.** Confira a mudança antes de permitir. **Desfazer** funciona igual.
+- **Imagens** ainda não. O editor avisa antes de enviar.
+- **O modelo ocupa a memória** enquanto está em uso. Fechar o editor ou trocar de provedor libera.
+- O editor pede ao Open-LLMs para não guardar nada das conversas na memória dele.
+- Se o programa estiver em outro lugar, diga onde em `ai.openllms.path`.
 
 ## Chat
 
@@ -64,11 +82,12 @@ Em **Controle de versão**, o botão no campo da mensagem escreve a mensagem do 
 - **O modelo não existe na conta:** no Codex, o editor avisa e usa o modelo padrão dela.
 - O que os programas escrevem por fora aparece em **Saída › Chat**.
 
-Por segurança, `ai.claude.path`, `ai.codex.path` e `ai.inlineSuggestions` só valem nas suas configurações de usuário: uma pasta não escolhe que programa roda nem liga o envio do código dela.
+Por segurança, `ai.claude.path`, `ai.codex.path`, `ai.openllms.path` e `ai.inlineSuggestions` só valem nas suas configurações de usuário: uma pasta não escolhe que programa roda nem liga o envio do código dela.
 
 ## O que foi testado
 
 - **Claude Code:** conversa, pedido de permissão, comando, mudança de arquivo e sugestões, com o programa de verdade no Windows. **Corrigir com a IA** também, em dois projetos pequenos de exemplo em Python: um teste que falhava, até passar e depois **Desfazer**, e um erro no código. Em projetos grandes, não.
 - **Codex:** conexão, lista de modelos e avisos de erro, com o programa de verdade no Windows. Mudanças de arquivo e permissões só foram testadas com um simulador do protocolo.
+- **Open-LLMs:** com o programa de verdade e o Qwen3 4B, no Windows. O editor abriu o programa, a IA leu um arquivo pequeno, pediu permissão, corrigiu o erro e o programa fechou junto. Levou cerca de um minuto e meio, só com o processador. Outros modelos e projetos grandes não foram testados.
 - **Serviços com chave:** conversa, permissões, edição, imagens e retomada só com um simulador local. Com os serviços de verdade, conferimos que o endereço responde e que 17 dos 20 recusam uma chave errada ao conectar. O cofre de senhas foi testado no Windows.
 - **Linux e macOS:** só com o simulador.

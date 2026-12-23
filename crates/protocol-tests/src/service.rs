@@ -15,6 +15,15 @@ pub struct Service {
 
 impl Service {
     pub fn start() -> Service {
+        Service::with(false)
+    }
+
+    /// As Open-LLMs: no key, a catalog of its own, tools only in words.
+    pub fn open_llms() -> Service {
+        Service::with(true)
+    }
+
+    fn with(sibling: bool) -> Service {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://127.0.0.1:{}/v1", l.local_addr().unwrap().port());
         let asked: Arc<Mutex<Vec<(String, Value)>>> = Default::default();
@@ -22,7 +31,7 @@ impl Service {
         std::thread::spawn(move || {
             for c in l.incoming().map_while(Result::ok) {
                 let list = list.clone();
-                std::thread::spawn(move || serve(c, &list));
+                std::thread::spawn(move || serve(c, &list, sibling));
             }
         });
         Service { url, asked }
@@ -49,7 +58,7 @@ fn stream(c: &mut TcpStream, events: &[Value]) {
     }
 }
 
-fn serve(mut c: TcpStream, asked: &Mutex<Vec<(String, Value)>>) {
+fn serve(mut c: TcpStream, asked: &Mutex<Vec<(String, Value)>>, sibling: bool) {
     let mut r = BufReader::new(c.try_clone().unwrap());
     let mut line = String::new();
     let _ = r.read_line(&mut line);
@@ -71,6 +80,13 @@ fn serve(mut c: TcpStream, asked: &Mutex<Vec<(String, Value)>>) {
     let _ = r.read_exact(&mut body);
     let body: Value = serde_json::from_slice(&body).unwrap_or_default();
     asked.lock().unwrap().push((path.clone(), body.clone()));
+    if sibling {
+        return match path.as_str() {
+            "/v1/models" => reply(&mut c, "200 OK", MODELS),
+            "/v1/chat/completions" => open_llms(&mut c, &body),
+            _ => reply(&mut c, "404 Not Found", "{}"),
+        };
+    }
     if !good {
         return reply(&mut c, "401 Unauthorized", r#"{"error": {"message": "bad key"}}"#);
     }
@@ -95,6 +111,29 @@ fn last(body: &Value) -> (String, String) {
     };
     let result = m["content"][0]["type"] == "tool_result";
     (if result { "tool".into() } else { m["role"].as_str().unwrap_or("").to_string() }, text)
+}
+
+const MODELS: &str = r#"{"data": [
+  {"id": "grande", "open_llms": {"nome": "Grande 70B", "tamanho_gb": 40.5, "cabe": 2, "baixada": false}},
+  {"id": "qwen3-4b", "open_llms": {"nome": "Qwen3 4B", "tamanho_gb": 2.5, "cabe": 0, "baixada": true}}]}"#;
+
+/// The call comes in pieces, inside the text, and goes on to make up its result.
+fn open_llms(c: &mut TcpStream, body: &Value) {
+    let d = |d: Value| json!({"choices": [{"index": 0, "delta": d, "finish_reason": null}]});
+    let (_, text) = last(body);
+    let mut e = vec![json!({"choices": [{"index": 0, "delta": {}}], "open_llms": {"status": "Carregando Qwen3 4B", "feito": 0, "total": 0}})];
+    e.push(d(json!({"reasoning_content": "hmm"})));
+    let answer = if text.starts_with("<tool_response>") {
+        "Pronto.".to_string()
+    } else if text.starts_with("mude") {
+        format!("Vou mudar.\n<tool_call>\n{{\"name\": \"edit_file\", \"arguments\": {EDIT}}}\n</tool_call>\n<tool_response>inventado")
+    } else {
+        "Oi.".into()
+    };
+    let letters: Vec<char> = answer.chars().collect();
+    e.extend(letters.chunks(5).map(|p| d(json!({"content": p.iter().collect::<String>()}))));
+    e.push(json!({"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}));
+    stream(c, &e);
 }
 
 const EDIT: &str = r#"{"path": "notas.txt", "old_text": "ola", "new_text": "mudou"}"#;

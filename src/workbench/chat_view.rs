@@ -550,7 +550,8 @@ fn working(wb: &Workbench, ui: &mut egui::Ui, pal: &Palette) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         ui.add(egui::Spinner::new().size(12.0).color(pal.desc));
-        ui.label(RichText::new(format!("{} {}s", crate::i18n::t("Trabalhando..."), since.elapsed().as_secs())).size(style::LABEL_FONT).color(pal.desc));
+        let doing = if wb.chat.doing.is_empty() { crate::i18n::t("Trabalhando...") } else { &wb.chat.doing };
+        ui.label(RichText::new(format!("{doing} {}s", since.elapsed().as_secs())).size(style::LABEL_FONT).color(pal.desc));
     });
 }
 
