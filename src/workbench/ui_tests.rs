@@ -822,6 +822,109 @@ fn chat_with_an_assistant_and_take_a_suggestion() {
     assert_eq!(text(h.state()), format!("mundo\nfim{before}"));
 }
 
+/// "Corrigir com a IA" with the Claude Code of this computer, and the person's own account.
+fn fix_project(name: &str) -> (Env, PathBuf) {
+    let env = setup(name);
+    let code = env.folder.join("contas.py");
+    std::fs::write(
+        &code,
+        "def com_desconto(preco, desconto):\n    \"\"\"O preço com o desconto, em porcento. Nunca fica negativo.\"\"\"\n    return preco - desconto\n",
+    )
+    .unwrap();
+    std::fs::write(
+        env.folder.join("test_contas.py"),
+        "import unittest\nfrom contas import com_desconto\n\nclass Contas(unittest.TestCase):\n    def test_desconto(self):\n        self.assertEqual(com_desconto(200, 10), 180)\n\n    def test_sem_desconto(self):\n        self.assertEqual(com_desconto(50, 0), 50)\n",
+    )
+    .unwrap();
+    (env, code)
+}
+
+/// Answers as a careful person would: changes to the files of the project, and running its tests.
+fn follow_fix(h: &mut Harness<'static, Workbench>) {
+    let start = std::time::Instant::now();
+    let mut asked = 0;
+    while h.state().chat.busy.is_some() {
+        assert!(start.elapsed().as_secs() < 240, "the answer did not end: {:#?}", h.state().chat.entries);
+        if let Some(a) = h.state().chat.asked.first() {
+            let what = format!("{:?}", a.ask);
+            let good = what.contains("kind: Edit") || what.contains("unittest");
+            eprintln!("{} {what}", if good { "yes" } else { "no" });
+            asked += 1;
+            let before = h.state().chat.asked.len();
+            h.run_steps(3);
+            h.get_by_label(if good { "Permitir" } else { "Recusar" }).simulate_click();
+            h.run_steps(3);
+            assert!(h.state().chat.asked.len() < before || h.state().chat.asked.is_empty(), "the answer was not taken");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        h.step();
+    }
+    h.run_steps(4);
+    eprintln!("{:?} {asked} questions\n{:#?}", start.elapsed(), h.state().chat.entries);
+    assert!(!h.state().chat.entries.iter().any(|e| matches!(e, super::chat::Entry::Error(_) | super::chat::Entry::Login | super::chat::Entry::Missing)));
+}
+
+/// From a test that fails to the same test passing, all by the screen; then the change is undone.
+#[test]
+#[ignore = "needs Claude Code signed in, and uses the account"]
+fn a_real_assistant_fixes_a_test() {
+    let (env, code) = fix_project("ia-teste");
+    let before = std::fs::read_to_string(&code).unwrap();
+    let mut h = harness(&env.folder);
+    h.state_mut().actions.push(super::Action::Run("workbench.view.testing.focus".into(), None));
+    wait_ssh(&mut h, "the tests", &|w| w.testing.board.count().total == 2);
+    let run = |h: &mut Harness<'static, Workbench>| {
+        h.state_mut().testing.took = None;
+        h.state_mut().actions.push(super::Action::Run("testing.runAll".into(), None));
+        wait_ssh(h, "the results", &|w| !w.testing.running() && w.testing.took.is_some());
+        let c = h.state().testing.board.count();
+        (c.passed, c.failed)
+    };
+    assert_eq!(run(&mut h), (1, 1));
+    h.get_by_label_contains("Corrigir com a IA").simulate_click();
+    h.run_steps(4);
+    h.get_by_label("Confio, continuar").simulate_click();
+    h.run_steps(3);
+    follow_fix(&mut h);
+    let after = std::fs::read_to_string(&code).unwrap();
+    assert_ne!(after, before);
+    assert_eq!(run(&mut h), (2, 0), "{after}");
+    h.get_by_label("Desfazer").simulate_click();
+    h.run_steps(4);
+    assert_eq!(std::fs::read_to_string(&code).unwrap(), before);
+}
+
+/// From the menu of the code, with an error that a language server gave.
+#[test]
+#[ignore = "needs Claude Code signed in, and uses the account"]
+fn a_real_assistant_fixes_an_error() {
+    let (env, code) = fix_project("ia-erro");
+    std::fs::write(&code, "def com_desconto(preco, desconto):\n    return preco - preco * descnto / 100\n").unwrap();
+    let mut h = harness(&env.folder);
+    h.get_by_label("contas.py").simulate_click();
+    h.run_steps(4);
+    let at = rustide_lsp::Range { start: (1, 27), end: (1, 34) };
+    let d = rustide_lsp::Diagnostic {
+        range: at,
+        severity: rustide_lsp::Severity::Error,
+        message: "\"descnto\" is not defined".into(),
+        source: "teste".into(),
+        code: String::new(),
+        raw: serde_json::Value::Null,
+    };
+    h.state_mut().set_diagnostics(&code, "teste", vec![d]);
+    let id = h.state().active_doc_id().unwrap();
+    h.state_mut().docs.get_mut(&id).unwrap().ed.set_cursor(rustide_text::Position::new(1, 30), false);
+    h.state_mut().chat_command("chat.fix", None);
+    h.run_steps(4);
+    h.get_by_label("Confio, continuar").simulate_click();
+    h.run_steps(3);
+    follow_fix(&mut h);
+    let after = std::fs::read_to_string(&code).unwrap();
+    assert!(after.contains("desconto / 100") && !after.contains("descnto"), "{after}");
+    wait_for(&mut h, "the changed file", |w| w.docs[&id].ed.model.text() == after);
+}
+
 /// The page of providers, a model of a service at work in the chat, and Ctrl+I.
 #[test]
 fn choose_a_provider_with_a_key_and_edit_in_place() {

@@ -38,7 +38,7 @@ O que você já liberou nas configurações do próprio Claude Code ou Codex con
 - **Conversas anteriores** ficam no seu computador, em `User/chat` dentro da pasta de dados do editor, e podem continuar de onde pararam.
 - **Projetos com Bazel** recebem também as [ferramentas do Rattle](MCP.md), sem configurar nada, no Claude Code e no Codex.
 
-No menu do botão direito do código: **Explicar com a IA** e **Corrigir com a IA**, que manda junto os erros daquele trecho.
+No menu do botão direito do código: **Explicar com a IA** e **Corrigir com a IA**, que manda junto os erros daquele trecho. No [painel de testes](TESTES.md), **Corrigir com a IA** aparece ao lado de cada falha e manda a mensagem dela.
 
 ## Editar no próprio código
 
@@ -68,7 +68,7 @@ Por segurança, `ai.claude.path`, `ai.codex.path` e `ai.inlineSuggestions` só v
 
 ## O que foi testado
 
-- **Claude Code:** conversa, pedido de permissão, comando, mudança de arquivo e sugestões, com o programa de verdade no Windows.
+- **Claude Code:** conversa, pedido de permissão, comando, mudança de arquivo e sugestões, com o programa de verdade no Windows. **Corrigir com a IA** também, em dois projetos pequenos de exemplo em Python: um teste que falhava, até passar e depois **Desfazer**, e um erro no código. Em projetos grandes, não.
 - **Codex:** conexão, lista de modelos e avisos de erro, com o programa de verdade no Windows. Mudanças de arquivo e permissões só foram testadas com um simulador do protocolo.
 - **Serviços com chave:** conversa, permissões, edição, imagens e retomada só com um simulador local. Com os serviços de verdade, conferimos que o endereço responde e que 17 dos 20 recusam uma chave errada ao conectar. O cofre de senhas foi testado no Windows.
 - **Linux e macOS:** só com o simulador.
