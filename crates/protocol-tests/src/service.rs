@@ -141,6 +141,22 @@ fn panel(c: &mut TcpStream, target: &str, path: &str, body: &Value, good: bool, 
         "/api/token/" => ok(json!({"items": [{"id": 3, "name": "outra", "status": 1, "unlimited_quota": true, "expired_time": -1}]})),
         "/api/token/7/key" => ok(json!({"key": "sk-panel"})),
         "/api/usage/token/" => json!({"code": true, "data": {"user_quota": {"total_available": 250000, "total_used": 500000}}}).to_string(),
+        "/api/subscription/plans" => ok(json!([
+            {"plan": {"id": 2, "title": "Plus", "subtitle": "Todo dia", "price_amount": 1.0, "total_amount": 600000, "duration_unit": "month", "duration_value": 1}},
+            {"plan": {"id": 3, "title": "Pro", "price_amount": 9.0, "total_amount": 6000000, "duration_unit": "month", "duration_value": 1}},
+            {"plan": {"id": 4, "title": "Só no site", "price_amount": 1.0, "total_amount": 1, "allow_balance_pay": false}},
+        ])),
+        "/api/subscription/self" => {
+            let bought = asked.lock().unwrap().iter().any(|(p, b)| p == "/api/subscription/balance/pay" && b["plan_id"] == 2);
+            let end = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() + 30 * 86_400;
+            let sub = json!({"subscription": {"plan_id": 2, "amount_total": 600000, "amount_used": 100000, "end_time": end}});
+            ok(json!({"subscriptions": if bought { vec![sub] } else { vec![] }}))
+        }
+        "/api/subscription/balance/pay" if body["plan_id"] == 2 => ok(Value::Null),
+        // Hangs up without an answer.
+        "/api/subscription/balance/pay" if body["plan_id"] == 5 => return,
+        "/api/subscription/balance/pay" if body["plan_id"] == 3 => no("Insufficient balance"),
+        "/api/subscription/balance/pay" => no("Subscription plan is not enabled"),
         "/api/user/topup" if body["key"] == "presente" => ok(json!(500000)),
         "/api/user/topup" => no("Redemption failed, please try again later"),
         _ => return reply(c, "404 Not Found", "{}"),

@@ -721,6 +721,16 @@ impl Workbench {
                 self.providers.account.show_example();
                 self.show_tab(Tab::Providers, false);
             }
+            "planos" | "conta-plano" => {
+                self.panel_visible = false;
+                self.chat.load();
+                self.providers.show_example();
+                self.providers.open = rustide_ai::Provider::from_id("openworld");
+                self.providers.keys.insert("openworld", rustide_ai::keys::From::Vault);
+                self.chat.prefs.subs = self.providers.account.show_plans_example();
+                self.providers.account.plans = scene == "planos";
+                self.show_tab(Tab::Providers, false);
+            }
             "editar" => {
                 self.panel_visible = false;
                 self.chat.show_example_end(here.join("src").join("workbench").join("document.rs"));
@@ -2018,6 +2028,7 @@ impl eframe::App for Workbench {
         more::peek_widget(self, ctx);
         modal::show(self, ctx);
         account::window(self, ctx);
+        account::plans::window(self, ctx);
         quick_input::show(self, ctx);
         chrome::dialogs(self, ctx);
         ssh::show(self, ctx);

@@ -1128,7 +1128,7 @@ Onde está o programa do Open-LLMs. Vazio, procura sozinho. Vale só nas configu
 O modelo tentou várias vezes e não conseguiu usar as ferramentas. Peça algo menor, ou escolha um modelo maior.	The model tried several times and could not use the tools. Ask for something smaller, or choose a larger model.
 Endereço do painel do Open World, para entrar na conta e usar o crédito. Vazio, usa o do projeto. Vale só nas configurações do usuário.	Address of the Open World panel, to sign in and use the credit. Empty uses the project's. Only applies in user settings.
 Uma conta com crédito para a nuvem	An account with credit for the cloud
-O seu crédito no Open World acabou. Resgate um código na página do provedor para continuar.	Your Open World credit is over. Redeem a code on the provider's page to go on.
+O seu crédito no Open World acabou. Assine um plano ou resgate um código na página do provedor para continuar.	Your Open World credit is over. Get a plan or redeem a code on the provider's page to go on.
 Entre na sua conta do Open World para continuar.	Sign in to your Open World account to go on.
 Nome ou senha não conferem.	Wrong name or password.
 Esse nome já tem dono. Escolha outro, ou entre se a conta for sua.	That name is taken. Choose another, or sign in if the account is yours.
@@ -1142,9 +1142,7 @@ A senha precisa ter pelo menos 8 letras ou números.	The password needs at least
 Uma conta só, com crédito para usar modelos na nuvem. O editor continua grátis e funciona sem ela.	One account, with credit to use cloud models. The editor stays free and works without it.
 Conta conectada neste computador.	Account connected on this computer.
 Atualizar crédito	Refresh credit
-Resgatar um código	Redeem a code
 Sair da conta	Sign out
-Código de crédito	Credit code
 Resgatar	Redeem
 Abrir a conta no site	Open the account on the site
 Nome da conta	Account name
@@ -1164,7 +1162,7 @@ Para criar a conta, leia e aceite os termos.	To create the account, read and acc
 Escreva o código que chegou no e-mail.	Type the code that came by e-mail.
 Crie sua conta	Create your account
 Entre na sua conta	Sign in to your account
-Para resgatar o código, entre de novo.	To redeem the code, sign in again.
+Para assinar ou resgatar um código, entre de novo.	To get a plan or redeem a code, sign in again.
 Modelos grandes na nuvem, com crédito.\nO editor continua grátis.	Large cloud models, with credit.\nThe editor stays free.
 Tentar de novo	Try again
 Termine de entrar no navegador	Finish signing in on the browser
@@ -1189,3 +1187,28 @@ Ainda não tem conta? Criar uma	No account yet? Create one
 Esqueci a senha	I forgot the password
 Tenho uma chave	I have a key
 A senha vai só para o Open World e não fica guardada neste PC.	The password goes only to Open World and isn't kept on this PC.
+O seu crédito não é suficiente para este plano.	Your credit is not enough for this plan.
+Este plano não está mais disponível para a sua conta.	This plan is no longer available for your account.
+A resposta não chegou, e o plano pode ter sido assinado. Antes de tentar de novo, saia da conta e entre outra vez para ver.	No answer came, and the plan may have gone through. Before trying again, sign out and back in to check.
+Uso sem limite	No usage limit
+último dia	last day
+Seu plano	Your plan
+Seu plano, na última entrada	Your plan, at the last sign-in
+Nenhum	None
+Ativo	Active
+Escolha um ou use só o crédito.	Pick one or just use credit.
+Crédito	Credit
+Ver planos	See plans
+Resgatar código	Redeem a code
+Tem um código? Cole aqui	Got a code? Paste it here
+IAs grandes na nuvem,\npor um preço fixo	Large cloud models\nfor a fixed price
+Escolha um plano e pague com o crédito da sua conta.	Pick a plan and pay with your account's credit.
+Vale no Open RustIDE e no Open-LLMs	Works in Open RustIDE and Open-LLMs
+Não renova sozinho	Doesn't renew by itself
+O editor continua grátis	The editor stays free
+por mês	per month
+Em todas as IAs da nuvem	On every cloud model
+Sai do seu crédito agora.	Taken from your credit now.
+Começa agora, junto com o que já tem.	Starts now, along with the one you have.
+Ainda não há planos à venda. O crédito funciona normalmente.	No plans for sale yet. Credit works as usual.
+Seu crédito	Your credit
