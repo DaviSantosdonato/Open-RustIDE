@@ -3,7 +3,7 @@
 ## v0.4
 
 - **Atualização pelo GitLab e pelo GitHub:** o editor procura nos dois lugares e fica com a versão mais nova. Se um estiver fora do ar, o outro resolve. Cada commit no `main` do GitLab também publica uma versão para Windows e Linux (`.gitlab-ci.yml`).
-- **Conta Open World (em preparação):** janela para criar conta ou entrar com Google, GitHub ou e-mail, ver o crédito, resgatar códigos e assinar um plano na página de provedores. Só aparece com o endereço de um painel em `ai.openworld.url`, porque ainda não há servidor público. Veja `docs/IA.md`.
+- **Conta Open World (em breve):** janela para criar conta ou entrar com Google, GitHub ou e-mail, ver o crédito, resgatar códigos e assinar um plano na página de provedores. Na página de provedores ela aparece como **Em breve** e não abre, porque ainda não há servidor público. Para testar, ponha o endereço de um painel em `ai.openworld.url`. Veja `docs/IA.md`.
 - **Open-LLMs como provedor de IA:** o programa do mesmo projeto, que roda modelos no processador do seu computador, sem chave e sem nuvem. O editor o abre sozinho, sem janela, e o fecha junto. A IA lê, muda arquivos e roda comandos com os mesmos pedidos de permissão. Ainda não vê imagens. Veja `docs/IA.md`.
 - **Rattle no Windows:** com o Docker Desktop instalado, o Bazel era procurado no Linux interno do Docker. Agora é procurado no Linux do projeto ou no principal, e o aviso diz onde ele falta.
 - **Ferramentas nos contêineres (`features`):** o editor instala o que o `devcontainer.json` pede, e **Contêineres: pôr uma ferramenta no contêiner...** acrescenta outras por uma lista. Se uma pedir mais acesso ao computador, ele pergunta antes. Veja `docs/CONTEINERES.md`.

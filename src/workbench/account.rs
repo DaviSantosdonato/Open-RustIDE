@@ -723,9 +723,9 @@ fn message(ui: &mut egui::Ui, text: &str, color: Color32) {
     });
 }
 
-/// Whether the provider shows up: only where there is a panel to talk to.
-pub fn offered(wb: &Workbench, p: Provider) -> bool {
-    p.id() != account::ID || !wb.account_panel().is_empty() || wb.chat.prefs.urls.contains_key(account::ID)
+/// Whether the provider is only announced ("Em breve"): the account, while there is no panel to talk to.
+pub fn soon(wb: &Workbench, p: Provider) -> bool {
+    p.id() == account::ID && wb.account_panel().is_empty() && !wb.chat.prefs.urls.contains_key(account::ID)
 }
 
 #[cfg(test)]
