@@ -300,6 +300,7 @@ impl Form {
         self.credit = Some(Credit { left: units(50.0), used: units(11.0), coin });
         self.asked = Some(Instant::now());
         self.example = true;
+        self.on_sale = true;
         let until = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_secs() as i64) + 23 * 86_400;
         vec![Sub { name: "Plus".into(), amount: units(46.0), used: units(12.0), until }]
     }
@@ -329,6 +330,9 @@ pub fn summary(wb: &Workbench, ui: &mut egui::Ui, pal: &Palette) {
     let Some(c) = form.credit else { return };
     let mut on = wb.chat.prefs.subs.iter().filter(|s| s.days() > 0);
     let plan = match on.next() {
+        None if !form.on_sale => {
+            Tile { label: t("Assinaturas"), value: t("Em breve").into(), side: String::new(), bar: None, line: t("O crédito já funciona.").into() }
+        }
         None => Tile { label: t("Seu plano"), value: t("Nenhum").into(), side: String::new(), bar: None, line: t("Escolha um ou use só o crédito.").into() },
         Some(s) => {
             let n = s.days();
@@ -390,13 +394,21 @@ fn inside(wb: &mut Workbench, ui: &mut egui::Ui, pal: &Palette) -> bool {
     let t = crate::i18n::t;
     let look = look(pal);
     let close = close_button(ui, pal, "plans-close");
+    let on_sale = wb.providers.account.on_sale;
     ui.vertical_centered(|ui| {
-        ui.label(RichText::new(t("IAs grandes na nuvem,\npor um preço fixo")).font(mono(31.0)).color(look.text));
+        let (title, sub) = if on_sale {
+            ("IAs grandes na nuvem,\npor um preço fixo", "Escolha um plano e pague com o crédito da sua conta.")
+        } else {
+            ("Assinaturas em breve", "Por enquanto, use o crédito da sua conta.")
+        };
+        ui.label(RichText::new(t(title)).font(mono(31.0)).color(look.text));
         ui.add_space(6.0);
-        ui.label(RichText::new(t("Escolha um plano e pague com o crédito da sua conta.")).size(14.0).color(look.soft));
+        ui.label(RichText::new(t(sub)).size(14.0).color(look.soft));
     });
     ui.add_space(12.0);
-    checks(ui, &look, &[t("Vale no Open RustIDE e no Open-LLMs"), t("Não renova sozinho"), t("O editor continua grátis")]);
+    if on_sale {
+        checks(ui, &look, &[t("Vale no Open RustIDE e no Open-LLMs"), t("Não renova sozinho"), t("O editor continua grátis")]);
+    }
     ui.add_space(20.0);
 
     let form = &wb.providers.account;
@@ -451,8 +463,8 @@ fn inside(wb: &mut Workbench, ui: &mut egui::Ui, pal: &Palette) -> bool {
         };
         (plan.id, card)
     };
-    let list: Vec<(i64, Card)> = form.sale.iter().enumerate().map(face).collect();
-    if list.is_empty() {
+    let list: Vec<(i64, Card)> = form.sale.iter().filter(|_| on_sale).enumerate().map(face).collect();
+    if on_sale && list.is_empty() {
         ui.vertical_centered(|ui| ui.label(RichText::new(t("Ainda não há planos à venda. O crédito funciona normalmente.")).color(look.soft)));
         ui.add_space(12.0);
     }

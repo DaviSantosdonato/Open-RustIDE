@@ -53,6 +53,8 @@ pub struct Form {
     session: Option<Session>,
     pub credit: Option<Credit>,
     sale: Vec<Plan>,
+    /// The plans can be bought. Off, they are only announced: "Em breve".
+    pub on_sale: bool,
     /// The plan waiting for the person to confirm.
     confirm: Option<i64>,
     /// The window of the plans is open.
@@ -69,6 +71,11 @@ pub struct Form {
     good: String,
 }
 
+/// The sign-ins of the browser the window has a mark for.
+fn every_social() -> Vec<(String, String)> {
+    [("google", "Google"), ("github", "GitHub"), ("gitlab", "GitLab")].map(|(id, name)| (id.into(), name.into())).into()
+}
+
 impl Form {
     #[cfg(test)]
     pub fn error_text(&self) -> &str {
@@ -79,8 +86,7 @@ impl Form {
     pub fn show_example(&mut self) {
         self.open = true;
         self.new = true;
-        let social = [("google", "Google"), ("github", "GitHub")].map(|(id, name)| (id.into(), name.into()));
-        self.door = Some(Door { email: true, social: social.into(), ..Default::default() });
+        self.door = Some(Door { email: true, social: every_social(), ..Default::default() });
     }
 
     /// Lets go of the sign-in of the browser: what it answers later goes nowhere.
@@ -154,13 +160,29 @@ impl Workbench {
 
     /// Opens the window to sign in or up, in the middle of the editor.
     pub fn account_open(&mut self, new: bool) {
+        let nowhere = self.account_panel().is_empty();
         let form = &mut self.providers.account;
         form.open = true;
         form.new = new;
         form.by_key = false;
         form.door = None;
         form.clean();
-        self.account_look();
+        if nowhere {
+            // The window shows all the same; what is pressed in it says there is no server yet.
+            form.door = Some(Door { email: true, social: every_social(), ..Default::default() });
+        } else {
+            self.account_look();
+        }
+    }
+
+    /// Says there is no server to talk to, when there is none.
+    fn account_nowhere(&mut self) -> bool {
+        let nowhere = self.account_panel().is_empty();
+        if nowhere {
+            self.providers.account.clean();
+            self.providers.account.error = crate::i18n::t("O servidor das contas ainda não está no ar. Tente mais tarde.").into();
+        }
+        nowhere
     }
 
     fn account_look(&mut self) {
@@ -195,7 +217,7 @@ impl Workbench {
     }
 
     fn account_social(&mut self, login: String) {
-        if self.providers.account.job.is_some() {
+        if self.providers.account.job.is_some() || self.account_nowhere() {
             return;
         }
         let t = crate::i18n::t;
@@ -219,6 +241,9 @@ impl Workbench {
     }
 
     fn account_enter(&mut self) {
+        if self.account_nowhere() {
+            return;
+        }
         let t = crate::i18n::t;
         let url = self.account_panel();
         let form = &mut self.providers.account;
@@ -346,6 +371,7 @@ impl Workbench {
                     return;
                 }
                 *form = Form {
+                    on_sale: form.on_sale,
                     plans: form.then_plans,
                     signed: e.name,
                     session: Some(e.session),
@@ -404,6 +430,9 @@ pub fn show(wb: &mut Workbench, ui: &mut egui::Ui, pal: &Palette) -> bool {
                 wb.account_open(false);
             }
         });
+        if !wb.providers.account.on_sale && !wb.providers.account.by_key {
+            ui.label(RichText::new(t("Assinaturas: em breve")).color(pal.desc));
+        }
     } else {
         let stale = wb.providers.account.asked.is_none_or(|a| a.elapsed() > FRESH);
         if wb.providers.account.credit.is_none() && wb.providers.account.asked.is_none() {
@@ -421,7 +450,7 @@ pub fn show(wb: &mut Workbench, ui: &mut egui::Ui, pal: &Palette) -> bool {
         let busy = form.job.is_some();
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            if style::button(ui, t("Ver planos"), true, None).clicked() && !busy {
+            if wb.providers.account.on_sale && style::button(ui, t("Ver planos"), true, None).clicked() && !busy {
                 wb.plans_open();
             }
             if style::button(ui, t("Resgatar código"), false, None).clicked() && !busy {
@@ -626,10 +655,10 @@ fn inside(wb: &mut Workbench, ui: &mut egui::Ui, pal: &Palette) -> bool {
             form.new = !new;
             form.clean();
         }
-        if d.email && !new {
+        if d.email && !new && !site.is_empty() {
             ui.hyperlink_to(RichText::new(t("Esqueci a senha")).color(pal.link), format!("{site}/forgot-password"));
         }
-        by_key = !again && link(ui, t("Tenho uma chave"));
+        by_key = !again && !site.is_empty() && link(ui, t("Tenho uma chave"));
         ui.add_space(2.0);
         ui.label(RichText::new(t("A senha vai só para o Open World e não fica guardada neste PC.")).size(style::LABEL_FONT).color(pal.desc));
     });
@@ -672,6 +701,9 @@ fn wide(ui: &mut egui::Ui, pal: &Palette, text: &str, mark: Option<&str>, main: 
     match mark {
         Some("google") => {
             icons::paint_svg(p, at, "login:google", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/icons/providers/google.svg")));
+        }
+        Some("gitlab") => {
+            icons::paint_svg(p, at, "login:gitlab", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/icons/providers/gitlab.svg")));
         }
         // Of one colour only, the one of the text.
         Some("github") => {
@@ -721,11 +753,6 @@ fn message(ui: &mut egui::Ui, text: &str, color: Color32) {
         ui.set_width(ui.available_width());
         ui.add(egui::Label::new(RichText::new(text).color(color)).wrap());
     });
-}
-
-/// Whether the provider is only announced ("Em breve"): the account, while there is no panel to talk to.
-pub fn soon(wb: &Workbench, p: Provider) -> bool {
-    p.id() == account::ID && wb.account_panel().is_empty() && !wb.chat.prefs.urls.contains_key(account::ID)
 }
 
 #[cfg(test)]

@@ -998,6 +998,14 @@ fn an_account_from_sign_up_to_sign_out() {
     assert!(h.state().providers.account.password.is_empty(), "the password stayed");
     wait_for(&mut h, "the models", |w| w.chat.prefs.models.contains_key("openworld"));
 
+    // Until they are on sale, the plans are only announced.
+    assert!(h.query_by_label("Ver planos").is_none() && h.query_by_label_contains("Assinaturas: Em breve").is_some());
+    h.get_by_label("Resgatar código").simulate_click();
+    h.run_steps(4);
+    assert!(h.query_by_label("Assinaturas em breve").is_some() && h.query_by_label("Assinar o Plus").is_none());
+    h.state_mut().providers.account.plans = false;
+    h.state_mut().providers.account.on_sale = true;
+    h.run_steps(4);
     h.get_by_label("Ver planos").simulate_click();
     h.run_steps(3);
     wait_label(&mut h, "por um preço fixo");
@@ -1039,6 +1047,8 @@ fn an_account_from_sign_up_to_sign_out() {
     wait_label(&mut h, "Crédito: US$ 0,50");
     assert!(h.query_by_label_contains("Seu plano, na última entrada: Plus").is_some(), "the plan was forgotten");
     // The plans take a session: signing in comes first, and then they show.
+    h.state_mut().providers.account.on_sale = true;
+    h.run_steps(2);
     open_account(&mut h, "Ver planos", "Entre na sua conta");
     sign(&mut h, "Entrar", "ana", "senha-boa");
     wait_label(&mut h, "por um preço fixo");
@@ -1109,9 +1119,9 @@ fn account_page_again(env: &Env) -> Harness<'static, Workbench> {
     h
 }
 
-/// With no panel to talk to, the account is only announced: clicking it opens nothing.
+/// The account shows up without a panel too, and says why it cannot be opened yet.
 #[test]
-fn no_panel_only_announces_the_account() {
+fn no_panel_says_so() {
     let env = setup("sem-painel");
     let mut h = harness(&env.folder);
     h.state_mut().providers_open(None);
@@ -1119,10 +1129,17 @@ fn no_panel_only_announces_the_account() {
     if !rustide_ai::account::PANEL.is_empty() {
         return;
     }
-    assert!(h.query_by_label("Open World").is_none(), "it can be opened");
-    h.get_by_label("Open World, Em breve").simulate_click();
+    h.get_by_label("Open World").simulate_click();
     h.run_steps(4);
-    assert!(h.state().providers.open.is_none() && !h.state().providers.account.open);
+    assert!(h.query_by_label("Assinaturas: em breve").is_some());
+    h.get_by_label("Criar conta").simulate_click();
+    h.run_steps(4);
+    for name in ["Google", "GitHub", "GitLab"] {
+        assert!(h.query_by_label(&format!("Continuar com {name}")).is_some(), "{name} is missing");
+    }
+    h.get_by_label("Continuar com GitLab").simulate_click();
+    h.run_steps(4);
+    assert!(h.state().providers.account.open && h.query_by_label_contains("ainda não está no ar").is_some());
 }
 
 /// The same against a real panel, with a model: `OPEN_WORLD_PANEL=http://localhost:3999 cargo test
