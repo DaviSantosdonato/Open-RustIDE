@@ -1,6 +1,6 @@
 [package]
 name = "rustide-update"
-description = "Finds a newer Open RustIDE on GitHub Releases, downloads it and checks its SHA-256."
+description = "Finds a newer Open RustIDE on GitLab or GitHub, downloads it and checks its SHA-256."
 edition.workspace = true
 version.workspace = true
 license.workspace = true
