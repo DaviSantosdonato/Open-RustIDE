@@ -126,16 +126,18 @@ impl Form {
     }
 }
 
-/// "US$ 1,50" or "R$ 1,50"; small amounts keep the digits that tell something.
+/// "US$ 1,50" or "R$ 1,50"; less than a cent is "< R$ 0,01", so it does not look like nothing.
 fn money(coin: &Coin, units: i64) -> String {
     let v = coin.amount(units);
-    let s = if v != 0.0 && v.abs() < 0.01 { format!("{v:.6}") } else { format!("{v:.2}") };
-    match (coin.reais.is_some(), crate::i18n::is_english()) {
+    let (less, v) = if v > 0.0 && v < 0.01 { ("< ", 0.01) } else { ("", v) };
+    let s = format!("{v:.2}");
+    let shown = match (coin.reais.is_some(), crate::i18n::is_english()) {
         (true, true) => format!("R${s}"),
         (false, true) => format!("${s}"),
         (true, false) => format!("R$ {}", s.replace('.', ",")),
         (false, false) => format!("US$ {}", s.replace('.', ",")),
-    }
+    };
+    format!("{less}{shown}")
 }
 
 fn service() -> &'static Service {
@@ -735,7 +737,7 @@ mod tests {
         let _l = crate::i18n::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut coin = Coin { per_dollar: 500_000.0, reais: None };
         assert_eq!(money(&coin, 750_000), "US$ 1,50");
-        assert_eq!(money(&coin, 4), "US$ 0,000008");
+        assert_eq!(money(&coin, 4), "< US$ 0,01");
         assert_eq!(money(&coin, 0), "US$ 0,00");
         coin.reais = Some(5.5);
         assert_eq!(money(&coin, 500_000), "R$ 5,50");
