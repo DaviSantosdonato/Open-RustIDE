@@ -76,16 +76,16 @@
 | Sistema | Arquivo |
 | --- | --- |
 | **Windows 10 e 11** (64 bits) | [**Baixar o .exe**](https://gitlab.com/openworld-lab-group/Open-RustIDE/-/releases/permalink/latest/downloads/open-rustide-windows-x64.exe) |
-| **Linux** (64 bits) | ainda não está no GitLab; por enquanto, [compile você mesmo](#compilar) |
+| **Linux** (64 bits) | [**Baixar**](https://gitlab.com/openworld-lab-group/Open-RustIDE/-/releases/permalink/latest/downloads/open-rustide-linux-x64) |
 | **macOS** (Apple Silicon e Intel) | ainda não está no GitLab; por enquanto, [compile você mesmo](#compilar) |
 
 - **Windows:** é só abrir. Os arquivos ainda não são assinados, então o Windows pode avisar "editor desconhecido": clique em **Mais informações** e **Executar assim mesmo**. Para pôr no menu Iniciar, aperte Ctrl+Shift+P e escolha **Open RustIDE: instalar neste computador**. Não pede administrador.
 - **Linux:** rode `chmod +x` no arquivo antes de abrir.
 - **macOS:** descompacte e abra o app. Se ele for bloqueado, libere em **Ajustes do Sistema › Privacidade e Segurança**.
 
-> **Atualização automática parada por enquanto.** O GitHub do projeto está fora do ar, e a versão 0.4.21 só procura atualizações lá. A próxima procura nos dois lugares: quando ela sair, baixe uma vez por aqui e as outras chegam sozinhas.
+> **Tem a versão 0.4.21 ou anterior?** Baixe uma vez por aqui. O GitHub do projeto está fora do ar, e só a partir da 0.4.22 o editor também procura atualizações no GitLab.
 
-Como a atualização automática funciona, quando está ativa: confere ao abrir e a cada minuto, baixa em segundo plano, confere o arquivo (SHA-256) e usa a versão nova na próxima vez que abrir. Se preferir decidir, desligue `update.auto` nas configurações.
+O editor se atualiza sozinho: confere ao abrir e a cada minuto, baixa em segundo plano, confere o arquivo (SHA-256) e usa a versão nova na próxima vez que abrir. Se preferir decidir, desligue `update.auto` nas configurações.
 
 ## Compilar
 
