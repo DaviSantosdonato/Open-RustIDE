@@ -43,6 +43,12 @@ pub enum Problem {
     Cancelled,
     /// Nobody came back from the browser.
     NoAnswer,
+    /// The credit does not pay for the plan.
+    NoCredit,
+    /// The plan is gone, or the person had it as many times as allowed.
+    PlanClosed,
+    /// The purchase went out and no answer came: it may have worked.
+    Unsure,
     /// Sign in again.
     Session,
     TooMany,
@@ -50,19 +56,88 @@ pub enum Problem {
     Said(String),
 }
 
+/// How the panel counts and shows money.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Coin {
+    /// How many units make a dollar.
+    pub per_dollar: f64,
+    /// How many reais make a dollar, when the panel shows everything in reais.
+    pub reais: Option<f64>,
+}
+
+impl Coin {
+    fn of(status: &Value) -> Coin {
+        let number = |k: &str| status[k].as_f64().filter(|n| *n > 0.0);
+        let custom = status["quota_display_type"] == "CUSTOM" && status["custom_currency_symbol"] == "R$";
+        Coin { per_dollar: number("quota_per_unit").unwrap_or(500_000.0), reais: number("custom_currency_exchange_rate").filter(|_| custom) }
+    }
+
+    /// The amount in the money it is shown in.
+    pub fn amount(&self, units: i64) -> f64 {
+        units as f64 / self.per_dollar * self.reais.unwrap_or(1.0)
+    }
+}
+
 /// Money in the panel's own units.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Credit {
     pub left: i64,
     pub used: i64,
-    /// How many units make a dollar.
-    pub per_dollar: f64,
+    pub coin: Coin,
 }
 
-impl Credit {
-    pub fn dollars(&self, units: i64) -> f64 {
-        units as f64 / self.per_dollar
+/// How long a plan lasts.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Lasts {
+    Months(i64),
+    Days(i64),
+    /// Something else: only the site tells.
+    Other,
+}
+
+/// A plan for sale, paid with the credit of the account.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Plan {
+    pub id: i64,
+    pub name: String,
+    pub line: String,
+    /// In the panel's units, as the credit.
+    pub price: i64,
+    /// How much it lets the person use; 0 is no limit.
+    pub amount: i64,
+    pub lasts: Lasts,
+}
+
+/// A plan the person has.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sub {
+    pub name: String,
+    pub amount: i64,
+    pub used: i64,
+    /// When it ends, in seconds since 1970.
+    pub until: i64,
+}
+
+impl Sub {
+    /// The days left, today included; 0 is over.
+    pub fn days(&self) -> i64 {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+        (self.until - now + 86_399).max(0) / 86_400
     }
+
+    pub fn to_json(&self) -> Value {
+        json!({"name": self.name, "amount": self.amount, "used": self.used, "until": self.until})
+    }
+
+    pub fn from_json(v: &Value) -> Option<Sub> {
+        Some(Sub { name: v["name"].as_str()?.into(), amount: v["amount"].as_i64()?, used: v["used"].as_i64()?, until: v["until"].as_i64()? })
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Plans {
+    pub sale: Vec<Plan>,
+    pub mine: Vec<Sub>,
 }
 
 /// Lives only in memory.
@@ -83,6 +158,7 @@ pub struct Entered {
     pub key: Key,
     pub session: Session,
     pub credit: Credit,
+    pub plans: Option<Plans>,
 }
 
 /// The address the models are at.
@@ -153,16 +229,47 @@ impl Panel {
         // Without a token, it asks for a second factor.
         let token = v["access_token"].as_str().map(|t| Key(t.into())).ok_or(Problem::OnSite)?;
         let user = &v["user"];
+        let coin = Coin::of(&self.status()?);
         let text = |k: &str| user[k].as_str().filter(|t| !t.is_empty());
         Ok(Entered {
             name: text("email").or(text("username")).unwrap_or("").into(),
             key: editor_key(self, &token)?,
+            plans: self.plans(&token, &coin).ok(),
             session: Session { token, since: Instant::now() },
-            credit: Credit {
-                left: user["quota"].as_i64().unwrap_or(0),
-                used: user["used_quota"].as_i64().unwrap_or(0),
-                per_dollar: per_dollar(&self.status()?),
-            },
+            credit: Credit { left: user["quota"].as_i64().unwrap_or(0), used: user["used_quota"].as_i64().unwrap_or(0), coin },
+        })
+    }
+
+    /// The plans for sale and the ones the person has. Takes a session: the key does not show them.
+    fn plans(&self, token: &Key, coin: &Coin) -> Result<Plans, Problem> {
+        let list = self.ask("GET", "/api/subscription/plans", Some(token), None)?;
+        let own = self.ask("GET", "/api/subscription/self", Some(token), None)?;
+        let text = |v: &Value| v.as_str().unwrap_or("").to_string();
+        let all: Vec<&Value> = list.as_array().into_iter().flatten().map(|p| &p["plan"]).collect();
+        let plan = |p: &&Value| {
+            let n = p["duration_value"].as_i64().unwrap_or(0);
+            Some(Plan {
+                id: p["id"].as_i64()?,
+                name: text(&p["title"]),
+                line: text(&p["subtitle"]),
+                price: (p["price_amount"].as_f64()? * coin.per_dollar).ceil() as i64,
+                amount: p["total_amount"].as_i64()?,
+                lasts: match p["duration_unit"].as_str() {
+                    Some("month") => Lasts::Months(n),
+                    Some("year") => Lasts::Months(n * 12),
+                    Some("day") => Lasts::Days(n),
+                    _ => Lasts::Other,
+                },
+            })
+        };
+        let sub = |s: &Value| {
+            let s = &s["subscription"];
+            let name = all.iter().find(|p| p["id"] == s["plan_id"]).map(|p| text(&p["title"])).unwrap_or_default();
+            Some(Sub { name, amount: s["amount_total"].as_i64()?, used: s["amount_used"].as_i64()?, until: s["end_time"].as_i64()? })
+        };
+        Ok(Plans {
+            sale: all.iter().filter(|p| p["allow_balance_pay"] != false).filter_map(plan).collect(),
+            mine: own["subscriptions"].as_array().into_iter().flatten().filter_map(sub).collect(),
         })
     }
 }
@@ -179,13 +286,13 @@ fn problem(v: &Value, code: u16) -> Problem {
         s if s.contains("registration has been disabled") => Problem::Closed,
         s if s.contains("confirm compliance terms") => Problem::NoCodes,
         s if s.starts_with("Redemption failed") => Problem::BadCode,
+        s if s.starts_with("Insufficient balance") => Problem::NoCredit,
+        s if ["Purchase limit for this plan", "Subscription plan is not enabled", "This plan does not allow balance"].iter().any(|k| s.starts_with(k)) => {
+            Problem::PlanClosed
+        }
         "" => Problem::Said(format!("HTTP {code}")),
         _ => Problem::Said(v["message"].as_str().unwrap_or(said).chars().take(300).collect()),
     }
-}
-
-fn per_dollar(status: &Value) -> f64 {
-    status["quota_per_unit"].as_f64().filter(|n| *n > 0.0).unwrap_or(500_000.0)
 }
 
 /// What the panel takes, so the window shows only what works.
@@ -360,7 +467,7 @@ pub fn credit(url: &str, key: &Key) -> Result<Credit, Problem> {
     let v = p.ask("GET", "/api/usage/token/", Some(key), None)?;
     let user = &v["user_quota"];
     let left = user["total_available"].as_i64().ok_or_else(|| Problem::Said("this key does not show the credit".into()))?;
-    Ok(Credit { left, used: user["total_used"].as_i64().unwrap_or(0), per_dollar: per_dollar(&p.status()?) })
+    Ok(Credit { left, used: user["total_used"].as_i64().unwrap_or(0), coin: Coin::of(&p.status()?) })
 }
 
 /// Turns a code into credit. Gives how many units it added.
@@ -370,6 +477,27 @@ pub fn redeem(url: &str, session: &Session, code: &str) -> Result<i64, Problem> 
     }
     let v = Panel::new(url)?.ask("POST", "/api/user/topup", Some(&session.token), Some(json!({"key": code.trim()})))?;
     v.as_i64().ok_or_else(|| Problem::Said("the panel did not say how much was added".into()))
+}
+
+/// The plans, while the session lasts.
+pub fn plans(url: &str, session: &Session, coin: &Coin) -> Result<Plans, Problem> {
+    if !session.alive() {
+        return Err(Problem::Session);
+    }
+    Panel::new(url)?.plans(&session.token, coin)
+}
+
+/// Takes a plan, paid with the credit. `None`: it worked, and the new list did not come.
+pub fn subscribe(url: &str, session: &Session, id: i64, coin: &Coin) -> Result<Option<Plans>, Problem> {
+    if !session.alive() {
+        return Err(Problem::Session);
+    }
+    let p = Panel::new(url)?;
+    p.ask("POST", "/api/subscription/balance/pay", Some(&session.token), Some(json!({"plan_id": id}))).map_err(|e| match e {
+        Problem::Unreachable(_) => Problem::Unsure,
+        e => e,
+    })?;
+    Ok(p.plans(&session.token, coin).ok())
 }
 
 /// Whether an error of the chat means the credit is over.

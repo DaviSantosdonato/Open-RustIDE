@@ -998,6 +998,9 @@ fn an_account_from_sign_up_to_sign_out() {
     assert!(h.state().providers.account.password.is_empty(), "the password stayed");
     wait_for(&mut h, "the models", |w| w.chat.prefs.models.contains_key("openworld"));
 
+    h.get_by_label("Ver planos").simulate_click();
+    h.run_steps(3);
+    wait_label(&mut h, "por um preço fixo");
     let code = |h: &mut Harness<'static, Workbench>, c: &str| {
         h.state_mut().providers.account.code = c.into();
         h.run_steps(2);
@@ -1010,6 +1013,20 @@ fn an_account_from_sign_up_to_sign_out() {
     code(&mut h, "presente");
     wait_label(&mut h, "Crédito: US$ 2,50");
 
+    // A plan: nothing is spent before the person confirms.
+    assert!(h.query_by_label("Assinar o Pro").is_none() && h.query_by_label_contains("Faltam US$ 6,50").is_some());
+    h.get_by_label("Assinar o Plus").simulate_click();
+    h.run_steps(3);
+    assert!(s.bodies("/api/subscription/balance/pay").is_empty(), "bought without asking");
+    h.get_by_label("Pagar US$ 1,00").simulate_click();
+    h.run_steps(2);
+    wait_label(&mut h, "Você assinou o plano Plus");
+    wait_label(&mut h, "Crédito: US$ 1,50");
+    assert!(h.query_by_label_contains("Restam US$ 1,00 de US$ 1,20").is_some());
+    h.get_by_label("Fechar (Esc)").simulate_click();
+    h.run_steps(3);
+    assert!(h.query_by_label("Assinar o Plus").is_none(), "the window of the plans stayed");
+
     let on_disk = std::fs::read_to_string(env.profile.join("User").join("chat").join("prefs.json")).unwrap();
     assert!(!on_disk.contains("sk-panel") && !on_disk.contains("senha-boa"), "a secret went to a file: {on_disk}");
     h.get_by_label("Modelo A").simulate_click();
@@ -1020,7 +1037,13 @@ fn an_account_from_sign_up_to_sign_out() {
     drop(h);
     let mut h = account_page_again(&env);
     wait_label(&mut h, "Crédito: US$ 0,50");
-    assert!(h.query_by_label("Resgatar um código").is_some());
+    assert!(h.query_by_label_contains("Seu plano, na última entrada: Plus").is_some(), "the plan was forgotten");
+    // The plans take a session: signing in comes first, and then they show.
+    open_account(&mut h, "Ver planos", "Entre na sua conta");
+    sign(&mut h, "Entrar", "ana", "senha-boa");
+    wait_label(&mut h, "por um preço fixo");
+    h.get_by_label("Fechar (Esc)").simulate_click();
+    h.run_steps(3);
     h.get_by_label("Sair da conta").simulate_click();
     h.run_steps(4);
     assert!(rustide_ai::keys::find(world).is_none() && !h.state().chat.prefs.urls.contains_key("openworld"));

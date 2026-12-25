@@ -7,12 +7,14 @@ use super::providers::enter_pressed;
 use super::style::{self, Palette};
 use super::{chrome, icons, Workbench};
 use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Margin, Rect, RichText, Sense, Stroke, StrokeKind};
-use rustide_ai::account::{self, Credit, Door, Entered, New, Problem, Session};
+use rustide_ai::account::{self, Coin, Credit, Door, Entered, Lasts, New, Plan, Plans, Problem, Session};
 use rustide_ai::{keys, Provider, Service};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+pub mod plans;
 
 /// The panel takes few questions, so the credit is not asked again before this.
 const FRESH: Duration = Duration::from_secs(60);
@@ -23,7 +25,9 @@ enum Told {
     Open(String),
     MailSent(Result<(), Problem>),
     Entered(Result<Entered, Problem>),
-    Credit(Result<Credit, Problem>),
+    Credit(Result<Credit, Problem>, Option<Plans>),
+    /// The plan asked for and what came of it.
+    Subscribed(Plan, Result<Option<Plans>, Problem>),
     Redeemed(Result<i64, Problem>),
 }
 
@@ -48,6 +52,15 @@ pub struct Form {
     signed: String,
     session: Option<Session>,
     pub credit: Option<Credit>,
+    sale: Vec<Plan>,
+    /// The plan waiting for the person to confirm.
+    confirm: Option<i64>,
+    /// The window of the plans is open.
+    pub plans: bool,
+    /// Signing in to see the plans.
+    then_plans: bool,
+    /// Made up, for pictures.
+    example: bool,
     asked: Option<Instant>,
     job: Option<Receiver<Told>>,
     /// Waiting for the browser; set, it gives up.
@@ -92,6 +105,11 @@ impl Form {
             Problem::MailTaken => t("Esse e-mail já tem uma conta. Entre com ela.").into(),
             Problem::Cancelled => t("O login foi cancelado.").into(),
             Problem::NoAnswer => t("O login não terminou. Tente de novo.").into(),
+            Problem::NoCredit => t("O seu crédito não é suficiente para este plano.").into(),
+            Problem::PlanClosed => t("Este plano não está mais disponível para a sua conta.").into(),
+            Problem::Unsure => {
+                t("A resposta não chegou, e o plano pode ter sido assinado. Antes de tentar de novo, saia da conta e entre outra vez para ver.").into()
+            }
             Problem::Session => {
                 self.session = None;
                 t("A entrada venceu. Entre de novo.").into()
@@ -108,13 +126,15 @@ impl Form {
     }
 }
 
-/// "US$ 1,50"; small amounts keep the digits that tell something.
-pub fn money(dollars: f64) -> String {
-    let s = if dollars != 0.0 && dollars.abs() < 0.01 { format!("{dollars:.6}") } else { format!("{dollars:.2}") };
-    if crate::i18n::is_english() {
-        format!("${s}")
-    } else {
-        format!("US$ {}", s.replace('.', ","))
+/// "US$ 1,50" or "R$ 1,50"; small amounts keep the digits that tell something.
+fn money(coin: &Coin, units: i64) -> String {
+    let v = coin.amount(units);
+    let s = if v != 0.0 && v.abs() < 0.01 { format!("{v:.6}") } else { format!("{v:.2}") };
+    match (coin.reais.is_some(), crate::i18n::is_english()) {
+        (true, true) => format!("R${s}"),
+        (false, true) => format!("${s}"),
+        (true, false) => format!("R$ {}", s.replace('.', ",")),
+        (false, false) => format!("US$ {}", s.replace('.', ",")),
     }
 }
 
@@ -150,6 +170,7 @@ impl Workbench {
         let form = &mut self.providers.account;
         form.drop_browser();
         form.open = false;
+        form.then_plans = false;
         form.password.clear();
         form.clean();
     }
@@ -243,16 +264,43 @@ impl Workbench {
         // The key goes only to the address it came from.
         let Some(url) = self.chat.prefs.urls.get(account::ID).cloned() else { return };
         self.providers.account.asked = Some(Instant::now());
+        let session = self.providers.account.session.clone();
         self.account_ask(move |_| match keys::find(service()) {
-            Some((k, _)) => Told::Credit(account::credit(&url, &k)),
-            None => Told::Credit(Err(Problem::Session)),
+            Some((k, _)) => {
+                let credit = account::credit(&url, &k);
+                let plans = match (&credit, &session) {
+                    (Ok(c), Some(s)) => account::plans(&url, s, &c.coin).ok(),
+                    _ => None,
+                };
+                Told::Credit(credit, plans)
+            }
+            None => Told::Credit(Err(Problem::Session), None),
         });
+    }
+
+    fn account_subscribe(&mut self, plan: Plan) {
+        let url = self.account_panel();
+        let form = &mut self.providers.account;
+        let (Some(session), Some(c)) = (form.session.clone(), form.credit) else { return };
+        form.confirm = None;
+        self.account_ask(move |_| {
+            let got = account::subscribe(&url, &session, plan.id, &c.coin);
+            Told::Subscribed(plan, got)
+        });
+    }
+
+    fn account_plans(&mut self, plans: Option<Plans>) {
+        let Some(new) = plans else { return };
+        self.providers.account.sale = new.sale;
+        self.chat.prefs.subs = new.mine;
+        self.chat.save_prefs();
     }
 
     /// Forgets the account on this computer.
     fn account_leave(&mut self) {
         self.provider_forget(service());
         self.chat.prefs.urls.remove(account::ID);
+        self.chat.prefs.subs.clear();
         self.chat.save_prefs();
         self.providers.account = Form::default();
     }
@@ -295,7 +343,15 @@ impl Workbench {
                     form.error = crate::tf!("O cofre de senhas do sistema não guardou a chave: {e}", "The system's password vault didn't keep the key: {e}");
                     return;
                 }
-                *form = Form { signed: e.name, session: Some(e.session), credit: Some(e.credit), asked: Some(Instant::now()), ..Default::default() };
+                *form = Form {
+                    plans: form.then_plans,
+                    signed: e.name,
+                    session: Some(e.session),
+                    credit: Some(e.credit),
+                    asked: Some(Instant::now()),
+                    ..Default::default()
+                };
+                self.account_plans(Some(e.plans.unwrap_or_default()));
                 let url = account::api_url(&self.account_panel());
                 self.providers.keys.insert(account::ID, keys::From::Vault);
                 self.chat.prefs.urls.insert(account::ID.into(), url.clone());
@@ -308,12 +364,23 @@ impl Workbench {
                 form.code.clear();
                 if let Some(c) = &mut form.credit {
                     c.left += units;
-                    let added = money(c.dollars(units));
+                    let added = money(&c.coin, units);
                     form.good = crate::tf!("Código aceito: {added} a mais.", "Code accepted: {added} added.");
                 }
             }
-            Ok(Told::Credit(Ok(c))) => form.credit = Some(c),
-            Ok(Told::Entered(Err(p)) | Told::Credit(Err(p)) | Told::Redeemed(Err(p))) => form.fail(p),
+            Ok(Told::Credit(Ok(c), plans)) => {
+                form.credit = Some(c);
+                self.account_plans(plans);
+            }
+            Ok(Told::Subscribed(plan, Ok(plans))) => {
+                if let Some(c) = &mut form.credit {
+                    c.left -= plan.price;
+                }
+                let name = plan.name;
+                form.good = crate::tf!("Pronto! Você assinou o plano {name}.", "Done! You are on the {name} plan.");
+                self.account_plans(plans);
+            }
+            Ok(Told::Entered(Err(p)) | Told::Credit(Err(p), _) | Told::Subscribed(_, Err(p)) | Told::Redeemed(Err(p))) => form.fail(p),
             Err(_) => form.fail(Problem::Unreachable("?".into())),
         }
     }
@@ -348,37 +415,27 @@ pub fn show(wb: &mut Workbench, ui: &mut egui::Ui, pal: &Palette) -> bool {
             crate::tf!("Você entrou como {name}.", "Signed in as {name}.")
         };
         ui.label(RichText::new(who).color(pal.desc));
-        if let Some(c) = form.credit {
-            let (left, used) = (money(c.dollars(c.left)), money(c.dollars(c.used)));
-            ui.label(RichText::new(crate::tf!("Crédito: {left}", "Credit: {left}")).font(style::semibold(20.0)).color(pal.fg));
-            ui.label(RichText::new(crate::tf!("Já usado: {used}", "Used so far: {used}")).size(style::LABEL_FONT).color(pal.desc));
-        }
-        let live = form.session.as_ref().is_some_and(|s| s.alive());
+        plans::summary(wb, ui, pal);
         let busy = form.job.is_some();
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
+            if style::button(ui, t("Ver planos"), true, None).clicked() && !busy {
+                wb.plans_open();
+            }
+            if style::button(ui, t("Resgatar código"), false, None).clicked() && !busy {
+                wb.plans_open();
+            }
             if !busy && stale && style::button(ui, t("Atualizar crédito"), false, None).clicked() {
                 wb.account_refresh();
-            }
-            // Redeeming takes a session, which is short: the window opens again.
-            if !live && style::button(ui, t("Resgatar um código"), false, None).clicked() {
-                wb.account_open(false);
             }
             if !busy && style::button(ui, t("Sair da conta"), false, None).clicked() {
                 wb.account_leave();
             }
         });
-        if live {
-            let w = ui.available_width().min(560.0);
-            let r = style::input(ui, &mut wb.providers.account.code, t("Código de crédito"), egui::Id::new("account-code"), w, &mut []);
-            if !busy && (style::button(ui, t("Resgatar"), true, None).clicked() || enter_pressed(ui, &r)) {
-                wb.account_redeem();
-            }
-        }
     }
     let form = &wb.providers.account;
     // What the window says stays in it.
-    if !form.open {
+    if !form.open && !form.plans {
         if form.job.is_some() {
             ui.horizontal(|ui| {
                 ui.add(egui::Spinner::new().size(14.0).color(pal.desc));
@@ -421,26 +478,36 @@ pub fn window(wb: &mut Workbench, ctx: &egui::Context) {
     }
 }
 
+/// The X at the top of a window. Tells whether it was clicked.
+fn close_button(ui: &mut egui::Ui, pal: &Palette, id: &str) -> bool {
+    let t = crate::i18n::t;
+    let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::hover());
+    let x = Rect::from_center_size(pos2(bar.max.x - 11.0, bar.center().y), vec2(22.0, 22.0));
+    let resp = ui.interact(x, egui::Id::new(id), Sense::click()).on_hover_text(t("Fechar (Esc)")).named(t("Fechar (Esc)"));
+    if resp.hovered() || resp.has_focus() {
+        ui.painter().rect_filled(x, style::RADIUS_SMALL, pal.surface);
+    }
+    icons::paint_named(ui.painter(), x.shrink(3.0), "close", pal.icon_fg);
+    resp.clicked()
+}
+
 /// Tells whether to close it.
 fn inside(wb: &mut Workbench, ui: &mut egui::Ui, pal: &Palette) -> bool {
     let t = crate::i18n::t;
     let site = wb.account_panel();
     let again = wb.providers.keys.contains_key(account::ID);
     let new = wb.providers.account.new;
-    let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::hover());
-    let x = Rect::from_center_size(pos2(bar.max.x - 11.0, bar.center().y), vec2(22.0, 22.0));
-    let resp = ui.interact(x, egui::Id::new("account-close"), Sense::click()).on_hover_text(t("Fechar (Esc)")).named(t("Fechar (Esc)"));
-    if resp.hovered() || resp.has_focus() {
-        ui.painter().rect_filled(x, style::RADIUS_SMALL, pal.surface);
-    }
-    icons::paint_named(ui.painter(), x.shrink(3.0), "close", pal.icon_fg);
-    let close = resp.clicked();
+    let close = close_button(ui, pal, "account-close");
     ui.vertical_centered(|ui| {
         let (r, _) = ui.allocate_exact_size(vec2(64.0, 64.0), Sense::hover());
         chrome::paint_mark(ui.painter(), r);
         ui.add_space(10.0);
         ui.label(RichText::new(if new { t("Crie sua conta") } else { t("Entre na sua conta") }).font(style::semibold(22.0)).color(pal.fg));
-        let sub = if again { t("Para resgatar o código, entre de novo.") } else { t("Modelos grandes na nuvem, com crédito.\nO editor continua grátis.") };
+        let sub = if again {
+            t("Para assinar ou resgatar um código, entre de novo.")
+        } else {
+            t("Modelos grandes na nuvem, com crédito.\nO editor continua grátis.")
+        };
         ui.label(RichText::new(sub).color(pal.desc));
     });
     ui.add_space(14.0);
@@ -666,8 +733,11 @@ mod tests {
     #[test]
     fn money_is_readable() {
         let _l = crate::i18n::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        assert_eq!(money(1.5), "US$ 1,50");
-        assert_eq!(money(0.000008), "US$ 0,000008");
-        assert_eq!(money(0.0), "US$ 0,00");
+        let mut coin = Coin { per_dollar: 500_000.0, reais: None };
+        assert_eq!(money(&coin, 750_000), "US$ 1,50");
+        assert_eq!(money(&coin, 4), "US$ 0,000008");
+        assert_eq!(money(&coin, 0), "US$ 0,00");
+        coin.reais = Some(5.5);
+        assert_eq!(money(&coin, 500_000), "R$ 5,50");
     }
 }

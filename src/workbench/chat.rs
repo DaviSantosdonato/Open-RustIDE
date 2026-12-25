@@ -100,6 +100,8 @@ pub struct Prefs {
     pub models: BTreeMap<String, Vec<Model>>,
     /// Addresses the person gave to services.
     pub urls: BTreeMap<String, String>,
+    /// The plans of the Open World account, as last seen: the key alone does not show them.
+    pub subs: Vec<rustide_ai::account::Sub>,
     /// Folders where the assistant may start.
     pub trusted: Vec<PathBuf>,
 }
@@ -113,6 +115,7 @@ impl Prefs {
             model: v["model"].as_object().into_iter().flatten().filter_map(|(k, m)| Some((k.clone(), m.as_str()?.to_string()))).collect(),
             models: v["models"].as_object().into_iter().flatten().map(|(k, l)| (k.clone(), l.as_array().into_iter().flatten().map(model).collect())).collect(),
             urls: v["urls"].as_object().into_iter().flatten().filter_map(|(k, u)| Some((k.clone(), u.as_str()?.to_string()))).collect(),
+            subs: v["subs"].as_array().into_iter().flatten().filter_map(rustide_ai::account::Sub::from_json).collect(),
             trusted: v["trusted"].as_array().into_iter().flatten().filter_map(|p| p.as_str().map(PathBuf::from)).collect(),
         }
     }
@@ -123,6 +126,7 @@ impl Prefs {
             "provider": self.provider.id(),
             "model": self.model,
             "urls": self.urls,
+            "subs": self.subs.iter().map(|s| s.to_json()).collect::<Vec<_>>(),
             "models": self.models.iter().map(|(k, l)| (k.clone(), json!(list(l)))).collect::<serde_json::Map<_, _>>(),
             "trusted": self.trusted.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>(),
         })
@@ -375,7 +379,7 @@ impl Chat {
                 self.push(Entry::Error(crate::i18n::t(t).into()));
             }
             Some(Failure::Said(s)) if self.prefs.provider.id() == rustide_ai::account::ID && rustide_ai::account::is_out_of_credit(&s) => {
-                let t = "O seu crédito no Open World acabou. Resgate um código na página do provedor para continuar.";
+                let t = "O seu crédito no Open World acabou. Assine um plano ou resgate um código na página do provedor para continuar.";
                 self.push(Entry::Error(crate::i18n::t(t).into()));
             }
             Some(Failure::Said(s)) => self.push(Entry::Error(s)),
@@ -1127,6 +1131,7 @@ mod tests {
             provider: Provider::Codex,
             model: [("codex".to_string(), "m".to_string())].into(),
             models: [("codex".to_string(), vec![Model { id: "m".into(), name: "M".into(), detail: "d".into() }])].into(),
+            subs: vec![rustide_ai::account::Sub { name: "Plus".into(), amount: 9, used: 2, until: 7 }],
             urls: [("custom".to_string(), "https://a.com/v1".to_string())].into(),
             trusted: vec!["/p".into()],
         };

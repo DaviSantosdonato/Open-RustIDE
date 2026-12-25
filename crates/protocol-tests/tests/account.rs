@@ -1,6 +1,6 @@
 //! The Open World account against a stand-in of its panel, with the sign-ins of the browser.
 
-use rustide_ai::account::{door, enter, enter_social, send_code, New, Problem};
+use rustide_ai::account::{door, enter, enter_social, send_code, subscribe, Lasts, New, Problem};
 use rustide_protocol_tests::service::Service;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -65,4 +65,20 @@ fn signs_in_through_the_browser() {
     assert_eq!(no.err(), Some(Problem::Cancelled));
     let off = AtomicBool::new(true);
     assert_eq!(enter_social(&url, "google", &off, SAYS, |_| {}).err(), Some(Problem::Cancelled));
+}
+
+#[test]
+fn a_plan_is_paid_with_the_credit() {
+    let (_s, url) = panel(false);
+    let e = enter(&url, "ana", "senha-boa", None).unwrap_or_else(|p| panic!("{p:?}"));
+    let plans = e.plans.unwrap();
+    assert_eq!(plans.sale.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Plus", "Pro"], "only what credit pays for");
+    assert_eq!((plans.sale[0].price, plans.sale[0].lasts), (500_000, Lasts::Months(1)));
+    assert!(plans.mine.is_empty());
+    let buy = |id| subscribe(&url, &e.session, id, &e.credit.coin);
+    assert_eq!(buy(3), Err(Problem::NoCredit));
+    assert_eq!(buy(9), Err(Problem::PlanClosed));
+    assert_eq!(buy(5), Err(Problem::Unsure), "it may have worked");
+    let mine = buy(2).unwrap().unwrap().mine;
+    assert_eq!((mine[0].name.as_str(), mine[0].used, mine[0].days()), ("Plus", 100_000, 30));
 }
