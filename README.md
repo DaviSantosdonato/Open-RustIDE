@@ -3,7 +3,7 @@
 <div align="center"><img src="docs/imagens/logo.png" width="96" alt="Logo do Open RustIDE: um caranguejo com olhos ciano"></div>
 
 <div align="center"><h1>Open RustIDE</h1></div>
-<div align="center"><b>Editor de código nativo, feito em Rust.</b><br>Abre pastas, entende o seu código, depura e usa Git. Sem Electron, sem conta.</div>
+<div align="center"><b>Editor de código nativo, feito em Rust.</b><br>Abre pastas, entende o seu código, depura e usa Git. Sem Electron.</div>
 
 <div align="center">
 <a href="LICENSE"><img src="https://img.shields.io/badge/licen%C3%A7a-MIT-blue" alt="Licença MIT"></a>
@@ -83,7 +83,7 @@
 - **Linux:** rode `chmod +x` no arquivo antes de abrir.
 - **macOS:** descompacte e abra o app. Se ele for bloqueado, libere em **Ajustes do Sistema › Privacidade e Segurança**.
 
-> **Atualização automática parada por enquanto.** O projeto está de mudança para o GitLab, e a versão 0.4.21 ainda procura atualizações no GitHub. Quando sair uma versão nova, baixe de novo por aqui.
+> **Atualização automática parada por enquanto.** O projeto está de mudança para o GitLab, e a versão 0.4.21 só procura atualizações no GitHub. A próxima procura nos dois lugares: quando ela sair, baixe uma vez por aqui e as outras chegam sozinhas.
 
 Como a atualização automática funciona, quando está ativa: confere ao abrir e a cada minuto, baixa em segundo plano, confere o arquivo (SHA-256) e usa a versão nova na próxima vez que abrir. Se preferir decidir, desligue `update.auto` nas configurações.
 

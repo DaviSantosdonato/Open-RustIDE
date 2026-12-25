@@ -1,0 +1,80 @@
+# Cada push no main do GitLab vira uma versão: testa, compila para Windows e Linux e publica. O app
+# procura nos dois lugares, GitLab e GitHub (.github/workflows/release.yml), e se atualiza sozinho
+# (src/workbench/updates.rs). Se algum teste falha, nada é publicado.
+#
+# O número: os dois primeiros vêm do Cargo.toml e o último é o da versão anterior mais um.
+# O macOS fica de fora: as máquinas de Mac do GitLab são pagas.
+workflow:
+  auto_cancel: { on_new_commit: interruptible }
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "web"
+    - if: $CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push"
+      changes: # mudar só o texto da documentação não muda o app
+        - "{src,crates,assets,extension-host,pacote,tests}/**/*"
+        - "{Cargo.toml,Cargo.lock,build.rs,.gitlab-ci.yml}"
+
+default:
+  interruptible: true
+
+variables:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+stages: [versao, compilar, publicar]
+
+versao:
+  stage: versao
+  image: alpine:3.22
+  before_script: [apk add --no-cache git]
+  script:
+    - serie=$(sed -n 's/^version = "\([0-9]*\.[0-9]*\)\..*/\1/p' Cargo.toml | head -n 1)
+    - echo "VERSAO=$(ORIGEM="$CI_REPOSITORY_URL" sh pacote/gitlab.sh proxima "$serie")" | tee versao.env
+  artifacts:
+    reports: { dotenv: versao.env }
+
+linux:
+  stage: compilar
+  image: ubuntu:22.04
+  timeout: 2h
+  variables: { DEBIAN_FRONTEND: noninteractive }
+  before_script:
+    - apt-get update -q
+    - apt-get install -yq build-essential curl git perl pkg-config libgtk-3-dev libdbus-1-dev libwebkit2gtk-4.1-dev libxkbcommon-dev libwayland-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
+    - curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+    - . "$HOME/.cargo/env"
+  script:
+    - bash pacote/versao.sh "${VERSAO##*.}"
+    - cargo test --workspace --locked
+    - cargo build --release --locked
+    - target/release/open-rustide --export-icon icone-teste && test -s icone-teste/open-rustide.ico
+    - mkdir -p saida && cp target/release/open-rustide saida/open-rustide-linux-x64
+  artifacts: { paths: [saida/], expire_in: 1 day }
+
+windows:
+  stage: compilar
+  tags: [saas-windows-medium-amd64]
+  timeout: 2h
+  before_script:
+    - $ErrorActionPreference = 'Stop'
+    - Invoke-WebRequest https://win.rustup.rs/x86_64 -OutFile rustup-init.exe -UseBasicParsing
+    - .\rustup-init.exe -y --profile minimal; if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    - $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
+  script:
+    - $n = $env:VERSAO.Split('.')[-1]
+    - '& "$env:ProgramFiles\Git\bin\bash.exe" pacote/versao.sh $n; if ($LASTEXITCODE) { exit $LASTEXITCODE }'
+    - cargo test --workspace --locked; if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    - cargo build --release --locked; if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    - New-Item -ItemType Directory -Force saida | Out-Null
+    - Copy-Item target\release\open-rustide.exe saida\open-rustide-windows-x64.exe
+  artifacts: { paths: [saida/], expire_in: 1 day }
+
+publicar:
+  stage: publicar
+  image: alpine:3.22
+  interruptible: false
+  resource_group: publicar
+  before_script: [apk add --no-cache bash curl git jq]
+  script:
+    - test -s saida/open-rustide-windows-x64.exe && test -s saida/open-rustide-linux-x64
+    - BASE="$CI_PROJECT_URL/-/releases/v$VERSAO/downloads" SEM_MAC=1 bash pacote/notas.sh "$VERSAO" > notas.md
+    - sh pacote/gitlab.sh publicar open-rustide "$VERSAO" "Open RustIDE $VERSAO" notas.md saida

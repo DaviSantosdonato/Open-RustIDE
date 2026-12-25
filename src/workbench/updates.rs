@@ -1,6 +1,6 @@
 //! Updates from inside the editor. Every push to `main` becomes a release
-//! (`.github/workflows/release.yml`); the editor asks GitHub for a newer one when it opens and
-//! every 30 minutes (setting `update.check`).
+//! (`.gitlab-ci.yml` on GitLab, `.github/workflows/release.yml` on GitHub); the editor asks both
+//! places for a newer one when it opens and every minute (setting `update.check`).
 //!
 //! With `update.auto` on, the new executable is downloaded in the background, checked against its
 //! SHA-256 and put in the place of the running one, so the next time the editor opens it is the
@@ -17,7 +17,7 @@ pub enum Msg {
     Checked {
         result: Result<Option<Release>, String>,
         manual: bool,
-        /// The version GitHub was asked about in detail, if it was.
+        /// The version whose files were looked at, if one was.
         looked: Option<String>,
     },
     Downloaded(Result<PathBuf, String>),
@@ -39,7 +39,7 @@ pub enum Trouble {
 #[derive(Default)]
 pub struct Updater {
     pub available: Option<Release>,
-    /// When GitHub was last asked.
+    /// When the places were last asked.
     asked: Option<Instant>,
     /// The version already in place, waiting for a restart.
     pub ready: Option<String>,
@@ -55,7 +55,7 @@ pub struct Updater {
 
 const CURRENT: &str = env!("CARGO_PKG_VERSION");
 
-/// How often GitHub is asked while the editor stays open.
+/// How often they are asked while the editor stays open.
 const EVERY: Duration = Duration::from_secs(60);
 /// How long a version that could not be used (no file for this system yet, a download that failed)
 /// waits before it is tried again.
@@ -102,7 +102,7 @@ impl Workbench {
         }
     }
 
-    /// Asks GitHub for a newer version; `manual` reports "up to date" and errors too.
+    /// Asks GitLab and GitHub for a newer version; `manual` reports "up to date" and errors too.
     pub fn check_updates(&mut self, manual: bool) {
         if self.updater.busy {
             return;
@@ -117,11 +117,11 @@ impl Workbench {
         let ctx = self.updater.ctx.clone();
         let skip = self.updater.looked.as_ref().filter(|(_, t)| !manual && t.elapsed() < AGAIN).map(|(v, _)| v.clone());
         std::thread::spawn(move || {
-            let newest = rustide_update::latest(rustide_update::RELEASES_URL);
-            let (looked, result) = match newest {
-                Ok(v) if !rustide_update::is_newer(&v, &have) || skip.as_ref() == Some(&v) => (None, Ok(None)),
-                Ok(v) => {
-                    let found = rustide_update::release(rustide_update::RELEASES_URL, &v);
+            let places = rustide_update::sources();
+            let (looked, result) = match rustide_update::newest(&places) {
+                Ok((v, _)) if !rustide_update::is_newer(&v, &have) || skip.as_ref() == Some(&v) => (None, Ok(None)),
+                Ok((v, place)) => {
+                    let found = rustide_update::release(place, &v);
                     (Some(v), found)
                 }
                 Err(e) => (None, Err(e)),
