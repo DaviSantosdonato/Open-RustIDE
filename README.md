@@ -83,7 +83,7 @@
 - **Linux:** rode `chmod +x` no arquivo antes de abrir.
 - **macOS:** descompacte e abra o app. Se ele for bloqueado, libere em **Ajustes do Sistema › Privacidade e Segurança**.
 
-> **Atualização automática parada por enquanto.** O projeto está de mudança para o GitLab, e a versão 0.4.21 só procura atualizações no GitHub. A próxima procura nos dois lugares: quando ela sair, baixe uma vez por aqui e as outras chegam sozinhas.
+> **Atualização automática parada por enquanto.** O GitHub do projeto está fora do ar, e a versão 0.4.21 só procura atualizações lá. A próxima procura nos dois lugares: quando ela sair, baixe uma vez por aqui e as outras chegam sozinhas.
 
 Como a atualização automática funciona, quando está ativa: confere ao abrir e a cada minuto, baixa em segundo plano, confere o arquivo (SHA-256) e usa a versão nova na próxima vez que abrir. Se preferir decidir, desligue `update.auto` nas configurações.
 
