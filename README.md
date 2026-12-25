@@ -75,15 +75,17 @@
 
 | Sistema | Arquivo |
 | --- | --- |
-| **Windows 10 e 11** (64 bits) | [**Baixar o .exe**](https://github.com/OpenWorld-lab/Open-RustIDE/releases/latest/download/open-rustide-windows-x64.exe) |
-| **Linux** (64 bits) | [Baixar para Linux](https://github.com/OpenWorld-lab/Open-RustIDE/releases/latest/download/open-rustide-linux-x64) |
-| **macOS** (Apple Silicon e Intel) | `open-rustide-macos.app.zip`, na [página da versão](https://github.com/OpenWorld-lab/Open-RustIDE/releases/latest) |
+| **Windows 10 e 11** (64 bits) | [**Baixar o .exe**](https://gitlab.com/openworld-lab-group/Open-RustIDE/-/releases/permalink/latest/downloads/open-rustide-windows-x64.exe) |
+| **Linux** (64 bits) | ainda não está no GitLab; por enquanto, [compile você mesmo](#compilar) |
+| **macOS** (Apple Silicon e Intel) | ainda não está no GitLab; por enquanto, [compile você mesmo](#compilar) |
 
 - **Windows:** é só abrir. Os arquivos ainda não são assinados, então o Windows pode avisar "editor desconhecido": clique em **Mais informações** e **Executar assim mesmo**. Para pôr no menu Iniciar, aperte Ctrl+Shift+P e escolha **Open RustIDE: instalar neste computador**. Não pede administrador.
 - **Linux:** rode `chmod +x` no arquivo antes de abrir.
-- **macOS:** descompacte e abra o app. Se ele for bloqueado, libere em **Ajustes do Sistema › Privacidade e Segurança**. O arquivo do macOS entra na página um pouco depois dos outros.
+- **macOS:** descompacte e abra o app. Se ele for bloqueado, libere em **Ajustes do Sistema › Privacidade e Segurança**.
 
-**Você baixa uma vez só.** Cada mudança publicada aqui vira uma versão nova, e o app se atualiza sozinho: confere ao abrir e a cada minuto, baixa em segundo plano, confere o arquivo (SHA-256) e usa a versão nova na próxima vez que abrir. Se preferir decidir, desligue `update.auto` nas configurações.
+> **Atualização automática parada por enquanto.** O projeto está de mudança para o GitLab, e a versão 0.4.21 ainda procura atualizações no GitHub. Quando sair uma versão nova, baixe de novo por aqui.
+
+Como a atualização automática funciona, quando está ativa: confere ao abrir e a cada minuto, baixa em segundo plano, confere o arquivo (SHA-256) e usa a versão nova na próxima vez que abrir. Se preferir decidir, desligue `update.auto` nas configurações.
 
 ## Compilar
 
@@ -138,4 +140,4 @@ Um workspace Rust em que só o crate da raiz conhece a interface, feita com [egu
 
 Código aberto, sob a licença **MIT** ([LICENSE](LICENSE)). Os créditos dos ícones estão em [assets/icons/LICENSES.md](assets/icons/LICENSES.md). As logos dos serviços de IA são marcas dos seus donos e aparecem só para identificar cada um; o projeto não tem ligação com essas empresas. A documentação do Rattle que vai junto é da Anthropic, sob a licença Apache 2.0 ([origem](crates/rattle/docs/README.md)).
 
-Parte do **Open World — your universe, open source**. A identidade visual vem do [Open Build](https://github.com/OpenWorld-lab/Open-Build).
+Parte do **Open World — your universe, open source**. A identidade visual vem do [Open Build](https://gitlab.com/openworld-lab-group/Open-Build).
