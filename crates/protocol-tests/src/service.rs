@@ -4,6 +4,7 @@
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 pub struct Service {
@@ -11,6 +12,8 @@ pub struct Service {
     pub url: String,
     /// Path and body of what was asked, in order.
     pub asked: Arc<Mutex<Vec<(String, Value)>>>,
+    /// The panel has Google and GitHub, and confirms e-mails (the code is `123456`).
+    pub logins: Arc<AtomicBool>,
 }
 
 impl Service {
@@ -27,14 +30,15 @@ impl Service {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://127.0.0.1:{}/v1", l.local_addr().unwrap().port());
         let asked: Arc<Mutex<Vec<(String, Value)>>> = Default::default();
-        let list = asked.clone();
+        let (list, logins) = (asked.clone(), Arc::new(AtomicBool::new(false)));
+        let on = logins.clone();
         std::thread::spawn(move || {
             for c in l.incoming().map_while(Result::ok) {
-                let list = list.clone();
-                std::thread::spawn(move || serve(c, &list, sibling));
+                let (list, on) = (list.clone(), on.clone());
+                std::thread::spawn(move || serve(c, &list, sibling, on.load(Ordering::Relaxed)));
             }
         });
-        Service { url, asked }
+        Service { url, asked, logins }
     }
 
     pub fn bodies(&self, path: &str) -> Vec<Value> {
@@ -58,11 +62,12 @@ fn stream(c: &mut TcpStream, events: &[Value]) {
     }
 }
 
-fn serve(mut c: TcpStream, asked: &Mutex<Vec<(String, Value)>>, sibling: bool) {
+fn serve(mut c: TcpStream, asked: &Mutex<Vec<(String, Value)>>, sibling: bool, logins: bool) {
     let mut r = BufReader::new(c.try_clone().unwrap());
     let mut line = String::new();
     let _ = r.read_line(&mut line);
-    let path = line.split(' ').nth(1).unwrap_or("").split('?').next().unwrap_or("").to_string();
+    let target = line.split(' ').nth(1).unwrap_or("").to_string();
+    let path = target.split('?').next().unwrap_or("").to_string();
     let (mut size, mut good) = (0, false);
     loop {
         line.clear();
@@ -72,7 +77,7 @@ fn serve(mut c: TcpStream, asked: &Mutex<Vec<(String, Value)>>, sibling: bool) {
         let (k, v) = line.trim().split_once(':').unwrap_or(("", ""));
         match (k.to_lowercase().as_str(), v.trim()) {
             ("content-length", n) => size = n.parse().unwrap_or(0),
-            ("authorization", "Bearer boa") | ("x-api-key", "boa") => good = true,
+            ("authorization", "Bearer boa" | "Bearer sk-panel") | ("x-api-key", "boa") => good = true,
             _ => {}
         }
     }
@@ -87,6 +92,12 @@ fn serve(mut c: TcpStream, asked: &Mutex<Vec<(String, Value)>>, sibling: bool) {
             _ => reply(&mut c, "404 Not Found", "{}"),
         };
     }
+    if path.starts_with("/api/") {
+        return panel(&mut c, &target, &path, &body, good, asked, logins);
+    }
+    if path == "/app/logins.json" && logins {
+        return reply(&mut c, "200 OK", r#"{"ponte": 1}"#);
+    }
     if !good {
         return reply(&mut c, "401 Unauthorized", r#"{"error": {"message": "bad key"}}"#);
     }
@@ -99,6 +110,42 @@ fn serve(mut c: TcpStream, asked: &Mutex<Vec<(String, Value)>>, sibling: bool) {
         "/v1/messages" => anthropic(&mut c, &body),
         _ => reply(&mut c, "404 Not Found", "{}"),
     }
+}
+
+/// As the New API panel of Open World: the account is `ana` with `senha-boa`, the code `presente`.
+fn panel(c: &mut TcpStream, target: &str, path: &str, body: &Value, good: bool, asked: &Mutex<Vec<(String, Value)>>, logins: bool) {
+    let ok = |d: Value| json!({"success": true, "message": "", "data": d}).to_string();
+    let no = |k: &str| json!({"success": false, "message": k, "message_key": k}).to_string();
+    let made = asked.lock().unwrap().iter().any(|(p, b)| p == "/api/token/" && b.is_object());
+    let open = ["/api/status", "/api/user/register", "/api/user/login", "/api/verification", "/api/oauth/state", "/api/oauth/google"].contains(&path);
+    if !open && !good {
+        return reply(c, "401 Unauthorized", &no("Unauthorized, invalid access token"));
+    }
+    let answer = match path {
+        "/api/status" if logins => ok(json!({"quota_per_unit": 500000, "email_verification": true, "user_agreement_enabled": true, "github_oauth": true,
+            "custom_oauth_providers": [{"slug": "google", "name": "Google"}]})),
+        "/api/verification" if target.ends_with("?email=ana%40exemplo.com") => ok(Value::Null),
+        "/api/oauth/state" => ok(json!({"flow_token": "estado+1"})),
+        "/api/oauth/google" if target.ends_with("?code=c1&state=estado%2B1") => {
+            ok(json!({"access_token": "boa", "user": {"username": "google_1", "email": "ana@exemplo.com", "quota": 0}}))
+        }
+        "/api/user/register" if logins && body["verification_code"] != "123456" => no("Verification code is incorrect or has expired"),
+        "/api/status" => ok(json!({"quota_per_unit": 500000, "register_enabled": true, "password_register_enabled": true})),
+        "/api/user/register" if body["username"] == "dono" => no("Username already exists or has been deleted"),
+        "/api/user/register" => ok(Value::Null),
+        "/api/user/login" if body["username"] == "dois" => ok(json!({"challenge": "2fa"})),
+        "/api/user/login" if body["password"] != "senha-boa" => no("Username or password is incorrect, or user has been banned"),
+        "/api/user/login" => ok(json!({"access_token": "boa", "user": {"username": body["username"], "quota": 750000, "used_quota": 5}})),
+        "/api/token/" if body.is_object() => ok(Value::Null),
+        "/api/token/" if made => ok(json!({"items": [{"id": 7, "name": "Open RustIDE", "status": 1, "unlimited_quota": true, "expired_time": -1}]})),
+        "/api/token/" => ok(json!({"items": [{"id": 3, "name": "outra", "status": 1, "unlimited_quota": true, "expired_time": -1}]})),
+        "/api/token/7/key" => ok(json!({"key": "sk-panel"})),
+        "/api/usage/token/" => json!({"code": true, "data": {"user_quota": {"total_available": 250000, "total_used": 500000}}}).to_string(),
+        "/api/user/topup" if body["key"] == "presente" => ok(json!(500000)),
+        "/api/user/topup" => no("Redemption failed, please try again later"),
+        _ => return reply(c, "404 Not Found", "{}"),
+    };
+    reply(c, "200 OK", &answer)
 }
 
 /// The last thing said, by whom, whatever the shape.

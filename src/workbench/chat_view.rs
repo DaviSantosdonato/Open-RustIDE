@@ -194,7 +194,11 @@ fn entry(wb: &Workbench, ui: &mut egui::Ui, pal: &Palette, i: usize, todo: &mut 
         Entry::Error(e) => problem(ui, pal, e),
         Entry::Login if matches!(wb.chat.prefs.provider, rustide_ai::Provider::Api(_)) => {
             let name = providers::name_of(wb.chat.prefs.provider);
-            problem(ui, pal, &crate::tf!("{name}: falta a chave, ou ela não foi aceita.", "{name}: the key is missing or wasn't accepted."));
+            if wb.chat.prefs.provider.id() == rustide_ai::account::ID {
+                problem(ui, pal, t("Entre na sua conta do Open World para continuar."));
+            } else {
+                problem(ui, pal, &crate::tf!("{name}: falta a chave, ou ela não foi aceita.", "{name}: the key is missing or wasn't accepted."));
+            }
             ui.add_space(6.0);
             if style::button(ui, t("Abrir a página do provedor"), true, None).clicked() {
                 todo.push(Action::Run("chat.setUpProvider".into(), None));

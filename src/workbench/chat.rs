@@ -374,6 +374,10 @@ impl Chat {
                 let t = "O modelo tentou várias vezes e não conseguiu usar as ferramentas. Peça algo menor, ou escolha um modelo maior.";
                 self.push(Entry::Error(crate::i18n::t(t).into()));
             }
+            Some(Failure::Said(s)) if self.prefs.provider.id() == rustide_ai::account::ID && rustide_ai::account::is_out_of_credit(&s) => {
+                let t = "O seu crédito no Open World acabou. Resgate um código na página do provedor para continuar.";
+                self.push(Entry::Error(crate::i18n::t(t).into()));
+            }
             Some(Failure::Said(s)) => self.push(Entry::Error(s)),
             None => {}
         }

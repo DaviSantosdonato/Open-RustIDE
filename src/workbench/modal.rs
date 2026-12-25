@@ -38,7 +38,7 @@ impl Workbench {
 
     /// Something is over the editor and takes the keyboard.
     pub fn covered(&self) -> bool {
-        self.quick.is_some() || self.dialog.is_some() || self.modal.tab.is_some() || self.sync.open
+        self.quick.is_some() || self.dialog.is_some() || self.modal.tab.is_some() || self.sync.open || self.providers.account.open
     }
 
     pub(super) fn close_modal(&mut self) -> bool {

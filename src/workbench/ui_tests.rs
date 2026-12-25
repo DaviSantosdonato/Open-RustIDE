@@ -925,6 +925,207 @@ fn a_real_assistant_fixes_an_error() {
     wait_for(&mut h, "the changed file", |w| w.docs[&id].ed.model.text() == after);
 }
 
+fn account_page(env: &Env, panel: &str) -> Harness<'static, Workbench> {
+    let settings = serde_json::json!({"update.check": false, "ai.openworld.url": panel});
+    std::fs::write(env.profile.join("User").join("settings.json"), settings.to_string()).unwrap();
+    let mut h = harness(&env.folder);
+    h.state_mut().providers_open(None);
+    h.run_steps(4);
+    h.get_by_label("Open World").simulate_click();
+    h.run_steps(4);
+    h
+}
+
+fn sign(h: &mut Harness<'static, Workbench>, button: &str, name: &str, password: &str) {
+    h.state_mut().providers.account.name = name.into();
+    h.state_mut().providers.account.password = password.into();
+    h.run_steps(2);
+    // The page behind the window has one of the same name.
+    h.get_all_by_label(button).last().unwrap().simulate_click();
+    h.run_steps(2);
+}
+
+/// Opens the window of the account and waits for it to know what the panel takes.
+fn open_account(h: &mut Harness<'static, Workbench>, button: &str, title: &str) {
+    h.get_by_label(button).simulate_click();
+    h.run_steps(2);
+    wait_label(h, title);
+    wait_label(h, "A senha vai só para");
+}
+
+fn wait_label(h: &mut Harness<'static, Workbench>, text: &str) {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while h.query_by_label_contains(text).is_none() {
+        assert!(std::time::Instant::now() < until, "never shown: {text}");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        h.run_steps(1);
+    }
+    // What just showed up may still move the rest.
+    h.run_steps(3);
+}
+
+/// Open World: making an account, its credit, a code, signing out.
+#[test]
+fn an_account_from_sign_up_to_sign_out() {
+    use rustide_protocol_tests::service::Service;
+    let env = setup("conta");
+    let s = Service::start();
+    let root = s.url.trim_end_matches("/v1").to_string();
+    let mut h = account_page(&env, &root);
+    let world = rustide_ai::service("openworld").unwrap();
+
+    open_account(&mut h, "Criar conta", "Crie sua conta");
+    sign(&mut h, "Criar conta", "ana", "curta");
+    wait_label(&mut h, "pelo menos 8");
+    assert!(s.bodies("/api/user/register").is_empty(), "a short password was sent");
+    sign(&mut h, "Criar conta", "dono", "senha-boa");
+    wait_label(&mut h, "Esse nome já tem dono");
+    assert!(h.query_by_label_contains("Continuar com").is_none(), "a sign-in the panel does not have");
+    h.get_by_label("Já tem conta? Entrar").simulate_click();
+    h.run_steps(3);
+    sign(&mut h, "Entrar", "ana", "senha-ruim");
+    wait_label(&mut h, "Nome ou senha não conferem");
+    sign(&mut h, "Entrar", "dois", "senha-boa");
+    wait_label(&mut h, "um passo que só o site tem");
+    assert!(rustide_ai::keys::find(world).is_none());
+
+    h.get_by_label("Ainda não tem conta? Criar uma").simulate_click();
+    h.run_steps(3);
+    sign(&mut h, "Criar conta", "ana", "senha-boa");
+    wait_label(&mut h, "Crédito: US$ 1,50");
+    assert!(!h.state().providers.account.open, "the window stayed");
+    assert_eq!(rustide_ai::keys::find(world).unwrap().0 .0, "sk-panel");
+    assert!(h.state().providers.account.password.is_empty(), "the password stayed");
+    wait_for(&mut h, "the models", |w| w.chat.prefs.models.contains_key("openworld"));
+
+    let code = |h: &mut Harness<'static, Workbench>, c: &str| {
+        h.state_mut().providers.account.code = c.into();
+        h.run_steps(2);
+        h.get_by_label("Resgatar").simulate_click();
+        h.run_steps(2);
+    };
+    code(&mut h, "errado");
+    // The stand-in knows the session by the same word as the good key.
+    wait_label(&mut h, "O código não foi aceito");
+    code(&mut h, "presente");
+    wait_label(&mut h, "Crédito: US$ 2,50");
+
+    let on_disk = std::fs::read_to_string(env.profile.join("User").join("chat").join("prefs.json")).unwrap();
+    assert!(!on_disk.contains("sk-panel") && !on_disk.contains("senha-boa"), "a secret went to a file: {on_disk}");
+    h.get_by_label("Modelo A").simulate_click();
+    h.run_steps(4);
+    assert!(h.state().chat.visible && h.state().chat.model_label() == "Modelo A");
+
+    // Another day: the credit comes with the key alone.
+    drop(h);
+    let mut h = account_page_again(&env);
+    wait_label(&mut h, "Crédito: US$ 0,50");
+    assert!(h.query_by_label("Resgatar um código").is_some());
+    h.get_by_label("Sair da conta").simulate_click();
+    h.run_steps(4);
+    assert!(rustide_ai::keys::find(world).is_none() && !h.state().chat.prefs.urls.contains_key("openworld"));
+    assert!(h.query_by_label("Já tenho conta").is_some());
+}
+
+/// The window with everything: terms, a code by e-mail, the browser, a key.
+#[test]
+fn the_account_window_with_email_and_browser() {
+    use rustide_protocol_tests::service::Service;
+    let env = setup("conta-email");
+    let s = Service::start();
+    s.logins.store(true, std::sync::atomic::Ordering::Relaxed);
+    let mut h = account_page(&env, s.url.trim_end_matches("/v1"));
+    open_account(&mut h, "Criar conta", "Crie sua conta");
+    let google = |h: &mut Harness<'static, Workbench>| {
+        h.get_by_label("Continuar com Google").simulate_click();
+        h.run_steps(2);
+    };
+    google(&mut h);
+    wait_label(&mut h, "leia e aceite os termos");
+    assert!(s.bodies("/api/oauth/state").is_empty(), "the terms were skipped");
+    assert!(h.query_by_label("Continuar com GitHub").is_some());
+    sign(&mut h, "Criar conta", "ana@exemplo.com", "senha-boa");
+    wait_label(&mut h, "leia e aceite os termos");
+    h.state_mut().providers.account.accept = true;
+
+    google(&mut h);
+    wait_label(&mut h, "Termine de entrar no navegador");
+    wait_for(&mut h, "the sign-in to start", |_| !s.bodies("/api/oauth/state").is_empty());
+    h.get_by_label("Cancelar").simulate_click();
+    h.run_steps(3);
+
+    sign(&mut h, "Criar conta", "ana", "senha-boa");
+    wait_label(&mut h, "Escreva o seu e-mail");
+    sign(&mut h, "Criar conta", "ana@exemplo.com", "senha-boa");
+    wait_label(&mut h, "Mandamos um código para ana@exemplo.com");
+    h.state_mut().providers.account.mail_code = "000000".into();
+    sign(&mut h, "Criar conta", "ana@exemplo.com", "senha-boa");
+    wait_label(&mut h, "O código do e-mail não confere");
+    h.state_mut().providers.account.mail_code = "123456".into();
+    sign(&mut h, "Criar conta", "ana@exemplo.com", "senha-boa");
+    wait_label(&mut h, "Crédito: US$ 1,50");
+    h.get_by_label("Sair da conta").simulate_click();
+    h.run_steps(4);
+
+    // Escape closes it and forgets the password; a key goes on the page, as any other service's.
+    open_account(&mut h, "Já tenho conta", "Entre na sua conta");
+    h.state_mut().providers.account.password = "senha-boa".into();
+    h.press_key(eframe::egui::Key::Escape);
+    h.run_steps(3);
+    assert!(!h.state().providers.account.open && h.state().providers.account.password.is_empty());
+    open_account(&mut h, "Já tenho conta", "Entre na sua conta");
+    h.get_by_label("Tenho uma chave").simulate_click();
+    h.run_steps(4);
+    assert!(!h.state().providers.account.open && h.query_by_label("Conectar").is_some());
+}
+
+fn account_page_again(env: &Env) -> Harness<'static, Workbench> {
+    let mut h = harness(&env.folder);
+    h.state_mut().providers_open(rustide_ai::Provider::from_id("openworld"));
+    h.run_steps(4);
+    h
+}
+
+/// With no panel to talk to, nobody is offered an account.
+#[test]
+fn no_panel_no_account() {
+    let env = setup("sem-painel");
+    let mut h = harness(&env.folder);
+    h.state_mut().providers_open(None);
+    h.run_steps(4);
+    assert_eq!(h.query_by_label("Open World").is_some(), !rustide_ai::account::PANEL.is_empty());
+}
+
+/// The same against a real panel, with a model: `OPEN_WORLD_PANEL=http://localhost:3999 cargo test
+/// a_real_panel -- --ignored`. Makes an account there.
+#[test]
+#[ignore]
+fn a_real_panel() {
+    let env = setup("painel-de-verdade");
+    let mut h = account_page(&env, &std::env::var("OPEN_WORLD_PANEL").expect("OPEN_WORLD_PANEL"));
+    let name = format!("t{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis());
+    open_account(&mut h, "Criar conta", "Crie sua conta");
+    sign(&mut h, "Criar conta", &name, &format!("senha-{name}"));
+    wait_label(&mut h, "Crédito: US$ 0,00");
+    wait_for(&mut h, "the models", |w| w.chat.prefs.models.contains_key("openworld"));
+    let models = h.state().chat.prefs.models["openworld"].clone();
+    println!("{models:?}");
+    h.state_mut().providers.account.code = "nao-existe".into();
+    h.run_steps(2);
+    h.get_by_label("Resgatar").simulate_click();
+    h.run_steps(2);
+    wait_for(&mut h, "an answer about the code", |w| !w.providers.account.error_text().is_empty());
+    println!("{}", h.state().providers.account.error_text());
+
+    // No credit: the chat says so, in words a person understands.
+    h.get_by_label(&models[0].name).simulate_click();
+    h.run_steps(4);
+    h.state_mut().chat.input = "oi".into();
+    h.state_mut().chat_send();
+    h.state_mut().chat_trust(true);
+    wait_label(&mut h, "O seu crédito no Open World acabou");
+}
+
 /// The page of providers, a model of a service at work in the chat, and Ctrl+I.
 #[test]
 fn choose_a_provider_with_a_key_and_edit_in_place() {

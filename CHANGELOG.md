@@ -2,6 +2,7 @@
 
 ## v0.4
 
+- **Conta Open World (em preparação):** janela para criar conta ou entrar com Google, GitHub ou e-mail, ver o crédito e resgatar códigos na página de provedores. Só aparece com o endereço de um painel em `ai.openworld.url`, porque ainda não há servidor público. Veja `docs/IA.md`.
 - **Open-LLMs como provedor de IA:** o programa do mesmo projeto, que roda modelos no processador do seu computador, sem chave e sem nuvem. O editor o abre sozinho, sem janela, e o fecha junto. A IA lê, muda arquivos e roda comandos com os mesmos pedidos de permissão. Ainda não vê imagens. Veja `docs/IA.md`.
 - **Rattle no Windows:** com o Docker Desktop instalado, o Bazel era procurado no Linux interno do Docker. Agora é procurado no Linux do projeto ou no principal, e o aviso diz onde ele falta.
 - **Ferramentas nos contêineres (`features`):** o editor instala o que o `devcontainer.json` pede, e **Contêineres: pôr uma ferramenta no contêiner...** acrescenta outras por uma lista. Se uma pedir mais acesso ao computador, ele pergunta antes. Veja `docs/CONTEINERES.md`.

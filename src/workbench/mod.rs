@@ -5,6 +5,7 @@
 //! and is polled once per frame, so the UI thread never waits.
 
 pub mod a11y;
+pub mod account;
 pub mod ai_edit;
 pub mod ai_suggest;
 pub mod ai_undo;
@@ -711,6 +712,13 @@ impl Workbench {
                 self.chat.prefs.models.insert("openrouter".into(), list.into());
                 self.chat.prefs.model.insert("openrouter".into(), models[0].0.into());
                 self.providers.open = rustide_ai::Provider::from_id("openrouter");
+                self.show_tab(Tab::Providers, false);
+            }
+            "conta" => {
+                self.panel_visible = false;
+                self.providers.show_example();
+                self.providers.open = rustide_ai::Provider::from_id("openworld");
+                self.providers.account.show_example();
                 self.show_tab(Tab::Providers, false);
             }
             "editar" => {
@@ -2009,6 +2017,7 @@ impl eframe::App for Workbench {
         });
         more::peek_widget(self, ctx);
         modal::show(self, ctx);
+        account::window(self, ctx);
         quick_input::show(self, ctx);
         chrome::dialogs(self, ctx);
         ssh::show(self, ctx);

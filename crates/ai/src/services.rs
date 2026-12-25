@@ -24,7 +24,9 @@ const fn local(id: &'static str, name: &'static str, url: &'static str, page: &'
 }
 
 /// In the order the page shows them.
-pub static SERVICES: [Service; 24] = [
+pub static SERVICES: [Service; 25] = [
+    // The project's own, with an account: see `account`. Its address is asked of the settings.
+    cloud(crate::account::ID, "Open World", "", "", ""),
     cloud("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "https://openrouter.ai/keys", "OPENROUTER_API_KEY"),
     cloud("anthropic", "Claude (Anthropic)", "https://api.anthropic.com/v1", "https://platform.claude.com/settings/keys", "ANTHROPIC_API_KEY"),
     cloud("openai", "GPT (OpenAI)", "https://api.openai.com/v1", "https://platform.openai.com/api-keys", "OPENAI_API_KEY"),

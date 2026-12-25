@@ -132,6 +132,7 @@ pub fn registry() -> Vec<SettingDef> {
         s!("ai.saveBeforeSending", true, "Salva os arquivos alterados desta pasta antes de enviar uma mensagem no chat, para a IA ler a versão atual."),
         s!("ai.claude.path", "", "Onde está o programa do Claude Code. Vazio, procura sozinho. Vale só nas configurações do usuário."),
         s!("ai.openllms.path", "", "Onde está o programa do Open-LLMs. Vazio, procura sozinho. Vale só nas configurações do usuário."),
+        s!("ai.openworld.url", "", "Endereço do painel do Open World, para entrar na conta e usar o crédito. Vazio, usa o do projeto. Vale só nas configurações do usuário."),
         s!("ai.codex.path", "", "Onde está o programa do Codex. Vazio, procura sozinho. Vale só nas configurações do usuário."),
         s!("extensions.autoUpdate", true, "Instalar sozinho as versões novas das extensões que você instalou."),
         s!("extensions.autoCheckUpdates", true, "Procurar no registro versões novas das extensões instaladas, uma vez cada vez que o editor abre."),

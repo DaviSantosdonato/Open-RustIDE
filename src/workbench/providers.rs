@@ -33,10 +33,11 @@ pub struct Page {
     pub key: String,
     pub url: String,
     model_query: String,
-    keys: Found,
+    pub keys: Found,
     asked: bool,
     jobs: Vec<Job>,
     error: String,
+    pub account: super::account::Form,
     /// A picture for the README: nothing is read or asked.
     example: bool,
 }
@@ -71,6 +72,7 @@ fn about(p: Provider) -> &'static str {
     match p.id() {
         "claude" => t("Usa a sua conta do Claude"),
         "codex" => t("Usa a sua conta do ChatGPT"),
+        "openworld" => t("Uma conta com crédito para a nuvem"),
         "openrouter" => t("Uma chave só para centenas de modelos"),
         "anthropic" => t("Os modelos Claude, direto da Anthropic"),
         "openai" => t("Os modelos GPT, direto da OpenAI"),
@@ -117,6 +119,7 @@ fn logo_svg(id: &str) -> Option<&'static [u8]> {
         "openllms" => svg!("openllms"),
         "openai" => svg!("openai"),
         "openrouter" => svg!("openrouter"),
+        "openworld" => svg!("openworld"),
         "qwen" => svg!("qwen"),
         "sambanova" => svg!("sambanova"),
         "together" => svg!("together"),
@@ -138,7 +141,11 @@ pub fn logo(p: &egui::Painter, r: Rect, provider: Provider, pal: &Palette) {
         return;
     };
     // Lime is only readable on black.
-    let tile = if id == "openrouter" { Color32::BLACK } else { Color32::WHITE };
+    let tile = match id {
+        "openrouter" => Color32::BLACK,
+        "openworld" => Color32::from_rgb(0x1b, 0x1f, 0x27),
+        _ => Color32::WHITE,
+    };
     p.rect(r, round, tile, Stroke::new(1.0_f32, pal.card_border), StrokeKind::Outside);
     icons::paint_svg(p, Rect::from_center_size(r.center(), r.size() * 0.68), &format!("provider:{id}"), svg);
 }
@@ -161,7 +168,7 @@ impl Workbench {
     }
 
     /// Checks the key and address with the service, by asking for its models.
-    fn provider_connect(&mut self, s: &'static Service) {
+    pub fn provider_connect(&mut self, s: &'static Service) {
         let program = self.assistant_program(Provider::Api(s)).unwrap_or_default();
         let page = &mut self.providers;
         if page.connecting(s) || page.example {
@@ -232,7 +239,7 @@ impl Workbench {
         }
     }
 
-    fn provider_forget(&mut self, s: &'static Service) {
+    pub fn provider_forget(&mut self, s: &'static Service) {
         if let Err(e) = keys::remove(s) {
             self.notify(Severity::Error, &crate::tf!("Não deu para apagar a chave: {e}", "Couldn't remove the key: {e}"));
             return;
@@ -248,6 +255,7 @@ impl Workbench {
     }
 
     pub fn providers_tick(&mut self) {
+        self.account_tick();
         let mut models = Vec::new();
         let page = &mut self.providers;
         let keys = &mut page.keys;
@@ -329,7 +337,7 @@ fn all(wb: &mut Workbench, ui: &mut egui::Ui, pal: &Palette, w: f32) {
     ];
     let mut any = false;
     for (title, list) in groups {
-        let list: Vec<Provider> = list.into_iter().filter(fits).collect();
+        let list: Vec<Provider> = list.into_iter().filter(|p| super::account::offered(wb, *p)).filter(fits).collect();
         if list.is_empty() {
             continue;
         }
@@ -478,23 +486,27 @@ fn service(wb: &mut Workbench, ui: &mut egui::Ui, pal: &Palette, s: &'static Ser
     let label = |ui: &mut egui::Ui, text: &str| ui.label(RichText::new(text).font(style::semibold(style::UI_FONT)).color(pal.fg));
     let small = |ui: &mut egui::Ui, text: &str| ui.label(RichText::new(text).size(style::LABEL_FONT).color(pal.desc));
     let mut connect = false;
-    let enter = |ui: &egui::Ui, r: &egui::Response| r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+    let account = s.id == rustide_ai::account::ID;
+    let by_key = account && super::account::show(wb, ui, pal);
+    if by_key {
+        wb.providers.url = rustide_ai::account::api_url(&wb.account_panel());
+    }
     if s.local || s.id == "custom" {
         label(ui, t("Endereço"));
         let hint = if s.url.is_empty() { "https://" } else { s.url };
         let r = style::input(ui, &mut wb.providers.url, hint, egui::Id::new("provider-url"), w, &mut []);
-        connect |= enter(ui, &r);
+        connect |= enter_pressed(ui, &r);
     }
     let from = wb.providers.keys.get(s.id).copied();
-    if !s.local {
+    if !s.local && (!account || by_key) {
         label(ui, t("Chave"));
         let hint = match from {
             Some(_) => t("Cole outra chave para trocar"),
             None if s.id == "custom" => t("Cole a chave, se o serviço pedir uma"),
             None => t("Cole a sua chave aqui"),
         };
-        let r = secret(ui, pal, &mut wb.providers.key, hint, w);
-        connect |= enter(ui, &r);
+        let r = secret(ui, pal, "provider-key", t("Chave"), &mut wb.providers.key, hint, w);
+        connect |= enter_pressed(ui, &r);
         match from {
             Some(keys::From::Vault) => small(ui, t("Há uma chave guardada no cofre de senhas do sistema.")),
             Some(keys::From::Env) => small(ui, &crate::tf!("Usando a chave da variável {}.", "Using the key in the {} variable.", s.env)),
@@ -526,8 +538,11 @@ fn service(wb: &mut Workbench, ui: &mut egui::Ui, pal: &Palette, s: &'static Ser
             return;
         }
         let known = wb.chat.prefs.models.contains_key(s.id) && wb.providers.key.is_empty();
+        if account && !by_key && from.is_none() {
+            return;
+        }
         connect |= style::button(ui, if known { t("Atualizar modelos") } else { t("Conectar") }, !known, None).clicked();
-        if from == Some(keys::From::Vault) && style::button(ui, t("Apagar a chave"), false, None).clicked() {
+        if from == Some(keys::From::Vault) && !account && style::button(ui, t("Apagar a chave"), false, None).clicked() {
             wb.provider_forget(s);
         }
     });
@@ -584,11 +599,11 @@ fn model_row(ui: &mut egui::Ui, pal: &Palette, m: &Model, on: bool) -> bool {
 }
 
 /// A field whose text does not show on screen nor to a screen reader.
-fn secret(ui: &mut egui::Ui, pal: &Palette, text: &mut String, hint: &str, w: f32) -> egui::Response {
+pub fn secret(ui: &mut egui::Ui, pal: &Palette, id: &str, name: &str, text: &mut String, hint: &str, w: f32) -> egui::Response {
     let r = ui.add_sized(
         vec2(w, 26.0),
         egui::TextEdit::singleline(text)
-            .id(egui::Id::new("provider-key"))
+            .id(egui::Id::new(id))
             .password(true)
             .margin(egui::Margin::symmetric(7, 4))
             .vertical_align(egui::Align::Center)
@@ -597,8 +612,12 @@ fn secret(ui: &mut egui::Ui, pal: &Palette, text: &mut String, hint: &str, w: f3
             .hint_text(RichText::new(hint).color(pal.placeholder)),
     );
     let dots = "•".repeat(text.chars().count());
-    a11y::text_field(&r, crate::i18n::t("Chave"), &dots);
+    a11y::text_field(&r, name, &dots);
     r
+}
+
+pub fn enter_pressed(ui: &egui::Ui, r: &egui::Response) -> bool {
+    r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
 }
 
 #[cfg(test)]
