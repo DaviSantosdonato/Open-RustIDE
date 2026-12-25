@@ -35,8 +35,13 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ## assets/icons/providers: Lobe Icons
 
+`openworld.svg` is the project's own planet, drawn for this editor.
+
 `openllms.svg` is the logo of [Open-LLMs](https://github.com/OpenWorld-lab/Open-LLMs), a project of
 the same authors (MIT or Apache-2.0). It does not come from Lobe Icons.
+
+`google.svg` and `github.svg` are the marks of Google and GitHub, only on the buttons that sign in with
+them. They don't come from Lobe Icons. The GitHub one takes the color of the button's text.
 
 Logos of AI services, unchanged, from Lobe Icons 1.107.0 (@lobehub/icons-static-svg),
 https://github.com/lobehub/lobe-icons

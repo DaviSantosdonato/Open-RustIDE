@@ -1126,3 +1126,66 @@ O editor abre o Open-LLMs sozinho, sem janela, e o fecha junto. Escreva um ender
 Usar o que está em Downloads	Use the one in Downloads
 Onde está o programa do Open-LLMs. Vazio, procura sozinho. Vale só nas configurações do usuário.	Where the Open-LLMs program is. Empty, it is found by itself. Only from the user settings.
 O modelo tentou várias vezes e não conseguiu usar as ferramentas. Peça algo menor, ou escolha um modelo maior.	The model tried several times and could not use the tools. Ask for something smaller, or choose a larger model.
+Endereço do painel do Open World, para entrar na conta e usar o crédito. Vazio, usa o do projeto. Vale só nas configurações do usuário.	Address of the Open World panel, to sign in and use the credit. Empty uses the project's. Only applies in user settings.
+Uma conta com crédito para a nuvem	An account with credit for the cloud
+O seu crédito no Open World acabou. Resgate um código na página do provedor para continuar.	Your Open World credit is over. Redeem a code on the provider's page to go on.
+Entre na sua conta do Open World para continuar.	Sign in to your Open World account to go on.
+Nome ou senha não conferem.	Wrong name or password.
+Esse nome já tem dono. Escolha outro, ou entre se a conta for sua.	That name is taken. Choose another, or sign in if the account is yours.
+O Open World não está aceitando contas novas agora.	Open World is not taking new accounts right now.
+O Open World ainda não está aceitando códigos.	Open World is not taking codes yet.
+O código não foi aceito. Confira se copiou inteiro e se ele ainda não foi usado.	The code wasn't accepted. Check that you copied all of it and that it hasn't been used.
+A entrada venceu. Entre de novo.	Your sign-in expired. Sign in again.
+Muitas tentativas seguidas. Espere alguns minutos.	Too many tries in a row. Wait a few minutes.
+O nome pode ter até 20 letras.	The name can have up to 20 letters.
+A senha precisa ter pelo menos 8 letras ou números.	The password needs at least 8 letters or numbers.
+Uma conta só, com crédito para usar modelos na nuvem. O editor continua grátis e funciona sem ela.	One account, with credit to use cloud models. The editor stays free and works without it.
+Conta conectada neste computador.	Account connected on this computer.
+Atualizar crédito	Refresh credit
+Resgatar um código	Redeem a code
+Sair da conta	Sign out
+Código de crédito	Credit code
+Resgatar	Redeem
+Abrir a conta no site	Open the account on the site
+Nome da conta	Account name
+Senha	Password
+Criar conta	Create account
+Já tenho conta	I have an account
+Esta conta pede um passo que só o site tem. Entre por lá, crie uma chave e use aqui em Tenho uma chave.	This account asks for a step only the site has. Sign in there, make a key and use it here under I have a key.
+O código do e-mail não confere ou já venceu. Confira ou peça outro.	The code from the e-mail doesn't match or has expired. Check it or ask for another.
+Esse e-mail já tem uma conta. Entre com ela.	That e-mail already has an account. Sign in with it.
+O login foi cancelado.	The sign-in was cancelled.
+O login não terminou. Tente de novo.	The sign-in didn't finish. Try again.
+Pronto! Volte ao Open RustIDE.	Done! Go back to Open RustIDE.
+Pode fechar esta aba.	You can close this tab.
+Escreva o seu e-mail, como voce@exemplo.com.	Type your e-mail, like you@example.com.
+Preencha todos os campos.	Fill in all the fields.
+Para criar a conta, leia e aceite os termos.	To create the account, read and accept the terms.
+Escreva o código que chegou no e-mail.	Type the code that came by e-mail.
+Crie sua conta	Create your account
+Entre na sua conta	Sign in to your account
+Para resgatar o código, entre de novo.	To redeem the code, sign in again.
+Modelos grandes na nuvem, com crédito.\nO editor continua grátis.	Large cloud models, with credit.\nThe editor stays free.
+Tentar de novo	Try again
+Termine de entrar no navegador	Finish signing in on the browser
+Depois é só voltar para cá.	Then just come back here.
+ou com e-mail	or with e-mail
+ou	or
+E-mail	E-mail
+E-mail ou nome da conta	E-mail or account name
+Até 20 letras	Up to 20 letters
+8 letras ou mais	8 letters or more
+Código que chegou no e-mail	Code that came by e-mail
+Mandar outro código	Send another code
+Li e aceito	I have read and accept
+os termos de uso	the terms of use
+e	and
+a política de privacidade	the privacy policy
+Primeira vez com Google ou GitHub? Use Criar uma, aqui embaixo, para ver os termos.	First time with Google or GitHub? Use Create one, below, to see the terms.
+Abrir o site	Open the site
+Um instante…	One moment…
+Já tem conta? Entrar	Have an account? Sign in
+Ainda não tem conta? Criar uma	No account yet? Create one
+Esqueci a senha	I forgot the password
+Tenho uma chave	I have a key
+A senha vai só para o Open World e não fica guardada neste PC.	The password goes only to Open World and isn't kept on this PC.

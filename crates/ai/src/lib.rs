@@ -10,6 +10,7 @@
 //! conversation, the tools (`tools`) and the permissions are this crate's own (`api`).
 #![forbid(unsafe_code)]
 
+pub mod account;
 mod api;
 mod claude;
 mod codex;
