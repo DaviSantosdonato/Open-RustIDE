@@ -1,15 +1,13 @@
-<p align="center"><img src="docs/banner.png" alt="Open RustIDE" width="100%"></p>
+<div align="center"><img src="docs/banner.png" alt="Open RustIDE" width="100%"></div>
 
-<p align="center"><img src="docs/imagens/logo.png" width="96" alt="Logo do Open RustIDE: um caranguejo com olhos ciano"></p>
+<div align="center"><img src="docs/imagens/logo.png" width="96" alt="Logo do Open RustIDE: um caranguejo com olhos ciano"></div>
 
-<h1 align="center">Open RustIDE</h1>
-<p align="center"><b>Editor de código nativo, feito em Rust.</b><br>Abre pastas, entende o seu código, depura e usa Git. Sem Electron, sem conta.</p>
+<div align="center"><h1>Open RustIDE</h1></div>
+<div align="center"><b>Editor de código nativo, feito em Rust.</b><br>Abre pastas, entende o seu código, depura e usa Git. Sem Electron, sem conta.</div>
 
-<p align="center">
-<a href="https://github.com/OpenWorld-lab/Open-RustIDE/releases/latest/download/open-rustide-windows-x64.exe"><img src="https://img.shields.io/github/v/release/OpenWorld-lab/Open-RustIDE?label=baixar%20para%20Windows&color=1d4ed8" alt="Baixar a versão mais nova para Windows"></a>
-<a href="https://github.com/OpenWorld-lab/Open-RustIDE/actions/workflows/ci.yml"><img src="https://github.com/OpenWorld-lab/Open-RustIDE/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+<div align="center">
 <a href="LICENSE"><img src="https://img.shields.io/badge/licen%C3%A7a-MIT-blue" alt="Licença MIT"></a>
-</p>
+</div>
 
 ---
 
