@@ -379,7 +379,7 @@ impl Chat {
                 self.push(Entry::Error(crate::i18n::t(t).into()));
             }
             Some(Failure::Said(s)) if self.prefs.provider.id() == rustide_ai::account::ID && rustide_ai::account::is_out_of_credit(&s) => {
-                let t = "O seu crédito no Open World acabou. Assine um plano ou resgate um código na página do provedor para continuar.";
+                let t = "O seu crédito no Open World acabou. Resgate um código na página do provedor para continuar.";
                 self.push(Entry::Error(crate::i18n::t(t).into()));
             }
             Some(Failure::Said(s)) => self.push(Entry::Error(s)),

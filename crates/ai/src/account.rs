@@ -324,7 +324,7 @@ fn look(p: &Panel) -> Result<Door, Problem> {
         social.push(("github".into(), "GitHub".into()));
     }
     // Google first: it is the one most people have.
-    social.sort_by_key(|(id, _)| (id != "google", id != "github"));
+    social.sort_by_key(|(id, _)| (id != "google", id != "github", id != "gitlab"));
     if !social.is_empty() && !p.has_bridge() {
         social.clear();
     }
