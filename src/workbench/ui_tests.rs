@@ -1109,14 +1109,20 @@ fn account_page_again(env: &Env) -> Harness<'static, Workbench> {
     h
 }
 
-/// With no panel to talk to, nobody is offered an account.
+/// With no panel to talk to, the account is only announced: clicking it opens nothing.
 #[test]
-fn no_panel_no_account() {
+fn no_panel_only_announces_the_account() {
     let env = setup("sem-painel");
     let mut h = harness(&env.folder);
     h.state_mut().providers_open(None);
     h.run_steps(4);
-    assert_eq!(h.query_by_label("Open World").is_some(), !rustide_ai::account::PANEL.is_empty());
+    if !rustide_ai::account::PANEL.is_empty() {
+        return;
+    }
+    assert!(h.query_by_label("Open World").is_none(), "it can be opened");
+    h.get_by_label("Open World, Em breve").simulate_click();
+    h.run_steps(4);
+    assert!(h.state().providers.open.is_none() && !h.state().providers.account.open);
 }
 
 /// The same against a real panel, with a model: `OPEN_WORLD_PANEL=http://localhost:3999 cargo test

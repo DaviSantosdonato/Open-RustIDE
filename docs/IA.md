@@ -18,7 +18,7 @@ Alguns serviços mostram os modelos mesmo com a chave errada. Nesses, o erro só
 
 ## Open World
 
-A conta do projeto, com crédito para usar modelos na nuvem. É opcional: o editor continua grátis e funciona sem ela. **Ainda não há um servidor público**, então o provedor só aparece para quem põe o endereço de um painel em `ai.openworld.url`. O painel é um [New API](https://github.com/QuantumNous/new-api).
+A conta do projeto, com crédito para usar modelos na nuvem. É opcional: o editor continua grátis e funciona sem ela. **Ainda não há um servidor público**, então o provedor aparece como **Em breve** e só abre para quem põe o endereço de um painel em `ai.openworld.url`. O painel é um [New API](https://github.com/QuantumNous/new-api).
 
 - **Criar conta ou Já tenho conta:** abre uma janela com Google, GitHub e e-mail. Ela mostra só o que o painel tem ligado; sem confirmação de e-mail, a conta é por nome e senha. O Google e o GitHub abrem no navegador e voltam sozinhos para o editor. A senha vai só para o painel e não fica guardada. O editor cria uma chave chamada `Open RustIDE` na conta e guarda só ela, no cofre de senhas.
 - **Crédito:** aparece na página do provedor. **Resgatar código** soma mais. Quando acaba, o chat avisa.

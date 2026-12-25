@@ -337,7 +337,7 @@ fn all(wb: &mut Workbench, ui: &mut egui::Ui, pal: &Palette, w: f32) {
     ];
     let mut any = false;
     for (title, list) in groups {
-        let list: Vec<Provider> = list.into_iter().filter(|p| super::account::offered(wb, *p)).filter(fits).collect();
+        let list: Vec<Provider> = list.into_iter().filter(fits).collect();
         if list.is_empty() {
             continue;
         }
@@ -367,12 +367,21 @@ fn all(wb: &mut Workbench, ui: &mut egui::Ui, pal: &Palette, w: f32) {
 
 fn card(wb: &Workbench, ui: &mut egui::Ui, pal: &Palette, r: Rect, p: Provider) -> bool {
     let t = crate::i18n::t;
-    let resp = ui.interact(r, ui.id().with(("provider", p.id())), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-    let using = !wb.providers.example && wb.chat.prefs.provider == p;
-    let ready = wb.provider_ready(p);
-    let state = if using { t("Em uso") } else { t("Pronto") };
-    a11y::name(&resp, egui::WidgetType::Button, if using || ready { format!("{}, {state}", name_of(p)) } else { name_of(p).into() });
-    let hot = resp.hovered() || resp.has_focus();
+    let soon = super::account::soon(wb, p);
+    let mut resp = ui.interact(r, ui.id().with(("provider", p.id())), if soon { Sense::hover() } else { Sense::click() });
+    if !soon {
+        resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+    }
+    let using = !soon && !wb.providers.example && wb.chat.prefs.provider == p;
+    let ready = !soon && wb.provider_ready(p);
+    let state = match (soon, using) {
+        (true, _) => t("Em breve"),
+        (_, true) => t("Em uso"),
+        _ => t("Pronto"),
+    };
+    let kind = if soon { egui::WidgetType::Label } else { egui::WidgetType::Button };
+    a11y::name(&resp, kind, if soon || using || ready { format!("{}, {state}", name_of(p)) } else { name_of(p).into() });
+    let hot = !soon && (resp.hovered() || resp.has_focus());
     let edge = if using || resp.has_focus() { pal.focus } else { pal.card_border };
     ui.painter().rect(
         r,
@@ -383,8 +392,12 @@ fn card(wb: &Workbench, ui: &mut egui::Ui, pal: &Palette, r: Rect, p: Provider) 
     );
     logo(ui.painter(), Rect::from_min_size(pos2(r.min.x + 12.0, r.center().y - 18.0), vec2(36.0, 36.0)), p, pal);
     let mut right = r.max.x - 10.0;
-    if using || ready {
-        let c = if using { pal.link } else { pal.git_added };
+    if soon || using || ready {
+        let c = match (soon, using) {
+            (true, _) => pal.desc,
+            (_, true) => pal.link,
+            _ => pal.git_added,
+        };
         let g = ui.painter().text(pos2(right, r.min.y + 21.0), Align2::RIGHT_CENTER, state, FontId::proportional(style::SMALL_FONT), c);
         right = g.min.x - 6.0;
     }
