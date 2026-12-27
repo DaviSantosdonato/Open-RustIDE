@@ -2,6 +2,7 @@
 
 ## v0.4
 
+- **Vira app sozinho:** na primeira vez que você abre o arquivo baixado, o editor se instala e passa a aparecer no menu Iniciar e na busca (no Linux, no menu de aplicativos). Não pede administrador. `--portable` abre sem instalar.
 - **Atualização pelo GitLab e pelo GitHub:** o editor procura nos dois lugares e fica com a versão mais nova. Se um estiver fora do ar, o outro resolve. Cada commit no `main` do GitLab também publica uma versão para Windows e Linux (`.gitlab-ci.yml`).
 - **Conta Open World:** janela para criar conta ou entrar com Google, GitHub ou e-mail, ver o crédito, resgatar códigos e assinar um plano na página de provedores. As assinaturas aparecem como **Em breve**. O servidor público das contas ainda não está no ar; para testar, ponha o endereço de um painel em `ai.openworld.url`. Veja `docs/IA.md`.
 - **Open-LLMs como provedor de IA:** o programa do mesmo projeto, que roda modelos no processador do seu computador, sem chave e sem nuvem. O editor o abre sozinho, sem janela, e o fecha junto. A IA lê, muda arquivos e roda comandos com os mesmos pedidos de permissão. Ainda não vê imagens. Veja `docs/IA.md`.

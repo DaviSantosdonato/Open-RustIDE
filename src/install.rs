@@ -1,7 +1,8 @@
 //! Installing with no installer program: the executable copies itself to a per-user folder
 //! (no administrator rights), and on Windows adds a Start menu shortcut and an entry in
 //! Installed apps, whose "Uninstall" runs `open-rustide --uninstall`. On Linux it adds a
-//! `.desktop` file. Updates reuse the same path: the new executable runs `--install`, waits for
+//! `.desktop` file. A downloaded copy does this by itself the first time it opens
+//! ([`first_run`]). Updates reuse the same path: the new executable runs `--install`, waits for
 //! the old one to close, and replaces it.
 
 use std::path::{Path, PathBuf};
@@ -47,7 +48,74 @@ pub fn note_version(version: &str) {
         let _ = hidden(std::process::Command::new("reg").args(["add", UNINSTALL_KEY, "/v", "DisplayVersion", "/t", "REG_SZ", "/d", version, "/f"])).status();
     }
     #[cfg(not(windows))]
-    let _ = version;
+    if is_installed() {
+        let _ = std::fs::write(version_file(), version);
+    }
+}
+
+#[cfg(not(windows))]
+fn version_file() -> PathBuf {
+    install_dir().join("version")
+}
+
+/// The version of the installed copy, if there is one and it says so.
+fn installed_version() -> Option<String> {
+    if !installed_exe().is_file() {
+        return None;
+    }
+    #[cfg(windows)]
+    {
+        let out = hidden(std::process::Command::new("reg").args(["query", UNINSTALL_KEY, "/v", "DisplayVersion"])).output().ok()?;
+        version_in(&String::from_utf8_lossy(&out.stdout))
+    }
+    #[cfg(not(windows))]
+    std::fs::read_to_string(version_file()).ok().map(|v| v.trim().to_string())
+}
+
+/// The value in what `reg query` prints.
+#[cfg(windows)]
+fn version_in(out: &str) -> Option<String> {
+    out.lines().find_map(|l| l.split_once("REG_SZ").map(|(_, v)| v.trim().to_string())).filter(|v| !v.is_empty())
+}
+
+/// What a downloaded copy does when it opens.
+#[derive(Debug, PartialEq)]
+enum First {
+    /// Put this copy in the install folder.
+    Install,
+    /// The installed copy is this version or a newer one: just open it.
+    OpenInstalled,
+}
+
+fn first_step(mine: &str, installed: Option<&str>) -> First {
+    match installed {
+        Some(v) if !rustide_update::is_newer(mine, v) => First::OpenInstalled,
+        _ => First::Install,
+    }
+}
+
+/// A downloaded copy opened by the person installs itself and opens the installed copy, with the
+/// same files and folders, so Open RustIDE shows up among the apps of the system. True when the
+/// installed copy took over. Any `--option` (`--portable`, for instance) keeps this copy as it
+/// is, and so does a developer's build. If something fails, this copy opens where it is.
+pub fn first_run() -> bool {
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if cfg!(target_os = "macos") || !updates_itself() || is_installed() || args.iter().any(|a| a.to_string_lossy().starts_with("--")) {
+        return false;
+    }
+    let Some(src) = exe_path() else { return false };
+    let dest = installed_exe();
+    // An older installed copy that is open now stays: it updates itself.
+    let copied =
+        first_step(env!("CARGO_PKG_VERSION"), installed_version().as_deref()) == First::Install && copy_in(&src, &dest, Duration::from_millis(500)).is_ok();
+    let opened = dest.is_file() && std::process::Command::new(&dest).args(args).spawn().is_ok();
+    // The shortcut takes a few seconds: the window is already opening meanwhile.
+    if copied {
+        if let Err(e) = add_shortcuts(&dest) {
+            eprintln!("{e}");
+        }
+    }
+    opened
 }
 
 pub fn installed_exe() -> PathBuf {
@@ -94,7 +162,7 @@ fn copy_in(src: &Path, dest: &Path, wait: Duration) -> Result<(), String> {
     let dir = dest.parent().ok_or("Pasta de instalação inválida")?;
     std::fs::create_dir_all(dir).map_err(|e| format!("Não deu para criar {}: {e}", dir.display()))?;
     let tmp = dest.with_extension("new");
-    std::fs::copy(src, &tmp).map_err(|e| format!("Não deu para copiar para {}: {e}", dir.display()))?;
+    write_copy(src, &tmp).map_err(|e| format!("Não deu para copiar para {}: {e}", dir.display()))?;
     let start = std::time::Instant::now();
     loop {
         match std::fs::rename(&tmp, dest) {
@@ -106,6 +174,18 @@ fn copy_in(src: &Path, dest: &Path, wait: Duration) -> Result<(), String> {
             Err(_) => std::thread::sleep(Duration::from_millis(250)),
         }
     }
+}
+
+/// Writes a new executable with the contents of `src`, as an installer would: only the contents,
+/// not what the browser noted about the download.
+fn write_copy(src: &Path, dest: &Path) -> std::io::Result<()> {
+    std::io::copy(&mut std::fs::File::open(src)?, &mut std::fs::File::create(dest)?)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(dest, std::fs::Permissions::from_mode(0o755))?;
+    }
+    Ok(())
 }
 
 #[cfg(windows)]
@@ -172,9 +252,13 @@ fn add_shortcuts(exe: &Path) -> Result<(), String> {
     if let Some(d) = f.parent() {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
+    let icon = exe.with_file_name("open-rustide.png");
+    std::fs::write(&icon, include_bytes!("../assets/open-rustide.png")).map_err(|e| e.to_string())?;
+    std::fs::write(version_file(), env!("CARGO_PKG_VERSION")).map_err(|e| e.to_string())?;
     let text = format!(
-        "[Desktop Entry]\nType=Application\nName=Open RustIDE\nComment=Editor de código nativo\nExec=\"{}\" %F\nTerminal=false\nCategories=Development;IDE;TextEditor;\n",
-        exe.display()
+        "[Desktop Entry]\nType=Application\nName=Open RustIDE\nComment=Editor de código nativo\nExec=\"{}\" %F\nIcon={}\nTerminal=false\nCategories=Development;IDE;TextEditor;\n",
+        exe.display(),
+        icon.display()
     );
     std::fs::write(&f, text).map_err(|e| e.to_string())
 }
@@ -183,6 +267,7 @@ fn add_shortcuts(exe: &Path) -> Result<(), String> {
 /// once this process has closed. Settings and extensions stay in the user data folder.
 pub fn uninstall() -> Result<(), String> {
     let exe = installed_exe();
+    rustide_update::remove_leftovers(&exe);
     #[cfg(windows)]
     {
         use std::process::Command;
@@ -198,6 +283,8 @@ pub fn uninstall() -> Result<(), String> {
     #[cfg(not(windows))]
     {
         let _ = std::fs::remove_file(desktop_file());
+        let _ = std::fs::remove_file(exe.with_file_name("open-rustide.png"));
+        let _ = std::fs::remove_file(version_file());
         let _ = std::fs::remove_file(&exe);
         let _ = std::fs::remove_dir(install_dir());
     }
@@ -224,6 +311,21 @@ mod tests {
         assert!(!dest.with_extension("new").exists(), "no leftover");
         copy_in(&dest, &dest, Duration::from_secs(1)).unwrap();
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_download_never_replaces_the_same_or_a_newer_version() {
+        assert_eq!(first_step("0.4.23", None), First::Install);
+        assert_eq!(first_step("0.4.23", Some("0.4.22")), First::Install);
+        assert_eq!(first_step("0.4.23", Some("0.4.23")), First::OpenInstalled);
+        assert_eq!(first_step("0.4.23", Some("0.4.100")), First::OpenInstalled);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn reads_the_version_reg_prints() {
+        assert_eq!(version_in("\r\nHKEY_CURRENT_USER\\X\r\n    DisplayVersion    REG_SZ    0.4.22\r\n\r\n").as_deref(), Some("0.4.22"));
+        assert_eq!(version_in(""), None);
     }
 
     /// A file that is open for running can't be replaced; on Windows an open handle without

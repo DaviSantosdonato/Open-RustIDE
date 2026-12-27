@@ -3,7 +3,8 @@
 //!
 //! Usage: `open-rustide [folder] [files...] [--screenshot out.png [--size WxH] [--scene name]] [--export-icon dir]`,
 //! `open-rustide --mcp` (the Rattle server for AI assistants, on standard input and output),
-//! `open-rustide --install [--no-shortcuts] [--no-launch] [--quiet]`, `open-rustide --uninstall [--quiet]`.
+//! `open-rustide --install [--no-shortcuts] [--no-launch] [--quiet]`, `open-rustide --uninstall [--quiet]`,
+//! `open-rustide --portable` (a downloaded copy that opens where it is, without installing itself).
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -87,6 +88,9 @@ fn main() -> eframe::Result<()> {
     }
     if install || uninstall {
         std::process::exit(setup(install, quiet, install::Options { shortcuts, launch }));
+    }
+    if install::first_run() {
+        return Ok(());
     }
     let shot = screenshot.is_some();
     // macOS keeps its own title bar: the window buttons live there.

@@ -79,8 +79,8 @@
 | **Linux** (64 bits) | [**Baixar**](https://gitlab.com/openworld-lab-group/Open-RustIDE/-/releases/permalink/latest/downloads/open-rustide-linux-x64) |
 | **macOS** (Apple Silicon e Intel) | ainda não está no GitLab; por enquanto, [compile você mesmo](#compilar) |
 
-- **Windows:** é só abrir. Os arquivos ainda não são assinados, então o Windows pode avisar "editor desconhecido": clique em **Mais informações** e **Executar assim mesmo**. Para pôr no menu Iniciar, aperte Ctrl+Shift+P e escolha **Open RustIDE: instalar neste computador**. Não pede administrador.
-- **Linux:** rode `chmod +x` no arquivo antes de abrir.
+- **Windows:** é só abrir. Na primeira vez ele se instala sozinho e passa a aparecer no menu Iniciar e na busca, como qualquer app; depois disso, o arquivo baixado pode ser apagado. Os arquivos ainda não são assinados, então o Windows pode avisar "editor desconhecido": clique em **Mais informações** e **Executar assim mesmo**. Não pede administrador. Para remover, use **Aplicativos instalados**. Para usar sem instalar, abra com `--portable`.
+- **Linux:** rode `chmod +x` no arquivo e abra. Ele se instala do mesmo jeito e entra no menu de aplicativos.
 - **macOS:** descompacte e abra o app. Se ele for bloqueado, libere em **Ajustes do Sistema › Privacidade e Segurança**.
 
 > **Tem a versão 0.4.21 ou anterior?** Baixe uma vez por aqui. O GitHub do projeto está fora do ar, e só a partir da 0.4.22 o editor também procura atualizações no GitLab.
