@@ -8,7 +8,7 @@ use super::style::{self, Palette};
 use super::{chrome, icons, Workbench};
 use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Margin, Rect, RichText, Sense, Stroke, StrokeKind};
 use rustide_ai::account::{self, Coin, Credit, Door, Entered, Lasts, New, Plan, Plans, Problem, Session};
-use rustide_ai::{keys, Provider, Service};
+use rustide_ai::{keys, Service};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::sync::Arc;
