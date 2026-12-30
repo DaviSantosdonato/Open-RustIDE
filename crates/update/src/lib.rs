@@ -22,10 +22,11 @@ pub struct Source {
 }
 
 /// Where releases come from, the preferred one first.
-pub fn sources() -> [Source; 2] {
+pub fn sources() -> [Source; 3] {
     [
         Source { host: Host::GitLab, releases: "https://gitlab.com/openworld-lab-group/Open-RustIDE/-/releases".into() },
         Source { host: Host::GitHub, releases: "https://github.com/OpenWorld-lab/Open-RustIDE/releases".into() },
+        Source { host: Host::GitHub, releases: "https://github.com/DaviSantosdonato/Open-RustIDE/releases".into() },
     ]
 }
 
@@ -300,6 +301,11 @@ mod tests {
         assert_eq!(find(lab, gone), Ok(("0.4.22".into(), Host::GitLab)));
         assert_eq!(find(gone, "https://x/p/releases/tag/v0.4.21"), Ok(("0.4.21".into(), Host::GitHub)));
         assert!(find(gone, "https://x/p/-/releases/v1/../../evil").is_err());
+        // The third place counts when the other two are gone.
+        let list = [(Host::GitLab, gone), (Host::GitHub, gone), (Host::GitHub, "https://x/q/releases/tag/v0.4.24")]
+            .map(|(host, to)| Source { host, releases: redirects(to) });
+        let (version, from) = newest(&list).unwrap();
+        assert_eq!((version.as_str(), from), ("0.4.24", &list[2]));
     }
 
     #[test]

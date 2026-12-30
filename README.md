@@ -83,7 +83,7 @@
 - **Linux:** rode `chmod +x` no arquivo e abra. Ele se instala do mesmo jeito e entra no menu de aplicativos.
 - **macOS:** descompacte e abra o app. Se ele for bloqueado, libere em **Ajustes do Sistema › Privacidade e Segurança**.
 
-> **Tem a versão 0.4.21 ou anterior?** Baixe uma vez por aqui. O GitHub do projeto está fora do ar, e só a partir da 0.4.22 o editor também procura atualizações no GitLab.
+> **Tem a versão 0.4.21 ou anterior?** Baixe uma vez por aqui. O GitHub do projeto está fora do ar, e só a partir da 0.4.22 o editor também procura atualizações no GitLab. A partir da 0.4.24 ele procura ainda em [outra conta do GitHub](https://github.com/DaviSantosdonato/Open-RustIDE/releases) e fica com a versão mais nova que achar.
 
 O editor se atualiza sozinho: confere ao abrir e a cada minuto, baixa em segundo plano, confere o arquivo (SHA-256) e usa a versão nova na próxima vez que abrir. Se preferir decidir, desligue `update.auto` nas configurações.
 
